@@ -3,13 +3,16 @@ import { showToast } from "./utils.js";
 
 // Model cascade: tried in order, moving on when a model is unavailable.
 // 'gemini-flash-latest' is Google's alias for the current stable Flash model,
-// so the app keeps working when individual versions are retired (Gemini 1.5
-// and 2.0 Flash have been shut down). The named versions are fallbacks.
+// so the app keeps working when individual versions are retired. The named
+// versions are fallbacks (checked against Google's model and deprecation
+// pages on 13 Dec 2026: gemini-3.5-flash is deprecated and re-routed to
+// gemini-3.6-flash; Gemini 2.5 is open only to keys that used it before).
 const GEMINI_MODELS = [
     'gemini-flash-latest',
+    'gemini-3.8-flash',
+    'gemini-3.6-flash',
     'gemini-flash-lite-latest',
-    'gemini-3.5-flash',
-    'gemini-2.5-flash',
+    'gemini-3.5-flash-lite',
 ];
 const MODEL_UNAVAILABLE = /not found|not supported|no longer|deprecated|retired|is not available/i;
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -52,8 +55,9 @@ export async function callAI(userPrompt, jsonMode = false, schema = null) {
     const stageContext = getTrainingStageContext();
     const finalPrompt = `${SYSTEM_PROMPT}${stageContext}\n\nUSER REQUEST:\n${userPrompt}`;
 
+    // No temperature: Google advises leaving Gemini 3 models at their default
+    // (1.0), as lower values can cause looping or weaker answers.
     const generationConfig = {
-        temperature: 0.7,
         // Newer Flash models "think" first and that counts against this limit,
         // so leave headroom or replies (especially JSON) can come back cut off.
         maxOutputTokens: 8192,
