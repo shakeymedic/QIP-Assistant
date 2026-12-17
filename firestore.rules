@@ -141,8 +141,21 @@ service cloud.firestore {
         && resource.data.department == leadDepartment()
         && resource.data.visibility.hideFromDeptQIPLead == false;
     }
+    // A new project carries no sign-off at all: not the tick, and not a
+    // supervisor's name, email, GMC number, date or comments either (each is
+    // absent, or empty as in a blank project). Checking only for
+    // signedOff == true let a hand-made request create a project that
+    // already looked signed off (signedOff: 1, or a supervisor's name).
     function notSignedOffAtCreation() {
-      return request.resource.data.get('assessment', {}).get('signedOff', false) != true;
+      let a = request.resource.data.get('assessment', {});
+      return a is map
+        && a.get('signedOff', false) == false
+        && a.get('signedOffBy', '') == ''
+        && a.get('signedOffByUid', '') == ''
+        && a.get('signedOffByEmail', '') == ''
+        && a.get('signedOffGmc', '') == ''
+        && a.get('signedOffDate', '') == ''
+        && a.get('supervisorComments', '') == '';
     }
 
     match /users/{uid}/projects/{projectId} {
