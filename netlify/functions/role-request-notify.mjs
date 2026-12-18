@@ -48,7 +48,7 @@ export default async (req) => {
     const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
     let role = '';
     try { role = (await req.json()).role; } catch { /* handled below */ }
-    if (!token || !ROLE_NAMES[role]) return reply(400, { error: 'Missing sign-in token or role' });
+    if (!token || typeof role !== 'string' || !Object.hasOwn(ROLE_NAMES, role)) return reply(400, { error: 'Missing sign-in token or role' });
 
     const { LOOPS_API_KEY, LOOPS_ROLE_REQUEST_EMAIL_ID, ROLE_REQUEST_NOTIFY_TO } = process.env;
     if (!LOOPS_API_KEY || !LOOPS_ROLE_REQUEST_EMAIL_ID || !ROLE_REQUEST_NOTIFY_TO) {

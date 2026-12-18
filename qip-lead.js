@@ -36,9 +36,13 @@ export async function addQIPLeadToProject(db, ownerUid, projectId, leadEmail, tr
 // Removing them from the project's list is what ends their access; deleting the
 // invite just stops the project appearing on their dashboard straight away.
 export async function removeQIPLeadFromProject(db, ownerUid, projectId, leadEmail) {
-    if (!db || !leadEmail) return;
-    await deleteInvite(db, LEAD_INVITES, leadEmail, ownerUid, projectId);
+    if (!db || !leadEmail) return false;
+    if (!(await deleteInvite(db, LEAD_INVITES, leadEmail, ownerUid, projectId))) {
+        showToast(`Could not remove ${leadEmail}: they still have access. Check your connection and try again.`, 'error');
+        return false;
+    }
     showToast(`Removed ${leadEmail} as QIP Lead.`, 'success');
+    return true;
 }
 
 // ─── Render QIP Lead panel inside supervisor view ─────────────────────────────

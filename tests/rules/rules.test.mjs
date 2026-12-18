@@ -370,6 +370,29 @@ test('a trainee cannot sign off (or un-sign) their own project, but still saves 
   await assertSucceeds(deleteDoc(doc(trainee(), 'users/trainee/projects/p3')));
 });
 
+test('a new project cannot arrive looking signed off: no tick, name, GMC number, date or comments', async () => {
+  const fresh = (assessment) => setDoc(doc(trainee(), 'users/trainee/projects/forged'), { meta: { title: 'x' }, checklist: {}, assessment });
+  // What a hand-made request could send (the app itself never does).
+  await assertFails(fresh({ signedOff: 1, signedOffBy: 'Dr Real Consultant', signedOffDate: '01/12/2026' }));
+  await assertFails(fresh({ signedOff: 'yes' }));
+  await assertFails(fresh({ signedOff: false, signedOffBy: 'Dr Real Consultant' }));
+  await assertFails(fresh({ signedOffByUid: 'sup' }));
+  await assertFails(fresh({ signedOffByEmail: 'sup@nhs.net' }));
+  await assertFails(fresh({ signedOffGmc: '1234567' }));
+  await assertFails(fresh({ signedOffDate: '01/12/2026' }));
+  await assertFails(fresh({ supervisorComments: 'Excellent project' }));
+  await assertFails(setDoc(doc(trainee(), 'users/trainee/projects/forged'), { meta: { title: 'x' }, assessment: 'signed off' }));
+  // Deleting a project and making it again under the same ID is no way round it.
+  await seed(PROJECT, project);
+  await assertSucceeds(deleteDoc(doc(trainee(), PROJECT)));
+  await assertFails(setDoc(doc(trainee(), PROJECT), { ...project, assessment: { signedOff: true, signedOffBy: 'Dr S' } }));
+  // What the app does send: a blank project (every sign-off field empty), an
+  // imported backup (sign-off fields removed) and a project with no assessment.
+  await assertSucceeds(fresh({ supervisorComments: '', signedOff: false, signedOffBy: '', signedOffByUid: '', signedOffByEmail: '', signedOffGmc: '', signedOffDate: '', lastSupervisorActivityAt: '', traineeSeenAt: '' }));
+  await assertSucceeds(setDoc(doc(trainee(), 'users/trainee/projects/imported'), { meta: { title: 'x' }, assessment: { traineeSeenAt: '2026-10-01' } }));
+  await assertSucceeds(setDoc(doc(trainee(), 'users/trainee/projects/bare'), { meta: { title: 'x' } }));
+});
+
 test('a trainee who invites their own address as supervisor still cannot sign off', async () => {
   await seed(PROJECT, project);
   await seed('supervisorInvites/trainee@nhs.net/invites/trainee_p1', invite('trainee@nhs.net'));

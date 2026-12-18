@@ -299,7 +299,7 @@ window.raciCycle = function(ti, pid) {
     if (next) t.cells[pid] = next; else delete t.cells[pid];
     save();
     // Keep keyboard focus on the same square after the re-render
-    const btn = document.querySelector(`#raci-chart button[data-raci-cell="${ti}:${pid}"]`);
+    const btn = document.querySelector(`#raci-chart button[data-raci-cell="${CSS.escape(ti + ':' + pid)}"]`);
     if (btn) btn.focus();
 };
 

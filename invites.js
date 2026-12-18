@@ -35,12 +35,17 @@ export async function writeInvite(db, kind, email, entry) {
     }, { merge: true });
 }
 
-// Best-effort: a missing invite (e.g. one only in the old list) is not an error.
+// A missing invite (e.g. one only in the old list) is not an error. Returns
+// false when the database refused or the invite could not be reached: the
+// database rules go by the invite, so while it exists that person can still
+// open the project (and a supervisor can still sign it off).
 export async function deleteInvite(db, kind, email, ownerUid, projectId) {
     try {
         await deleteDoc(doc(db, kind, norm(email), 'invites', inviteId(ownerUid, projectId)));
+        return true;
     } catch (e) {
         console.warn(`[Invites] could not remove ${kind} invite:`, e);
+        return false;
     }
 }
 

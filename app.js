@@ -3135,7 +3135,7 @@ window.addQIPLeadBtn = async function() {
     const input = document.getElementById('qip-lead-email-input');
     if (!input) return;
     const email = input.value.trim().toLowerCase();
-    if (!email) { showToast('Enter a lead email address.', 'error'); return; }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('Please enter a valid email address', 'error'); return; }
     const d = state.projectData;
     if (!d || !state.currentUser || !canManageAccess()) return;
     if ((d.qipLeads || []).some(l => (l.email || l) === email)) { showToast('That email is already listed as a QIP Lead', 'info'); return; }
@@ -3160,9 +3160,9 @@ window.removeQIPLeadBtn = async function(idx) {
     const d = state.projectData;
     if (!d?.qipLeads || !canManageAccess()) return;
     const lead = d.qipLeads[idx];
-    if (!lead) return;
-    await removeQIPLeadFromProject(db, state.currentUser.uid, state.currentProjectId, lead.email);
-    d.qipLeads.splice(idx, 1);
+    if (!lead || !canRemoveAccessNow()) return;
+    if (!(await removeQIPLeadFromProject(db, state.currentUser.uid, state.currentProjectId, lead.email || lead))) return;
+    dropFromAccessList('qipLeads', lead);
     if (window.saveData) window.saveData();
     const panel = document.getElementById('qip-lead-panel');
     if (panel) renderQIPLeadPanel(panel, db, state.currentUser.uid, state.currentProjectId);
@@ -4728,6 +4728,27 @@ window.toggleSettingsRole = async function(role, btnEl) {
 // ==========================================
 
 // Only the project's owner, in their own project, can change who has access.
+// Taking someone off a project only ends their access once their invite is
+// gone from the database, which needs a connection.
+function canRemoveAccessNow() {
+    if (navigator.onLine === false) {
+        showToast('You are offline. Reconnect to remove access, so it ends straight away.', 'error');
+        return false;
+    }
+    return true;
+}
+
+// Takes one email off the open project's supervisor or QIP Lead list. Looked
+// up afresh by email, because a live update can swap the project for a new
+// copy while the invite is being removed.
+function dropFromAccessList(listName, entry) {
+    const list = state.projectData && state.projectData[listName];
+    if (!Array.isArray(list)) return;
+    const emailOf = x => String((x && typeof x === 'object' ? x.email : x) || '').trim().toLowerCase();
+    const target = emailOf(entry);
+    for (let i = list.length - 1; i >= 0; i--) if (emailOf(list[i]) === target) list.splice(i, 1);
+}
+
 function canManageAccess() {
     if (state.isReadOnly || state.isSupervisorViewing || state.isLeadViewing || state.isDemoMode) {
         showToast("Only the project's owner can change who has access.", 'error');
@@ -4836,11 +4857,14 @@ window.removeSettingsSupervisor = async function(index) {
     if (!canManageAccess()) return;
     const supervisors = state.projectData?.supervisors || [];
     const removed = supervisors[index];
-    if (!removed) return;
-    supervisors.splice(index, 1);
-    // Taking them off the project's list ends their access; deleting the
-    // invite also takes the project off their overview straight away.
-    await deleteInvite(db, SUPERVISOR_INVITES, removed.email || removed, state.currentUser?.uid, state.currentProjectId);
+    if (!removed || !canRemoveAccessNow()) return;
+    // The invite goes first: the database rules go by it, so only once it
+    // is gone can this person no longer open (or sign off) the project.
+    if (!(await deleteInvite(db, SUPERVISOR_INVITES, removed.email || removed, state.currentUser?.uid, state.currentProjectId))) {
+        showToast('Could not remove that supervisor: they still have access. Check your connection and try again.', 'error');
+        return;
+    }
+    dropFromAccessList('supervisors', removed);
     window.saveData();
     loadProjectAccessIntoSettings();
     refreshSignOffPageIfOpen();
@@ -4878,12 +4902,11 @@ window.removeSettingsLead = async function(index) {
     if (!canManageAccess()) return;
     const leads = state.projectData?.qipLeads || [];
     const removed = leads[index];
-    if (!removed) return;
-    leads.splice(index, 1);
-    await removeQIPLeadFromProject(db, state.currentUser?.uid, state.currentProjectId, removed.email || removed);
+    if (!removed || !canRemoveAccessNow()) return;
+    if (!(await removeQIPLeadFromProject(db, state.currentUser?.uid, state.currentProjectId, removed.email || removed))) return;
+    dropFromAccessList('qipLeads', removed);
     window.saveData();
     loadProjectAccessIntoSettings();
-    showToast('QIP Lead removed', 'info');
 };
 
 // Check if logged-in user is a supervisor for any projects
