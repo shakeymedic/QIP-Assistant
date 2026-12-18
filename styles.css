@@ -612,6 +612,36 @@ textarea {
     }
 }
 
+/* Tap areas on phones and touch screens. WCAG 2.2 asks for at least 24 by 24
+   CSS pixels; many text buttons, "?" hints and tick boxes were 16 to 22.
+   The "?" hints keep their size and get an unseen larger tap area; the rest
+   get a minimum height (and width, for icon-only buttons). */
+@media (pointer: coarse), (max-width: 640px) {
+    .qip-hint-btn { position: relative; }
+    .qip-hint-btn::after { content: ''; position: absolute; inset: -7px; }
+    .view-section button:not(.qip-hint-btn),
+    .view-section summary,
+    .view-section select,
+    .view-section a.flex,
+    .view-section a.inline-flex,
+    .view-section label:has(> input[type="checkbox"]),
+    .view-section label:has(> input[type="radio"]) {
+        min-height: 28px;
+    }
+    .view-section summary { display: flex; align-items: center; }
+    .view-section button:has(> svg:only-child) {
+        min-width: 28px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .view-section input[type="checkbox"]:not(label input),
+    .view-section input[type="radio"]:not(label input) {
+        min-width: 24px;
+        min-height: 24px;
+    }
+}
+
 /* Pages designed for small screens opt out of the blanket mobile rules
    above (stacked flex rows, full-width buttons, single-column grids,
    600px-wide tables): Data & charts, QIP Lead and Supervisor overviews. */

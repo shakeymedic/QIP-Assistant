@@ -2,6 +2,7 @@ import { state } from "./state.js";
 import { QI, DATA_STORY } from "./qi-constants.js";
 import { escapeHtml, showToast, autoResizeTextarea } from "./utils.js";
 import { fishboneSVG, fishboneProblem } from "./diagrams.js";
+import { loadExportLib } from "./export-libs.js";
 import {
     chooseBaseline, median as medianOf, runChartSignals, spcCalc, histogramBins, paretoData,
     dateToAxisPosition, formatUkDate, formatValue, withUnit, parseNumericInput
@@ -1608,12 +1609,12 @@ export function downloadChartPNG() {
 
 // ============================================================
 // GANTT EXPORTS (PNG + PDF)
-// html2canvas is bundled with html2pdf but also loaded standalone
+// The capture libraries are fetched on first use (export-libs.js)
 // ============================================================
-export function exportGanttPNG() {
+export async function exportGanttPNG() {
     const container = document.getElementById('gantt-container');
     if (!container) { showToast("No Gantt chart found.", "error"); return; }
-    if (typeof html2canvas === 'undefined') { showToast("Export library not loaded — please refresh.", "error"); return; }
+    if (!(await loadExportLib('html2canvas'))) { showToast("The export tool could not be loaded. Check your connection and try again.", "error"); return; }
     const d = state.projectData;
     const title = (d?.meta?.title || 'gantt').replace(/[^a-z0-9]/gi, '_').toLowerCase();
     showToast("Generating Gantt PNG…", "info");
@@ -1639,10 +1640,10 @@ export function exportGanttPNG() {
     });
 }
 
-export function exportGanttPDF() {
+export async function exportGanttPDF() {
     const container = document.getElementById('gantt-container');
     if (!container) { showToast("No Gantt chart found.", "error"); return; }
-    if (typeof html2pdf === 'undefined') { showToast("PDF library not loaded — please refresh.", "error"); return; }
+    if (!(await loadExportLib('html2pdf'))) { showToast("The export tool could not be loaded. Check your connection and try again.", "error"); return; }
     const d = state.projectData;
     const title = (d?.meta?.title || 'gantt').replace(/[^a-z0-9]/gi, '_').toLowerCase();
     const filename = `${title}_gantt_${new Date().toISOString().slice(0,10)}.pdf`;
@@ -1717,9 +1718,9 @@ function diagramFileName(ext) {
     return `${title}_${toolMode}_${new Date().toISOString().slice(0,10)}.${ext}`;
 }
 
-export function exportDiagramPNG() {
+export async function exportDiagramPNG() {
     if (!document.getElementById('diagram-canvas')) { showToast("No diagram found.", "error"); return; }
-    if (typeof html2canvas === 'undefined') { showToast("Export library not loaded — please refresh.", "error"); return; }
+    if (!(await loadExportLib('html2canvas'))) { showToast("The export tool could not be loaded. Check your connection and try again.", "error"); return; }
     showToast("Generating diagram PNG…", "info");
     const node = buildDiagramExport();
     document.body.appendChild(node);
@@ -1767,10 +1768,10 @@ export function exportDiagramSVG() {
 // ============================================================
 // STAKEHOLDER MAP EXPORT (PNG)
 // ============================================================
-export function exportStakeholderPNG() {
+export async function exportStakeholderPNG() {
     const container = document.getElementById('stakeholder-canvas');
     if (!container) { showToast("No stakeholder map found.", "error"); return; }
-    if (typeof html2canvas === 'undefined') { showToast("Export library not loaded — please refresh.", "error"); return; }
+    if (!(await loadExportLib('html2canvas'))) { showToast("The export tool could not be loaded. Check your connection and try again.", "error"); return; }
     const d = state.projectData;
     const title = (d?.meta?.title || 'stakeholders').replace(/[^a-z0-9]/gi, '_').toLowerCase();
     showToast("Generating stakeholder map PNG…", "info");

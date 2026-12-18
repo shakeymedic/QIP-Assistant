@@ -1,5 +1,6 @@
 import { state } from "./state.js";
 import { showToast, formatDate } from "./utils.js";
+import { loadExportLib } from "./export-libs.js";
 
 // ==========================================================================
 // POWERPOINT EXPORT (PptxGenJS)
@@ -7,8 +8,8 @@ import { showToast, formatDate } from "./utils.js";
 
 export async function exportPPTX() {
     // 1. Verify Library Availability
-    if (typeof PptxGenJS === 'undefined') {
-        showToast("Export library loading... check internet or try again.", "error");
+    if (!(await loadExportLib('pptx'))) {
+        showToast("The export tool could not be loaded. Check your connection and try again.", "error");
         return;
     }
 
@@ -875,7 +876,7 @@ export function printPosterOnly() {
     setTimeout(async () => {
         const exportTarget = document.getElementById('full-project-container');
         if (!exportTarget) { showToast("Could not locate report content.", "error"); return; }
-        if (typeof html2pdf === 'undefined') { showToast("PDF library not loaded — try refreshing.", "error"); return; }
+        if (!(await loadExportLib('html2pdf'))) { showToast("The export tool could not be loaded. Check your connection and try again.", "error"); goBack(); return; }
 
         const title = state?.projectData?.meta?.title || 'QIP Report';
         const filename = title.replace(/[^a-z0-9]/gi, '_').toLowerCase() + '_qip_report.pdf';

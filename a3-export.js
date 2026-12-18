@@ -3,6 +3,7 @@
 
 import { state } from "./state.js";
 import { getProjectExportGaps } from "./utils.js";
+import { loadExportLib } from "./export-libs.js";
 
 function escapeHtml(value) {
     if (value === null || value === undefined) return '';
@@ -48,7 +49,7 @@ function changeIdeaActions(data) {
 }
 
 async function captureFishboneImage() {
-    if (typeof html2canvas === 'undefined') return null;
+    if (!(await loadExportLib('html2canvas'))) return null;
     const offscreenId = 'a3-fishbone-capture-' + Date.now();
     const offscreen = document.createElement('div');
     offscreen.id = offscreenId;
