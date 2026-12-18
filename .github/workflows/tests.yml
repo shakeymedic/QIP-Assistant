@@ -1,0 +1,49 @@
+# Two checks on every pull request and on main:
+#  - Unit tests: the chart and date maths (tests/unit), no browser needed.
+#  - Browser tests: the app in a real browser against the Firebase emulators
+#    (tests/e2e): create a project, supervisor sign-off, share link, access removal.
+# Neither touches the live database.
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --test tests/unit/*.test.mjs
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            tests/rules/package-lock.json
+            tests/e2e/package-lock.json
+      - name: Install the emulator tools
+        working-directory: tests/rules
+        run: npm ci
+      - name: Install the browser
+        working-directory: tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run the app in a browser against the emulators
+        working-directory: tests/e2e
+        run: npm test

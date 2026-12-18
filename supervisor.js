@@ -288,7 +288,7 @@ export function renderSupervisorDashboard() {
                         `<div class="mb-2 text-xs text-slate-500">Signing in as <strong class="text-slate-700">${signerIdentity}</strong> — the sign-off is tied to this logged-in account, not free text, and is logged for audit.</div>
                          <div class="flex flex-col md:flex-row gap-2">
                              <input type="text" id="sup-gmc" inputmode="numeric" maxlength="7" class="w-full md:w-2/3 border border-slate-300 rounded p-2 text-sm md:text-base" placeholder="GMC number (optional but recommended)">
-                             <button onclick="window.signOffProject()" class="bg-emerald-600 text-white px-4 py-2 rounded font-bold hover:bg-emerald-700 w-full md:w-1/3">Sign Off for ARCP</button>
+                             <button onclick="window.signOffProject()" class="bg-emerald-600 text-white px-4 py-2 rounded font-bold hover:bg-emerald-700 w-full md:w-1/3">Record Sign-off</button>
                          </div>`
                     }
                 </div>
@@ -431,7 +431,7 @@ window.signOffProject = () => {
     if (typed) state.projectData.assessment.supervisorComments = typed.value;
     const identity = state.currentUser.displayName || state.currentUser.email || 'Unknown account';
     window.showConfirmDialog(
-        `Confirm sign-off as "${identity}"${gmc ? ' (GMC ' + gmc + ')' : ''}? This formally certifies this QIP meets the RCEM SLO 11 requirement. It can be revoked but creates a permanent audit trail tied to your account.`,
+        `Confirm sign-off as "${identity}"${gmc ? ' (GMC ' + gmc + ')' : ''}? This records your sign-off in QIP Assist. The formal record is the EM QIAT on Kaizen. It can be revoked, and it is logged against your account.`,
         async () => {
             const a = state.projectData.assessment;
             a.signedOff = true;
@@ -451,10 +451,10 @@ window.signOffProject = () => {
                 action: 'signed_off'
             });
             renderSupervisorDashboard();
-            showToast('Project signed off for ARCP.', 'success');
+            showToast('Sign-off recorded in QIP Assist. The formal record is the EM QIAT on Kaizen.', 'success');
         },
         'Confirm Sign-off',
-        'Sign Off for ARCP'
+        'Record Sign-off'
     );
 };
 

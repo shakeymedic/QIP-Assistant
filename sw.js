@@ -2,7 +2,7 @@
 // every logged version string below derives from this constant, so the two can
 // never drift out of sync the way they previously did (constant said v3.24.0,
 // the install/load log lines still said v3.15.17/v3.15.19).
-const SW_VERSION = 'v3.56.0';
+const SW_VERSION = 'v3.57.0';
 const CACHE_NAME = `rcem-qip-${SW_VERSION}`;
 const STATIC_CACHE = `rcem-qip-static-${SW_VERSION}`;
 const DYNAMIC_CACHE = `rcem-qip-dynamic-${SW_VERSION}`;
@@ -31,6 +31,7 @@ const STATIC_ASSETS = [
     '/diagrams.js',
     '/audit-log.js',
     '/export-center.js',
+    '/export-libs.js',
     '/measures.js',
     '/emqiat.js',
     '/emqiat-shared.js',
@@ -62,9 +63,6 @@ const CDN_ASSETS = [
     'https://unpkg.com/lucide@1.59.0/dist/umd/lucide.min.js',
     'https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js',
     'https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js',
-    'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
     'https://cdn.jsdelivr.net/npm/driver.js@1.0.1/dist/driver.css',
     'https://cdn.jsdelivr.net/npm/driver.js@1.0.1/dist/driver.js.iife.js',
     'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Merriweather:wght@300;400;700&display=swap',
@@ -73,6 +71,16 @@ const CDN_ASSETS = [
     'https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js',
     'https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js',
     'https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js'
+];
+
+// The export libraries are fetched the first time someone exports
+// (export-libs.js), not when the app installs. Once fetched they are kept with
+// the app's own files, and carried over to the next version without another
+// download, so exports keep working offline. Same addresses as export-libs.js.
+const EXPORT_ASSETS = [
+    'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'
 ];
 
 // Files from Google's servers that never change (versioned Firebase SDK files, Google Fonts)
@@ -123,7 +131,11 @@ self.addEventListener('install', (event) => {
                             })
                     )
                 );
-            })
+            }),
+            // Export libraries an earlier version already holds: copied, not downloaded.
+            caches.open(STATIC_CACHE).then((cache) => Promise.allSettled(
+                EXPORT_ASSETS.map(url => caches.match(url).then(hit => hit ? cache.put(url, hit) : null))
+            ))
         ]).then(() => {
             console.log('[SW] Installation complete');
             return self.skipWaiting();
@@ -190,6 +202,18 @@ self.addEventListener('fetch', (event) => {
     }
     
     if (url.protocol === 'chrome-extension:') {
+        return;
+    }
+
+    if (EXPORT_ASSETS.includes(request.url)) {
+        event.respondWith(
+            caches.open(STATIC_CACHE).then((cache) => cache.match(request.url).then((hit) => hit ||
+                fetch(request).then((response) => {
+                    if (response.ok) cache.put(request.url, response.clone());
+                    return response;
+                })
+            ))
+        );
         return;
     }
     

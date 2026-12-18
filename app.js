@@ -2830,7 +2830,7 @@ function roleNoticeHTML(kind) {
     const roleName = isLead ? 'Departmental QIP Lead' : 'Clinical Supervisor';
     const what = isLead
         ? 'The QIP Lead view is a dashboard of the QI projects in your department: progress, stalled projects and sign-off status, with a CSV export for governance meetings.'
-        : 'The Supervisor view lists the trainees who have added you as their supervisor, so you can browse their QIP read-only, add comments and sign off SLO 11 for ARCP.';
+        : 'The Supervisor view lists the trainees who have added you as their supervisor, so you can browse their QIP read-only, add comments and record your sign-off. The formal record is the EM QIAT on Kaizen.';
     const how = isLead
         ? 'Trainees can also add you as QIP Lead on their project (Settings → Project access); those projects appear here even without the role. Seeing the projects in your department needs the administrator to approve your account and set your department.'
         : 'Trainees add you by your email address in Settings → Project access on their project. Their projects then appear here automatically.';
@@ -3081,7 +3081,7 @@ window.setShareLinkOn = function(on) {
     if (!d || !state.currentUser || !canManageAccess()) return;
     d.sharing = { linkOff: !on };
     if (window.saveData) window.saveData();
-    showToast(on ? 'Share link switched on: anyone with the link can view this project.' : 'Share link switched off: the link no longer opens this project.', on ? 'info' : 'success');
+    showToast(on ? 'Share link switched on: anyone with the link can view this project, including the names and email addresses in it.' : 'Share link switched off: the link no longer opens this project.', on ? 'info' : 'success');
 };
 
 // Fills the department list and the "who has opened this project" list in
@@ -3480,6 +3480,20 @@ window.openProject = (id) => {
                     if(viewName !== 'projects') window.router(viewName);
                 }
             }
+        } else if (!(doc.metadata && doc.metadata.fromCache)) {
+            // The database itself says there is no such project: it was deleted
+            // on another device. Say so and go back to the list. A save that
+            // is waiting is dropped, or it would bring back part of the project.
+            const wasOpen = !firstLoad;
+            if (_saveDebounceTimer) { clearTimeout(_saveDebounceTimer); _saveDebounceTimer = null; }
+            window.returnToProjects();
+            showToast(wasOpen
+                ? 'This project has been deleted on another device, so it has been closed.'
+                : 'This project no longer exists. It may have been deleted on another device.', 'error');
+        } else if (firstLoad && navigator.onLine === false) {
+            // Offline, and this device holds no copy of the project.
+            window.returnToProjects();
+            showToast('This project is not stored on this device. Reconnect to open it.', 'error');
         }
     };
     window.unsubscribeProject = onSnapshot(doc(db, `users/${state.currentUser.uid}/projects`, id), applySnapshot, (error) => {
