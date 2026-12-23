@@ -545,15 +545,17 @@ window.applyProgressiveNavDisclosure = () => {
 };
 
 window.router = (view) => {
-    if (view !== 'projects' && view !== 'learn' && !state.projectData) { 
-        showToast("Please select a project first.", "error"); 
+    if (!['projects', 'learn', 'intro'].includes(view) && !state.projectData) { 
+        showToast(state._ownProjectCount === 0 ? "Create your first project, then this opens." : "Open a project first, then this opens.", "info"); 
         return; 
     }
     
-    document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
-    
     const target = document.getElementById(`view-${view}`);
+    const newPage = !!target && target.classList.contains('hidden');
+    document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
     if (target) target.classList.remove('hidden');
+    // A new page starts at its top, not wherever the last one was scrolled to.
+    if (newPage) document.getElementById('content-area')?.scrollTo(0, 0);
     
     document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('bg-rcem-purple', 'text-white'));
     const btn = document.getElementById(`nav-${view}`);
@@ -1437,7 +1439,8 @@ window.howtoNav = function(view) {
         window.openDemoProject();
         setTimeout(() => { if (state.projectData) window.router(view); }, 400);
     } else {
-        showToast('Open or create a project first, then this takes you straight to that section.', 'info');
+        if (state._ownProjectCount === 0) window.createNewProject();
+        else showToast('Open one of your projects first, then this takes you straight to that section.', 'info');
     }
 };
 
@@ -1614,13 +1617,15 @@ window.openGlobalSettings = () => {
 
 window.saveGlobalSettings = () => {
     const key = document.getElementById('settings-ai-key').value.trim();
+    const had = !!state.aiKey;
     state.aiKey = key;
+    markAIState();
     if(key) {
         safeStorage.set('rcem_qip_ai_key', key);
         showToast("Settings saved. AI features enabled.", "success");
     } else {
         safeStorage.remove('rcem_qip_ai_key');
-        showToast("Settings saved. AI features disabled.", "info");
+        showToast(had ? "Settings saved. AI help is off." : "Settings saved.", had ? "info" : "success");
     }
     document.getElementById('global-settings-modal').classList.add('hidden');
     
@@ -1631,12 +1636,24 @@ window.saveGlobalSettings = () => {
     }
 };
 
+window.togglePassword = (btn) => {
+    const input = document.getElementById(btn.dataset.shows);
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', String(show));
+    btn.textContent = btn.textContent.trim().replace(/^(Show|Hide)/, show ? 'Hide' : 'Show');
+};
+
 window.toggleKeyVis = () => {
     const input = document.getElementById('settings-ai-key');
     if(input) input.type = input.type === 'password' ? 'text' : 'password';
 };
 
 window.hasAI = () => !!state.aiKey;
+// Greys out the always-visible AI buttons (class ai-optional) until a key is set.
+const markAIState = () => document.body.classList.toggle('no-ai-key', !state.aiKey);
+markAIState();
 
 // Shared by the AI helpers: sets a button's busy label and always restores it.
 async function withAIButton(btnId, busyLabel, idleHTML, fn) {
@@ -3409,13 +3426,12 @@ async function loadProjectList() {
     const topBar = document.getElementById('top-bar');
     if(topBar) topBar.classList.add('hidden');
 
-    // Auto-show How-To guide for first-time visitors, once per visit
-    // (not again every time they come back to My Projects)
-    maybeAutoShowHowTo();
-
     const listEl = document.getElementById('project-list');
     
+    // The Quick Guide opens for first-time visitors, once per visit. With no
+    // project yet it stays shut (see below): its cards would lead nowhere.
     if (state.isDemoMode) {
+        maybeAutoShowHowTo();
         // Compute the stat chips from the actual demo dataset rather than
         // hardcoding numbers, so this card can never drift out of sync with
         // what the project itself contains (e.g. after editing pdsa cycles).
@@ -3445,13 +3461,16 @@ async function loadProjectList() {
         listEl.innerHTML = '';
         state._ownProjectCount = snap.size;
         showVerifyBoxOnProjects();
+        if (!snap.empty) maybeAutoShowHowTo();
         if (snap.empty) {
             startInSupervisorView();
             listEl.innerHTML = `<div class="col-span-3 text-center p-10 bg-slate-50 rounded-xl border-2 border-dashed border-slate-300">
                 <p class="text-sm text-slate-600 mb-3">You are signed in as <strong class="break-all">${escapeHtml(state.currentUser.email || '')}</strong></p>
                 ${!state.currentUser.emailVerified && !state.supervisorHasRole ? '<p class="text-sm text-slate-600 mb-3">Been asked to supervise a project? <button type="button" onclick="window.showSupervisorOverview()" class="text-rcem-purple font-bold underline">Confirm your email address</button> to see it.</p>' : ''}
-                <h3 class="font-bold text-slate-600 mb-2">No Projects Yet</h3>
-                <button onclick="window.createNewProject()" class="text-rcem-purple font-bold hover:underline flex items-center justify-center gap-2 mx-auto"><i data-lucide="plus-circle" class="w-4 h-4"></i> Create your first QIP</button>
+                <h2 class="text-lg font-bold text-slate-800 mb-1">Name your first project</h2>
+                <p class="text-sm text-slate-600 mb-4">A rough title is fine and you can change it later. A six-step set-up then helps you choose a problem, an aim and your measures.</p>
+                <button onclick="window.createNewProject()" class="bg-rcem-purple hover:bg-indigo-800 text-white font-bold px-5 py-3 rounded-lg inline-flex items-center justify-center gap-2"><i data-lucide="plus-circle" class="w-4 h-4"></i> Create your first QIP</button>
+                <p class="text-sm mt-4"><button type="button" onclick="window.router('intro')" class="text-rcem-purple font-bold underline">Never done a QIP? Read the eight steps first</button></p>
             </div>`;
         }
         // Newest first; built in one go rather than re-parsing the list per card.
@@ -3810,7 +3829,7 @@ function initAuthHandlers() {
             }
             
             if (!password || password.length < 6) {
-                setFieldError('password', true, 'Password must be at least 6 characters');
+                setFieldError('password', true, 'That password is too short. Please check it.');
                 return;
             }
             
@@ -3919,6 +3938,11 @@ function initAuthHandlers() {
                 setButtonLoading(btnGoogleSignin, false);
             }
         });
+        // Firebase takes several seconds to notice a closed pop-up; coming back
+        // to this window without having signed in is enough to offer it again.
+        window.addEventListener('focus', () => setTimeout(() => {
+            if (btnGoogleSignin.disabled && !state.currentUser) setButtonLoading(btnGoogleSignin, false);
+        }, 2500));
     }
 
     const demoToggle = document.getElementById('demo-toggle');
@@ -5445,6 +5469,9 @@ window.goToField = (view, id) => {
     setTimeout(() => {
         const el = document.getElementById(id);
         if (!el) return;
+        // It may sit in a folded section of Define & Measure.
+        const folded = el.offsetParent === null && el.closest('section')?.querySelector('[id^="cs-header-"]');
+        if (folded) window.toggleChecklistSection(Number(folded.id.replace('cs-header-', '')));
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         if (typeof el.focus === 'function') el.focus({ preventScroll: true });
     }, 150);

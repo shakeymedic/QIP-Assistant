@@ -82,6 +82,10 @@ export function renderLearn() {
         '<div class="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-xl mb-4 sm:mb-6">' +
         tabBtns + '</div>' +
 
+        '<div class="bg-white border border-indigo-200 rounded-xl p-4 mb-4 text-sm text-slate-700"><strong class="text-slate-900">New to QI? Start here.</strong> Read ' +
+        '<button type="button" onclick="window.router(\'intro\')" class="text-rcem-purple font-bold underline">Your first QIP in eight steps</button>, then the ' +
+        '<button type="button" onclick="window.setLearnTab(\'example\')" class="text-rcem-purple font-bold underline">worked example</button>. Come back to the other tabs when you need them.</div>' +
+
         // Tab content
         '<div id="learn-tab-content">' + renderLearnTabContent(learnActiveTab) + '</div>' +
 

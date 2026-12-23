@@ -389,7 +389,7 @@ function renderDriverVisual(container, enableInteraction = false) {
                     }
 
                     card.innerHTML = `
-                        <textarea aria-label="${escapeHtml(col.title || 'Driver')} ${itemIdx + 1}"
+                        <textarea data-driver="${col.type}-${itemIdx}" onfocus="if(this.value==='New Item')this.select()" aria-label="${escapeHtml(col.title || 'Driver')} ${itemIdx + 1}"
                             class="w-full bg-transparent border-none focus:ring-0 p-0 resize-none text-sm leading-relaxed overflow-hidden outline-none" 
                             oninput="this.style.height = ''; this.style.height = this.scrollHeight + 'px'"
                             onchange="window.updateDriver('${col.type}', ${itemIdx}, this.value)">${escapeHtml(item)}</textarea>
@@ -455,7 +455,7 @@ function renderProcessVisual(container, enableInteraction = false) {
             
             wrapper.innerHTML = `
                 <div class="${bgClass} p-4 rounded-lg transition-transform hover:scale-[1.01] ${isDecision ? 'border-amber-500' : ''}">
-                    <textarea 
+                    <textarea data-step="${i}" aria-label="Step ${i + 1}" onfocus="if(this.value==='New Step')this.select()"
                         class="w-full bg-transparent text-center font-bold outline-none resize-none overflow-hidden ${isTerminator ? 'text-white placeholder-slate-400' : 'text-slate-800'}"
                         placeholder="Step Description"
                         rows="1"
@@ -1389,7 +1389,19 @@ window.addDriver = (type) => {
     state.projectData.drivers[type].push("New Item");
     window.saveData();
     renderTools('diagram-canvas', 'driver');
+    selectNewItem(`[data-driver="${type}-${state.projectData.drivers[type].length - 1}"]`);
 };
+
+// Puts the cursor in a box just added with its text selected, so typing
+// replaces "New Item" instead of adding to it.
+function selectNewItem(selector) {
+    setTimeout(() => {
+        const el = document.querySelector(selector);
+        if (!el) return;
+        el.focus();
+        el.select();
+    }, 60);
+}
 
 window.updateDriver = (type, index, value) => {
     if (state.projectData.drivers && state.projectData.drivers[type]) {
@@ -1410,7 +1422,8 @@ window.addStep = (index) => {
     if(!state.projectData.process) state.projectData.process = ["Start", "End"];
     state.projectData.process.splice(index + 1, 0, "New Step");
     window.saveData();
-    renderTools('diagram-canvas', 'process'); 
+    renderTools('diagram-canvas', 'process');
+    selectNewItem(`[data-step="${index + 1}"]`);
 };
 
 window.updateStep = (index, val) => {

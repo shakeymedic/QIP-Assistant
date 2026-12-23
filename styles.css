@@ -975,3 +975,7 @@ body.share-visitor [aria-label="Open PDP and QI Journey Log"] { display: none !i
     body.readonly-mode { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
     body.readonly-mode #app-container { flex: 1 1 auto; height: auto; min-height: 0; }
 }
+
+/* AI help before a key is set: visible, but plainly optional. */
+body.no-ai-key .ai-optional { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; box-shadow: none; }
+body.no-ai-key .ai-optional::after { content: "(optional, needs set-up)"; font-weight: 400; }

@@ -16,7 +16,7 @@ import { assessEmqiat } from "./emqiat-shared.js";
 import { QI, DATA_STORY } from "./qi-constants.js";
 import { STARTER_PROJECTS, applyStarterProject, starterCardHtml, OP_DEF_TEMPLATES } from "./idea-bank.js";
 import { coachAim, coachHtml } from "./aim-coach.js";
-import { nextStep } from "./next-step.js";
+import { nextStep, attentionItems } from "./next-step.js";
 import { renderRaci, raciTableHTML, ensureRaci } from "./raci.js";
 import { stakeholderQuadrant, layoutStakeholders, fishboneSVG, fishboneProblem, ganttSummaryHTML, processFlowHTML } from "./diagrams.js";
 
@@ -104,24 +104,12 @@ export function updateNavigationUI(currentView) {
     // FRCEM domain progress chip
     const chip = document.getElementById('frcem-progress-chip');
     if (chip && state.projectData) {
-        const d2 = state.projectData;
-        const c2 = d2.checklist || {};
-        const domains = [
-            !!(c2.problem_desc && c2.problem_evidence),
-            !!(c2.aim),
-            !!(d2.drivers && (d2.drivers.primary?.length > 0 || d2.drivers.changes?.length > 0)),
-            !!(d2.pdsa && d2.pdsa.length > 0),
-            !!(primaryChartData(d2).length >= QI.BASELINE_MIN),
-            !!(c2.learning_points),
-            !!(c2.sustainability || c2.spreadPlan?.whoAdopts),
-            !!(c2.ethics)
-        ];
-        const score = domains.filter(Boolean).length;
-        const pct = Math.round((score / 8) * 100);
+        // The same count as Project readiness on the Dashboard.
+        const { metCount: score, total, percent: pct } = computeReadiness(state.projectData);
         const chipColor = pct >= 75 ? 'bg-emerald-500' : pct >= 40 ? 'bg-amber-500' : 'bg-red-500';
-        chip.innerHTML = `<button type="button" onclick="window.router('supervisor')" title="Project sections: ${score} of 8 key parts filled in. This checks the sections exist, not how good they are. Click to open the EM QIAT check." aria-label="Project sections filled in: ${score} of 8. Open the EM QIAT check" class="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 transition-colors">
+        chip.innerHTML = `<button type="button" onclick="window.router('supervisor')" title="${score} of ${total} project elements in place. This checks they exist, not how good they are. Click to open the EM QIAT check." aria-label="${score} of ${total} project elements in place. Open the EM QIAT check" class="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 transition-colors">
             <div class="flex-1 bg-white/15 rounded-full h-1.5"><div class="${chipColor} h-1.5 rounded-full transition-all" style="width:${pct}%"></div></div>
-            <span class="text-[11px] font-semibold text-slate-300 whitespace-nowrap">${score}/8 sections</span>
+            <span class="text-[11px] font-semibold text-slate-300 whitespace-nowrap">${score} of ${total} in place</span>
         </button>`;
     } else if (chip) {
         chip.innerHTML = '';
@@ -140,14 +128,11 @@ export function renderDashboard() {
     if(headerTitle) headerTitle.textContent = d.meta?.title || 'Untitled Project';
 
     const checks = d.checklist || {};
-    const fields = ['problem_desc', 'problem_context', 'problem_evidence', 'aim', 'outcome_measure', 'process_measure', 'balance_measure', 'ethics', 'lit_review', 'learning_points', 'sustainability', 'results_analysis'];
-    const filled = fields.filter(f => checks[f] && checks[f].trim()).length;
-    const progress = Math.round((filled / fields.length) * 100);
-    
+    const { metCount, total, percent: progress } = computeReadiness(d);
     const progressEl = document.getElementById('stat-progress');
     if(progressEl) {
         progressEl.innerHTML = `
-            <div class="text-2xl font-bold text-slate-800">${progress}%</div>
+            <div class="text-2xl font-bold text-slate-800">${metCount}<span class="text-base font-medium text-slate-500"> of ${total}</span></div>
             <div class="w-full bg-slate-200 rounded-full h-1.5 mt-1">
                 <div class="bg-emerald-500 h-1.5 rounded-full transition-all" style="width: ${progress}%"></div>
             </div>
@@ -173,25 +158,14 @@ export function renderDashboard() {
 
     const aimBadge = document.getElementById('aim-quality-badge');
     if(aimBadge && checks.aim) {
-        const aim = checks.aim.toLowerCase();
-        const hasSpecific = aim.includes('%') || aim.includes('reduce') || aim.includes('increase') || aim.includes('improve');
-        const hasMeasurable = aim.includes('%') || /\d/.test(aim);
-        const hasTimebound = aim.includes('month') || aim.includes('week') || aim.includes('by ') || aim.includes('within');
-        
-        let quality = 0;
-        if(hasSpecific) quality++;
-        if(hasMeasurable) quality++;
-        if(hasTimebound) quality++;
-        
-        const badges = {
-            0: { text: 'Needs work', color: 'bg-red-100 text-red-700' },
-            1: { text: 'Basic', color: 'bg-amber-100 text-amber-700' },
-            2: { text: 'Good', color: 'bg-blue-100 text-blue-700' },
-            3: { text: 'SMART ✓', color: 'bg-emerald-100 text-emerald-700' }
-        };
-        
-        const b = badges[quality];
-        aimBadge.innerHTML = `<span class="px-2 py-0.5 rounded-full text-xs font-bold ${b.color}" title="A rough keyword check (does it mention a %, a number, and a timeframe?) — not a real assessment. Use your own judgement, or ask your supervisor.">${b.text} <i data-lucide="info" class="w-2.5 h-2.5 inline opacity-60"></i></span>`;
+        // The same checks as the aim coach on Define & Measure, so the two agree.
+        const notes = coachAim(checks.aim, { rotationEnd: d.meta?.rotationEnd, arcpDate: d.meta?.arcpDate, baselineCount: window.baselinePointCount() });
+        const warns = notes.filter(x => x.level === 'warn' && !(d.assessment?.signedOff && /already passed/.test(x.text))).length;
+        const draft = /\[[^\]]+\]/.test(checks.aim);
+        const b = draft ? { text: 'Draft: replace the parts in [brackets]', color: 'bg-amber-100 text-amber-800' }
+            : warns ? { text: `${warns} thing${warns === 1 ? '' : 's'} to check`, color: 'bg-amber-100 text-amber-800' }
+            : { text: 'SMART ✓', color: 'bg-emerald-100 text-emerald-800' };
+        aimBadge.innerHTML = `<button type="button" onclick="window.goToField('checklist', 'check-aim')" class="px-2 py-0.5 rounded-full text-xs font-bold ${b.color}" title="From the aim coach's wording checks. Use your own judgement, or ask your supervisor.">${b.text}</button>`;
     } else if (aimBadge) {
         aimBadge.innerHTML = '';
     }
@@ -237,19 +211,22 @@ function updatePortfolioReadiness() {
     // so all key elements being present is not enough on its own.
     const qiat = assessEmqiat(state.projectData || {});
     const qiatAllStrong = qiat.strong === qiat.total;
-    const headline = percent < 100 ? 'Work in progress'
-        : (qiatAllStrong ? 'Ready for submission' : 'Key elements in place: now strengthen your EM QIAT answers');
+    const missing = criteria.filter(cr => !cr.met && cr.label !== 'Supervisor Signed Off').length;
+    const headline = missing ? `${missing} project element${missing === 1 ? '' : 's'} still to add`
+        : !qiatAllStrong ? 'Key elements in place: now strengthen your EM QIAT answers'
+        : percent < 100 ? 'Ready: the one step left is your supervisor\'s sign-off'
+        : 'Ready for submission';
 
     const container = document.getElementById('readiness-content');
     if (container) {
         container.innerHTML = `
             <div class="flex items-center gap-4 mb-4">
-                <div class="w-16 h-16 rounded-full flex-shrink-0 flex items-center justify-center font-black text-xl ${percent === 100 && qiatAllStrong ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}">
-                    ${percent}%
+                <div class="w-16 h-16 rounded-full flex-shrink-0 flex items-center justify-center font-black text-lg whitespace-nowrap ${percent === 100 && qiatAllStrong ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">
+                    ${metCount}/${criteria.length}
                 </div>
                 <div>
                     <div class="text-sm font-bold text-slate-800">${headline}</div>
-                    <div class="text-xs text-slate-500">${metCount} of ${criteria.length} key project elements in place${isHigher ? ' for Higher training' : ''}. ${qiat.started ? `EM QIAT: ${qiat.strong} of ${qiat.total} sections strong.` : 'EM QIAT form not started yet.'}</div>
+                    <div class="text-xs text-slate-500">${metCount} of ${criteria.length} project elements in place${isHigher ? ' for Higher training' : ''}. ${qiat.started ? `EM QIAT: ${qiat.strong} of ${qiat.total} sections strong.` : 'EM QIAT form not started yet.'}</div>
                 </div>
             </div>
             <div class="space-y-2">
@@ -345,7 +322,9 @@ function renderQICoachBanner() {
     const a = d.assessment || {};
     const unseen = !!(a.lastSupervisorActivityAt && a.lastSupervisorActivityAt > (a.traineeSeenAt || ''));
     const noSupervisor = !a.signedOff && !(d.supervisors || []).length;
+    const attention = attentionItems(d);
     const ns = nextStep(d);
+    const wizardHelps = ns.stage >= 2 && ns.stage <= 4;
     const tones = {
         amber: 'bg-gradient-to-r from-amber-50 to-amber-100 border-amber-200',
         blue: 'bg-gradient-to-r from-sky-50 to-blue-100 border-blue-200',
@@ -372,8 +351,14 @@ function renderQICoachBanner() {
                 <p class="text-sm font-bold text-slate-800">${ns.title}</p>
                 <p class="text-sm text-slate-700 mt-0.5">${ns.text}</p>
                 <button type="button" onclick="${go}" class="mt-2 text-xs bg-rcem-purple text-white px-3 py-1.5 rounded-lg font-medium hover:bg-indigo-800 inline-flex items-center gap-1">${escapeHtml(ns.action.label)} <i data-lucide="arrow-right" class="w-3 h-3"></i></button>
+                ${wizardHelps ? '<button type="button" onclick="window.startOnboarding()" class="mt-2 ml-2 text-xs text-rcem-purple font-bold underline">Or carry on with the set-up wizard</button>' : ''}
             </div>
         </div>
+        ${attention.length ? `
+        <div class="bg-white border border-amber-300 rounded-xl p-4 mt-4">
+            <p class="text-sm font-bold text-slate-800 flex items-center gap-2"><i data-lucide="bell" class="w-4 h-4 text-amber-600"></i> Needs attention</p>
+            <ul class="mt-1 space-y-1 text-sm text-slate-700">${attention.map(x => `<li>${escapeHtml(x.text)} <button type="button" onclick="window.router('${x.view}')" class="text-rcem-purple font-bold underline">${x.label}</button></li>`).join('')}</ul>
+        </div>` : ''}
         ${noSupervisor ? `
         <p class="text-sm text-slate-600 mt-2 px-1"><i data-lucide="user-plus" class="w-4 h-4 inline text-teal-700"></i> No supervisor added yet. <button type="button" onclick="window.goToField('supervisor', 'slo11-supervisor-email')" class="text-teal-800 font-bold underline">Add your supervisor</button> so they can comment and sign off.</p>` : ''}
     `;
@@ -645,7 +630,7 @@ export function renderChecklist() {
                 <i data-lucide="clipboard-check" class="text-rcem-purple"></i>
                 Define & Measure
             </h1>
-            <p class="text-slate-500 mt-2">Complete these sections to build a solid QIP foundation</p>
+            <p class="text-slate-600 mt-2">Start with sections 1 to 4. The later ones stay folded until you reach them. <span class="whitespace-nowrap">* needed for the EM QIAT</span></p>
         </header>
 
         <!-- Section jump bar: this page is long on a phone, so each section is one tap away -->
@@ -683,7 +668,7 @@ export function renderChecklist() {
                     <label class="block text-sm font-medium text-slate-700 mb-1">Department Context &amp; Setting</label>
                     <textarea id="check-context" onchange="window.saveChecklistField('problem_context', this.value)" 
                         class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[80px] focus:ring-2 focus:ring-rcem-purple focus:border-transparent"
-                        placeholder="Department setting, patient volume, governance framework (NatSSIPs/LOCSSIPs), PPI considerations.">${escapeHtml(c.problem_context || '')}</textarea>
+                        placeholder="Department setting, patient volume, governance framework (NatSSIPs/LOCSSIPs), and how patients and the public are involved (PPI).">${escapeHtml(c.problem_context || '')}</textarea>
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-slate-700 mb-1">Baseline Evidence &amp; Data</label>
@@ -695,7 +680,7 @@ export function renderChecklist() {
                 <!-- SWOT / PEST collapsible panel -->
                 <div class="border border-slate-200 rounded-lg overflow-hidden mt-2">
                     <button onclick="window.toggleSWOTPESTPanel()" class="w-full flex items-center justify-between px-4 py-3 bg-slate-50 hover:bg-slate-100 text-sm font-semibold text-slate-700 transition-all">
-                        <span class="flex items-center gap-2" data-hint="swot"><i data-lucide="layout-grid" class="w-4 h-4 text-indigo-500"></i> SWOT / PEST Analysis</span>
+                        <span class="flex items-center gap-2" data-hint="swot"><i data-lucide="layout-grid" class="w-4 h-4 text-indigo-500"></i> SWOT / PEST analysis (optional): strengths, weaknesses and outside pressures</span>
                         <i id="swot-chevron" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform" style="${swotOpen ? 'transform: rotate(180deg)' : ''}"></i>
                     </button>
                     <div id="swot-pest-body" class="${swotOpen ? '' : 'hidden'} p-4">
@@ -754,7 +739,7 @@ export function renderChecklist() {
                         <button onclick="window.openSmartAimBuilder()" class="text-xs bg-white border border-slate-300 text-slate-700 px-3 py-1.5 rounded-full flex items-center gap-1 hover:bg-slate-50 transition-all">
                             <i data-lucide="edit-3" class="w-3 h-3"></i> Interactive Builder
                         </button>
-                        <button id="btn-ai-aim" onclick="window.aiRefineAim()" class="text-xs bg-gradient-to-r from-purple-500 to-indigo-500 text-white px-3 py-1.5 rounded-full flex items-center gap-1 hover:shadow-md transition-all">
+                        <button id="btn-ai-aim" onclick="window.aiRefineAim()" class="ai-optional text-xs bg-gradient-to-r from-purple-500 to-indigo-500 text-white px-3 py-1.5 rounded-full flex items-center gap-1 hover:shadow-md transition-all">
                             <i data-lucide="sparkles" class="w-3 h-3"></i> AI Critique & Refine
                         </button>
                     </div>
@@ -1020,12 +1005,12 @@ export function renderChecklist() {
         <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
             <h2 id="fmea-section" onclick="this.nextElementSibling.classList.toggle('hidden')" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-1 cursor-pointer select-none">
                 <span class="w-8 h-8 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center text-sm font-bold">8</span>
-                Failure Mode &amp; Effect Analysis (FMEA)
+                What could go wrong: failure mode and effect analysis (FMEA, optional)
                 ${csDot(fmea.length > 0)}
                 <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 flex-shrink-0 ml-auto"></i>
             </h2>
-            <div>
-                <p class="text-xs text-slate-500 mb-3">Proactively identify where your QI process could fail, assess risk (Likelihood × Severity × Detectability = RPN), and plan mitigations. Scores run 1 to 5, so the maximum RPN is 125; in this app RPN ≥ 50 = High risk (red), ≥ 20 = Medium (amber), &lt; 20 = Low (green).</p>
+            <div class="${fmea.length ? '' : 'hidden'}">
+                <p class="text-xs text-slate-500 mb-3">Proactively identify where your QI process could fail, assess risk (Likelihood × Severity × Detectability = risk priority number, RPN), and plan mitigations. Scores run 1 to 5, so the maximum RPN is 125; in this app RPN ≥ 50 = High risk (red), ≥ 20 = Medium (amber), &lt; 20 = Low (green).</p>
                 <div class="overflow-x-auto">
                     <table class="w-full text-xs border-collapse" id="fmea-table">
                         <thead>
@@ -1069,6 +1054,7 @@ export function renderChecklist() {
     `;
     
     if (typeof lucide !== 'undefined') lucide.createIcons();
+    applyChecklistFolds(d, c);
 }
 
 export function saveSmartAim() {
@@ -4149,7 +4135,30 @@ window.jumpToChecklistSection = function(n) {
     } else header.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 
+// The later sections (evidence, results, learning) are folded while empty, so a
+// new project is not ten phone screens long. What the person opens or folds
+// themselves is kept while the page redraws.
+let _csFolds = { project: null, folded: {} };
+function csFolds() {
+    if (_csFolds.project !== state.currentProjectId) _csFolds = { project: state.currentProjectId, folded: {} };
+    return _csFolds.folded;
+}
+function applyChecklistFolds(d, c) {
+    const empty = {
+        5: !(c.lit_review || (d.referencesList || []).length),
+        6: !c.results_analysis && primaryChartData(d).length < QI.BASELINE_MIN,
+        7: !(c.learning_points || c.sustainability || Object.values(c.spreadPlan || {}).some(Boolean))
+    };
+    const folds = csFolds();
+    for (let n = 1; n <= 7; n++) if (folds[n] ?? (empty[n] && !state.isReadOnly)) foldChecklistSection(n);
+}
 window.toggleChecklistSection = function(n) {
+    foldChecklistSection(n);
+    const header = document.getElementById('cs-header-' + n);
+    const section = header?.closest('section');
+    if (section) csFolds()[n] = Array.from(section.children).some(ch => ch !== header && ch.style.display === 'none');
+};
+function foldChecklistSection(n) {
     const header = document.getElementById('cs-header-' + n);
     const icon = document.getElementById('cs-chevron-' + n);
     if (!header) return;

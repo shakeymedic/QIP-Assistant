@@ -91,6 +91,44 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
+test('a new account is asked to name a project, and is not shown a guide that leads nowhere', async () => {
+    const N = await open();
+    const email = `new.${stamp}@example.org`;
+    await mkUser(email, 'Nadia New');
+    await N.page.goto(`${BASE}/index.html`, { waitUntil: 'load' });
+    await N.page.fill('#email', email);
+    await N.page.fill('#password', PASSWORD);
+    await N.page.click('#auth-form button[type="submit"]');
+    await N.page.waitForSelector('text=Name your first project', { timeout: 20000 });
+    await N.page.waitForTimeout(2500);
+    assert.equal(await N.page.isVisible('#howto-modal'), false);
+    await N.page.click('text=Read the eight steps first');
+    assert.equal(await visibleView(N.page), 'view-intro', 'the first-QIP page opens without a project');
+    await N.page.evaluate(() => window.howtoNav('checklist'));
+    assert.equal(await N.page.isVisible('#new-project-modal'), true, 'a guide card offers to create one');
+    await N.page.fill('#new-project-title', 'Pain scores');
+    await N.page.click('#new-project-submit');
+    await N.page.waitForSelector('#onboarding-modal:not(.hidden)', { timeout: 20000 });
+    for (let i = 0; i < 6; i++) await N.page.click('#btn-onboarding-next');
+    assert.match(await lastToast(N.page), /Nothing filled in yet/);
+    await N.page.evaluate(async () => { (await import('/state.js')).state.projectData.checklist.problem_desc = 'Pain is not scored'; window.router('dashboard'); });
+    await N.page.click('text=Or carry on with the set-up wizard');
+    assert.match(await N.page.innerText('#onboarding-content'), /Sponsor and registration/, 'carries on at the first gap');
+    await N.page.evaluate(() => window.closeOnboarding());
+    await N.page.evaluate(() => window.router('checklist'));
+    assert.equal(await N.page.isVisible('#check-learning'), false, 'later sections start folded');
+    await N.page.evaluate(() => window.goToField('checklist', 'check-learning'));
+    await N.page.waitForTimeout(400);
+    assert.equal(await N.page.isVisible('#check-learning'), true, 'and open when needed');
+    await N.page.evaluate(() => { window.router('tools'); window.addDriver('primary'); });
+    await N.page.waitForTimeout(300);
+    await N.page.keyboard.type('Pain not scored');
+    await N.page.keyboard.press('Tab');
+    assert.deepEqual(await appState(N.page, s => s.projectData.drivers.primary), ['Pain not scored']);
+    assert.deepEqual(N.errors, []);
+    await N.ctx.close();
+});
+
 test('a trainee creates a project and what they type is saved', async () => {
     T = await open();
     await signIn(T.page, tEmail);

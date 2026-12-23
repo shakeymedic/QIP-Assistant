@@ -8,7 +8,7 @@
 import { state } from "./state.js";
 import { QI } from "./qi-constants.js";
 import { escapeHtml, formatDate } from "./utils.js";
-import { primaryChartData, chooseBaseline, baselineMedian, withUnit } from "./project-metrics.js";
+import { primaryChartData, allMeasurePoints, computeReadiness, chooseBaseline, baselineMedian, withUnit } from "./project-metrics.js";
 
 const PLACEHOLDER = /\[(to be measured|baseline|measure|target|timeframe|date|setting)\]/i;
 
@@ -57,9 +57,30 @@ export function nextStep(d) {
     if (latestCycle && !String(latestCycle.prediction || '').trim()) return step(11, 'Write a prediction for the current cycle', `"${escapeHtml((latestCycle.title || 'The latest cycle').slice(0, 60))}" has no prediction. A prediction is a number and a reason: "screening on that desk will reach 50% because the prompt removes the need to remember". "It will improve" is not a prediction.`, 'pdsa', 'Add the prediction', 'refresh-cw');
     if (rotDays !== null && rotDays <= 56 && !String(c.sustainability || '').trim()) return step(12, rotDays < 0 ? 'Your rotation has ended: write the handover' : `Rotation ends in ${rotDays} days: plan the handover`, 'Write who owns each change after you leave, how the measure will keep being collected and who will see the run chart. Then export the handover note and give it to your sponsor and your successor.', 'checklist', 'Write the sustainability plan', 'rocket', 'rose');
     if (total >= QI.BASELINE_MIN && !String(c.results_analysis || '').trim()) return step(13, 'Interpret the run chart', 'Say what the chart shows, in words: the baseline median, whether there is a shift or trend, and which cycle it lines up with. "No change yet" is a valid interpretation and the templates on Data & SPC write it for you.', 'data', 'Interpret the chart', 'activity', 'blue');
+    const readiness = computeReadiness(d);
+    if (readiness.metCount === readiness.total) return step(16, 'Signed off', 'Everything is in place and your supervisor has signed it off here. Check that the EM QIAT on Kaizen is complete too: that is the formal record.', 'supervisor', 'Open the sign-off page', 'trophy', 'emerald');
+    if (readiness.criteria.every(x => x.met || x.label === 'Supervisor Signed Off')) return step(16, 'Ask your supervisor to sign it off', 'Every other project element is in place, so sign-off is the one thing left. Read your EM QIAT answers through first, then tell your supervisor it is ready: the app does not email them.', 'supervisor', 'Open the sign-off page', 'trophy', 'purple');
     if (allAdopted) return step(14, 'Scale up what worked', 'Every cycle so far was adopted. The next cycle should test the same change at a bigger scale: more shifts, the whole week, a second area. Keep the measure running so the run chart shows whether the gain holds.', 'pdsa', 'Plan the next cycle', 'trending-up', 'emerald');
     if (latestCycle && !String(latestCycle.study || '').trim()) return step(15, 'Study the current cycle', `Compare what happened in "${escapeHtml((latestCycle.title || 'the latest cycle').slice(0, 60))}" with the prediction, then decide: adopt, adapt or abandon.`, 'pdsa', 'Complete the Study step', 'refresh-cw');
     return step(16, 'Keep the cycles going', 'Test, study, decide, repeat. When the run chart shows a sustained shift, move to sustainability and the EM QIAT sign-off. The Golden Thread Validator checks the story hangs together.', 'supervisor', 'Open the sign-off page', 'trophy', 'purple');
+}
+
+// ---------- Needs attention ----------
+
+// Things that have gone quiet or overdue. Nothing once the project is signed off.
+export function attentionItems(d) {
+    d = d || {};
+    if (d.assessment?.signedOff) return [];
+    const out = [];
+    const last = allMeasurePoints(d).map(p => p.date).filter(Boolean).sort().pop();
+    const since = last ? -daysUntil(last) : null;
+    if (since !== null && since >= 28) out.push({ text: `No new data for ${Math.floor(since / 7)} weeks.`, view: 'data', label: 'Add a point' });
+    const open = (Array.isArray(d.pdsa) ? d.pdsa : []).filter(p => !p.actDecision && !['complete', 'completed', 'abandoned'].includes(p.status));
+    const old = open.map(p => ({ p, days: -(daysUntil(p.startDate || p.start) ?? 0) })).filter(x => x.days >= 42).sort((x, y) => y.days - x.days)[0];
+    if (old) out.push({ text: `"${(old.p.title || 'A PDSA cycle').slice(0, 60)}" has been open for ${Math.floor(old.days / 7)} weeks with no decision.`, view: 'pdsa', label: 'Finish the cycle' });
+    const late = (Array.isArray(d.actionPlan) ? d.actionPlan : []).filter(x => x.byWhen && !['done', 'complete', 'completed'].includes(x.status) && daysUntil(x.byWhen) < 0);
+    if (late.length) out.push({ text: late.length === 1 ? `The action "${(late[0].action || late[0].objective || 'Untitled').slice(0, 60)}" is overdue.` : `${late.length} actions are overdue.`, view: 'action-plan', label: 'Open the action plan' });
+    return out;
 }
 
 // ---------- Handover note ----------
