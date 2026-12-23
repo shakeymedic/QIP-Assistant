@@ -1152,8 +1152,8 @@ export function renderMeasureTabs() {
         const roleDot = ROLE_DOT[m.role] ? `<span class="w-1.5 h-1.5 rounded-full ${ROLE_DOT[m.role]}" title="${escapeHtml(m.role)} measure"></span>` : '';
         const typeAbbr = TYPE_ABBR[m.measureType] ? `<span class="opacity-60" title="${escapeHtml(m.measureType)}">${TYPE_ABBR[m.measureType]}</span>` : '';
         const editControls = readOnly ? '' : `
-                <span class="hidden group-hover:inline-flex items-center gap-0.5 ml-1">
-                    <button aria-label="Rename measure" onclick="event.stopPropagation(); window.renameMeasure(${jsArg(m.id)})" class="${isActive ? 'text-white/80 hover:text-white' : 'text-slate-400 hover:text-slate-700'}" title="Rename">
+                <span class="measure-edit ${isActive ? 'inline-flex' : 'hidden group-hover:inline-flex'} items-center gap-0.5 ml-1">
+                    <button aria-label="Edit measure" onclick="event.stopPropagation(); window.renameMeasure(${jsArg(m.id)})" class="${isActive ? 'text-white/80 hover:text-white' : 'text-slate-400 hover:text-slate-700'}" title="Edit name, unit and type">
                         <i data-lucide="pencil" class="w-3 h-3"></i>
                     </button>
                     ${measures.length > 1 ? `<button aria-label="Delete measure" onclick="event.stopPropagation(); window.deleteMeasure(${jsArg(m.id)})" class="${isActive ? 'text-white/80 hover:text-white' : 'text-slate-400 hover:text-red-500'}" title="Delete"><i data-lucide="trash-2" class="w-3 h-3"></i></button>` : ''}
@@ -1691,7 +1691,24 @@ export function updateCycleInIdea(ideaIdx, cycleIdx, field, value) {
     syncPDSAFlat();
     if (window.saveData) window.saveData();
     if (field === 'status' || field === 'actDecision') rerenderPDSAKeepingOpen();
+    if (field === 'title') {
+        const row = document.getElementById(`cycle-body-ci-${ideaIdx}-${cycleIdx}`)?.previousElementSibling?.querySelector('.break-words');
+        if (row) row.textContent = value || `Cycle ${cycleIdx + 1}`;
+    }
 }
+
+window.moveCycleInIdea = function(ideaIdx, cycleIdx, step) {
+    const cycles = state.projectData.changeIdeas?.[ideaIdx]?.pdsaCycles;
+    const to = cycleIdx + step;
+    if (!cycles || state.isReadOnly || to < 0 || to >= cycles.length) return;
+    [cycles[cycleIdx], cycles[to]] = [cycles[to], cycles[cycleIdx]];
+    syncPDSAFlat();
+    if (window.saveData) window.saveData();
+    renderPDSA();
+    // Open the cycle that moved, in its new place.
+    document.getElementById(`cycle-body-ci-${ideaIdx}-${to}`)?.classList.remove('hidden');
+    document.getElementById(`cycle-title-ci-${ideaIdx}-${to}`)?.scrollIntoView({ block: 'center' });
+};
 
 export function deleteCycleFromIdea(ideaIdx, cycleIdx) {
     window.showConfirmDialog('Delete this PDSA cycle? All notes will be lost.', () => {
@@ -1981,7 +1998,7 @@ export function renderPDSA() {
                                     <!-- Cycle mini-header (always visible) -->
                                     <div class="px-5 py-3 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 cursor-pointer hover:bg-slate-50 transition-colors" onclick="document.getElementById('cycle-body-${pfx}').classList.toggle('hidden'); this.querySelector('.cycle-chevron').classList.toggle('rotate-180')">
                                         <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold flex-shrink-0">${cycleIdx + 1}</span>
-                                        <span class="flex-1 min-w-[8rem] font-medium text-sm text-slate-700 truncate">${escapeHtml(p.title || 'Cycle ' + (cycleIdx + 1))}</span>
+                                        <span class="flex-1 min-w-[8rem] font-medium text-sm text-slate-700 break-words">${escapeHtml(p.title || 'Cycle ' + (cycleIdx + 1))}</span>
                                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${sCls}">${escapeHtml(p.status || 'planning')}</span>
                                         ${p.startDate || p.start ? `<span class="text-xs text-slate-400">${formatDate(p.startDate || p.start)}</span>` : ''}
                                         ${autoDec ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${dCls}">${escapeHtml(autoDec)}</span>` : ''}
@@ -1993,6 +2010,16 @@ export function renderPDSA() {
 
                                     <!-- Cycle body (collapsible P/D/S/A) -->
                                     <div id="cycle-body-${pfx}" class="hidden px-5 pb-5">
+                                        <div class="flex items-end gap-2 mt-1 mb-3 mobile-keep">
+                                            <div class="flex-1 min-w-0">
+                                                <label for="cycle-title-${pfx}" class="text-[10px] font-bold uppercase text-slate-400 mb-0.5 block">Cycle title</label>
+                                                <input id="cycle-title-${pfx}" value="${escapeHtml(p.title || '')}" placeholder="Cycle ${cycleIdx + 1}"
+                                                    onchange="window.updateCycleInIdea(${ideaIdx}, ${cycleIdx}, 'title', this.value)" class="w-full p-1.5 border rounded text-sm">
+                                            </div>
+                                            ${cycles.length > 1 ? `
+                                            <button aria-label="Move this cycle earlier" title="Move earlier" ${cycleIdx === 0 ? 'disabled' : ''} onclick="window.moveCycleInIdea(${ideaIdx}, ${cycleIdx}, -1)" class="p-2 border border-slate-200 rounded text-slate-600 hover:bg-slate-50 disabled:opacity-30"><i data-lucide="arrow-up" class="w-4 h-4"></i></button>
+                                            <button aria-label="Move this cycle later" title="Move later" ${cycleIdx === cycles.length - 1 ? 'disabled' : ''} onclick="window.moveCycleInIdea(${ideaIdx}, ${cycleIdx}, 1)" class="p-2 border border-slate-200 rounded text-slate-600 hover:bg-slate-50 disabled:opacity-30"><i data-lucide="arrow-down" class="w-4 h-4"></i></button>` : ''}
+                                        </div>
                                         <!-- Status + Owner + Date row -->
                                         <div class="grid grid-cols-3 gap-2 mb-3 mt-1">
                                             <div>
@@ -2029,7 +2056,7 @@ export function renderPDSA() {
                                                         <span class="w-4 h-4 rounded-full bg-blue-100 flex items-center justify-center text-[10px]">P</span> Plan
                                                     </label>
                                                     <textarea onchange="window.updateCycleInIdea(${ideaIdx}, ${cycleIdx}, 'plan', this.value)"
-                                                        class="w-full p-2 bg-blue-50/50 border border-blue-100 rounded text-sm min-h-[70px]"
+                                                        class="grow-box w-full p-2 bg-blue-50/50 border border-blue-100 rounded text-sm min-h-[70px]"
                                                         placeholder="What specific change are you testing? Who, what, when, where?">${escapeHtml(p.plan||p.desc||'')}</textarea>
                                                 </div>
                                                 <div>
@@ -2038,7 +2065,7 @@ export function renderPDSA() {
                                                         <span class="text-[9px] font-normal text-sky-400 normal-case">(the EM QIAT asks for it)</span>
                                                     </label>
                                                     <textarea onchange="window.updateCycleInIdea(${ideaIdx}, ${cycleIdx}, 'prediction', this.value)"
-                                                        class="w-full p-2 bg-sky-50/50 border ${String(p.prediction||'').trim() ? 'border-sky-200' : 'border-amber-300'} rounded text-sm min-h-[70px]"
+                                                        class="grow-box w-full p-2 bg-sky-50/50 border ${String(p.prediction||'').trim() ? 'border-sky-200' : 'border-amber-300'} rounded text-sm min-h-[70px]"
                                                         placeholder="A number and a reason: e.g. screening on that desk will reach 50% because the prompt removes the need to remember.">${escapeHtml(p.prediction||'')}</textarea>
                                                     ${/^\s*(it|things?|compliance|this)?\s*(will|should)\s+(improve|get better|increase|go up|help)\s*\.?\s*$/i.test(p.prediction||'') ? '<p class="text-[11px] text-amber-700 mt-1">"It will improve" is a hope, not a prediction. Say by how much and why, so the Study step can test it.</p>' : ''}
                                                 </div>
@@ -2049,7 +2076,7 @@ export function renderPDSA() {
                                                         <span class="w-4 h-4 rounded-full bg-amber-100 flex items-center justify-center text-[10px]">D</span> Do
                                                     </label>
                                                     <textarea onchange="window.updateCycleInIdea(${ideaIdx}, ${cycleIdx}, 'do', this.value)"
-                                                        class="w-full p-2 bg-amber-50/50 border border-amber-100 rounded text-sm min-h-[70px]"
+                                                        class="grow-box w-full p-2 bg-amber-50/50 border border-amber-100 rounded text-sm min-h-[70px]"
                                                         placeholder="What actually happened? Any deviations from the plan?">${escapeHtml(p.do||'')}</textarea>
                                                 </div>
                                                 <div>
@@ -2057,7 +2084,7 @@ export function renderPDSA() {
                                                         <span class="w-4 h-4 rounded-full bg-purple-100 flex items-center justify-center text-[10px]">S</span> Study
                                                     </label>
                                                     <textarea onchange="window.updateCycleInIdea(${ideaIdx}, ${cycleIdx}, 'study', this.value)"
-                                                        class="w-full p-2 bg-purple-50/50 border border-purple-100 rounded text-sm min-h-[70px]"
+                                                        class="grow-box w-full p-2 bg-purple-50/50 border border-purple-100 rounded text-sm min-h-[70px]"
                                                         placeholder="Did the results match your prediction? What did you learn?">${escapeHtml(p.study||'')}</textarea>
                                                 </div>
                                             </div>
@@ -2077,7 +2104,7 @@ export function renderPDSA() {
                                                     </select>
                                                 </div>
                                                 <textarea onchange="window.updateCycleInIdea(${ideaIdx}, ${cycleIdx}, 'act', this.value)"
-                                                    class="w-full p-2 bg-emerald-50/50 border border-emerald-100 rounded text-sm min-h-[60px]"
+                                                    class="grow-box w-full p-2 bg-emerald-50/50 border border-emerald-100 rounded text-sm min-h-[60px]"
                                                     placeholder="Will you ADOPT, ADAPT, or ABANDON this change? Why? What is your next cycle?">${escapeHtml(p.act||'')}</textarea>
                                                 ${autoDec === 'adopted' ? `<p class="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2 py-1 mt-1"><strong>Adopted? Scale it up.</strong> The next cycle tests the same change bigger: more shifts, the whole week, a second area. Keep the measure running so the run chart shows whether the gain holds.</p>` : autoDec === 'abandoned' ? `<p class="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded px-2 py-1 mt-1">Abandoning a change is a result, not a failure: record what you learned and pick the next idea from the driver diagram.</p>` : ''}
                                             </div>
@@ -2275,7 +2302,7 @@ export function renderStakeholders() {
     // Card size as a % of the matrix (cards are ~112×44px; the matrix is up to
     // 768px wide, narrower on small screens).
     const matrixPx = Math.max(280, Math.min(768, (canvas.clientWidth || 768) - 48));
-    const resolvedPositions = layoutStakeholders(stakes, { w: Math.min(24, 114 / matrixPx * 100), h: Math.min(12, 46 / matrixPx * 100), pad: 0.8, band: Math.min(12, 50 / matrixPx * 100) });
+    const resolvedPositions = layoutStakeholders(stakes, { w: Math.min(34, (window.innerWidth < 769 ? 90 : 114) / matrixPx * 100), h: Math.min(12, 46 / matrixPx * 100), pad: 0.8, band: Math.min(12, 50 / matrixPx * 100) });
 
     canvas.innerHTML = `
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 h-full">
@@ -2284,7 +2311,7 @@ export function renderStakeholders() {
                     <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2">
                         <i data-lucide="target" class="text-indigo-500"></i> Stakeholder Matrix
                     </h2>
-                    <p class="text-slate-500 text-sm">Map stakeholder power vs interest - drag to reposition</p>
+                    <p class="text-slate-500 text-sm">Map stakeholder power vs interest. Drag a card to move it, or edit it to choose high or low.</p>
                 </div>
                 <div class="flex gap-2">
                     <button onclick="window.toggleStakeView()" class="bg-slate-100 text-slate-700 px-3 py-1.5 rounded text-sm flex items-center gap-1">
@@ -2358,9 +2385,7 @@ export function renderStakeholders() {
         </div>
     `;
     
-    setTimeout(() => {
-        initStakeholderDrag();
-    }, 100);
+    initStakeholderDrag();
     
     if (typeof lucide !== 'undefined') lucide.createIcons();
 }
@@ -2374,13 +2399,20 @@ function initStakeholderDrag() {
     labels.forEach(label => {
         const index = parseInt(label.dataset.index);
         
-        label.addEventListener('mousedown', (e) => {
-            if (e.target.closest('button')) return;
+        // Pointer events cover mouse, finger and pen. A finger tap that never
+        // moves opens the edit box.
+        label.addEventListener('pointerdown', (e) => {
+            if (e.target.closest('button') || e.button > 0 || state.isReadOnly) return;
             e.preventDefault();
             
             const rect = matrix.getBoundingClientRect();
+            const from = { x: e.clientX, y: e.clientY };
+            let moved = false;
             
             const onMove = (ev) => {
+                if (ev.pointerId !== e.pointerId) return;
+                if (!moved && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < 6) return;
+                moved = true;
                 const x = clampToMatrix(((ev.clientX - rect.left) / rect.width) * 100);
                 const y = clampToMatrix(100 - ((ev.clientY - rect.top) / rect.height) * 100);
                 
@@ -2388,9 +2420,26 @@ function initStakeholderDrag() {
                 label.style.top = `${100 - y}%`;
             };
             
+            const stop = () => {
+                document.removeEventListener('pointermove', onMove);
+                document.removeEventListener('pointerup', onUp);
+                document.removeEventListener('pointercancel', onCancel);
+            };
+            const onCancel = (ev) => { if (ev.pointerId === e.pointerId) { stop(); renderStakeholders(); } };
             const onUp = (ev) => {
-                document.removeEventListener('mousemove', onMove);
-                document.removeEventListener('mouseup', onUp);
+                if (ev.pointerId !== e.pointerId) return;
+                stop();
+                if (!moved) {
+                    if (e.pointerType === 'mouse') return;
+                    // The browser may or may not send a click after this tap (it
+                    // does not for the first tap after a drag). If it does, it must
+                    // not land on the new box's backdrop, which would shut it.
+                    const swallow = (c) => { c.stopPropagation(); c.preventDefault(); };
+                    document.addEventListener('click', swallow, { capture: true, once: true });
+                    setTimeout(() => document.removeEventListener('click', swallow, true), 350);
+                    editStakeholder(index);
+                    return;
+                }
                 
                 const rawX = clampToMatrix(((ev.clientX - rect.left) / rect.width) * 100);
                 const rawY = clampToMatrix(100 - ((ev.clientY - rect.top) / rect.height) * 100);
@@ -2409,11 +2458,19 @@ function initStakeholderDrag() {
                 }
             };
             
-            document.addEventListener('mousemove', onMove);
-            document.addEventListener('mouseup', onUp);
+            document.addEventListener('pointermove', onMove);
+            document.addEventListener('pointerup', onUp);
+            document.addEventListener('pointercancel', onCancel);
         });
     });
 }
+
+// Power and interest as two plain choices, for anyone who cannot or would
+// rather not drag. Choosing the half a card is already in leaves it exactly
+// where it was dragged to.
+const HIGH_LOW = [{ value: 'high', label: 'High' }, { value: 'low', label: 'Low' }];
+const highLow = (v) => ((v ?? 50) >= 50 ? 'high' : 'low');
+const placeAt = (choice, current) => (current !== undefined && highLow(current) === choice ? current : choice === 'high' ? 75 : 25);
 
 export function addStakeholder() {
     window.showInputModal(
@@ -2421,14 +2478,14 @@ export function addStakeholder() {
         [
             { id: 'name', label: 'Name', type: 'text', placeholder: 'e.g. Dr Sarah Hart', required: true },
             { id: 'role', label: 'Role / Title', type: 'text', placeholder: 'e.g. Senior Nurse Manager' },
-            { id: 'organisation', label: 'Organisation / Department', type: 'text', placeholder: 'e.g. Emergency Department' }
+            { id: 'organisation', label: 'Organisation / Department', type: 'text', placeholder: 'e.g. Emergency Department' },
+            { id: 'power', label: 'Power over this project', type: 'select', options: HIGH_LOW, value: 'high' },
+            { id: 'interest', label: 'Interest in this project', type: 'select', options: HIGH_LOW, value: 'high' }
         ],
         (data) => {
             if (!state.projectData.stakeholders) state.projectData.stakeholders = [];
-            // Land the new card in a free spot rather than dead-center at
-            // (50,50), where it would sit on top of anything already there.
-            const others = state.projectData.stakeholders.map(s => ({ x: s.x ?? 50, y: s.y ?? 50 }));
-            const { x, y } = nudgeAwayFromFixed(50, 50, others);
+            // The middle of the chosen quarter; the map keeps cards apart.
+            const x = placeAt(data.interest), y = placeAt(data.power);
             state.projectData.stakeholders.push({
                 name: data.name,
                 role: data.role || '',
@@ -2437,7 +2494,7 @@ export function addStakeholder() {
             });
             if (window.saveData) window.saveData();
             renderStakeholders();
-            showToast('Stakeholder added — drag to position', 'success');
+            showToast('Stakeholder added', 'success');
         },
         'Add Stakeholder'
     );
@@ -2465,12 +2522,16 @@ export function editStakeholder(index) {
         [
             { id: 'name', label: 'Name', type: 'text', placeholder: 'e.g. Dr Sarah Hart', required: true, value: s.name || '' },
             { id: 'role', label: 'Role / Title', type: 'text', placeholder: 'e.g. Senior Nurse Manager', value: s.role || '' },
-            { id: 'organisation', label: 'Organisation / Department', type: 'text', placeholder: 'e.g. Emergency Department', value: s.organisation || '' }
+            { id: 'organisation', label: 'Organisation / Department', type: 'text', placeholder: 'e.g. Emergency Department', value: s.organisation || '' },
+            { id: 'power', label: 'Power over this project', type: 'select', options: HIGH_LOW, value: highLow(s.y) },
+            { id: 'interest', label: 'Interest in this project', type: 'select', options: HIGH_LOW, value: highLow(s.x) }
         ],
         (data) => {
             state.projectData.stakeholders[index].name = data.name;
             state.projectData.stakeholders[index].role = data.role || '';
             state.projectData.stakeholders[index].organisation = data.organisation || '';
+            state.projectData.stakeholders[index].x = placeAt(data.interest, s.x);
+            state.projectData.stakeholders[index].y = placeAt(data.power, s.y);
             if (window.saveData) window.saveData();
             renderStakeholders();
             showToast('Stakeholder updated', 'success');
@@ -2511,7 +2572,7 @@ export function toggleStakeView() {
                 <p class="text-slate-500 text-center py-8">No stakeholders added yet.</p>
             ` : `
                 <div class="overflow-x-auto">
-                    <table class="w-full">
+                    <table class="w-full stack-on-phone">
                         <thead class="bg-slate-50">
                             <tr class="text-xs text-slate-500 uppercase">
                                 <th class="px-4 py-3 text-left">Name</th>
@@ -2533,18 +2594,18 @@ export function toggleStakeView() {
                                 return `
                                     <tr class="hover:bg-slate-50">
                                         <td class="px-4 py-3 font-medium">${escapeHtml(s.name)}</td>
-                                        <td class="px-4 py-3 text-sm text-slate-600">
+                                        <td data-label="Role" class="px-4 py-3 text-sm text-slate-600">
                                             <div>${escapeHtml(s.role || '-')}</div>
                                             ${s.organisation ? `<div class="text-xs text-slate-400">${escapeHtml(s.organisation)}</div>` : ''}
                                         </td>
-                                        <td class="px-4 py-3 text-sm">${power}%</td>
-                                        <td class="px-4 py-3 text-sm">${interest}%</td>
-                                        <td class="px-4 py-3 text-sm font-medium ${strategyColor}">${strategy}</td>
+                                        <td data-label="Power" class="px-4 py-3 text-sm">${power}%</td>
+                                        <td data-label="Interest" class="px-4 py-3 text-sm">${interest}%</td>
+                                        <td data-label="Strategy" class="px-4 py-3 text-sm font-medium ${strategyColor}">${strategy}</td>
                                         <td class="px-4 py-3 text-right flex items-center justify-end gap-2">
-                                            <button onclick="window.editStakeholder(${i})" class="text-slate-300 hover:text-indigo-500" title="Edit">
+                                            <button onclick="window.editStakeholder(${i})" class="text-slate-500 hover:text-indigo-500" title="Edit" aria-label="Edit stakeholder">
                                                 <i data-lucide="pencil" class="w-4 h-4"></i>
                                             </button>
-                                            <button onclick="window.removeStake(${i})" class="text-slate-300 hover:text-red-500" title="Remove">
+                                            <button onclick="window.removeStake(${i})" class="text-slate-500 hover:text-red-500" title="Remove" aria-label="Remove stakeholder">
                                                 <i data-lucide="trash-2" class="w-4 h-4"></i>
                                             </button>
                                         </td>
@@ -2787,7 +2848,7 @@ export function renderActionPlan() {
             </div>
         </header>
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-            ${d.actionPlan.length ? `<div class="overflow-x-auto"><table class="w-full min-w-[1120px] text-sm"><thead class="bg-slate-50"><tr class="text-xs text-slate-500 uppercase"><th class="px-3 py-3 text-left w-[18%]">Objective</th><th class="px-3 py-3 text-left w-[23%]">Action</th><th class="px-3 py-3 text-left w-[13%]">By Whom</th><th class="px-3 py-3 text-left w-[12%]">By When</th><th class="px-3 py-3 text-left w-[20%]">Possible Issues</th><th class="px-3 py-3 text-left w-[12%]">Status</th><th class="px-2 py-3"></th></tr></thead><tbody class="divide-y divide-slate-100">${d.actionPlan.map((row, index) => `<tr class="align-top hover:bg-slate-50"><td class="p-1.5"><textarea aria-label="Objective" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'objective', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm min-h-[72px]" placeholder="Objective">${escapeHtml(row.objective || '')}</textarea></td><td class="p-1.5"><textarea aria-label="Action" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'action', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm min-h-[50px]" placeholder="Action">${escapeHtml(row.action || '')}</textarea>${changeIdeas.length ? `<select aria-label="Linked change idea" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'changeIdeaId', this.value || null)" class="w-full mt-1.5 p-1.5 border border-slate-200 rounded text-xs text-slate-600"><option value="">Link a change idea (optional)</option>${changeIdeas.map(idea => `<option value="${escapeHtml(idea.id || '')}" ${row.changeIdeaId === idea.id ? 'selected' : ''}>${escapeHtml(idea.title || 'Untitled change idea')}</option>`).join('')}</select>` : ''}</td><td class="p-1.5"><input aria-label="By whom" value="${escapeHtml(row.byWhom || '')}" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'byWhom', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="Owner"></td><td class="p-1.5"><input type="date" aria-label="By when" value="${escapeHtml(row.byWhen || '')}" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'byWhen', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm"></td><td class="p-1.5"><textarea aria-label="Possible issues" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'possibleIssues', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm min-h-[72px]" placeholder="Risks, blockers, dependencies">${escapeHtml(row.possibleIssues || '')}</textarea></td><td class="p-1.5"><select aria-label="Status" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'status', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm">${statusOptions.map(([value, label]) => `<option value="${value}" ${row.status === value ? 'selected' : ''}>${label}</option>`).join('')}</select></td><td class="p-1.5 text-center"><button onclick="window.deleteActionPlanRow(${jsArg(row.id)})" class="text-slate-300 hover:text-red-500 p-2" title="Delete action"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td></tr>`).join('')}</tbody></table></div>` : `<div class="p-12 text-center"><i data-lucide="list-checks" class="w-14 h-14 text-slate-300 mx-auto mb-3"></i><h3 class="font-bold text-slate-700 mb-1">No actions yet</h3><p class="text-sm text-slate-500 mb-4">Add an action to record what will be done, by whom and by when.</p><button onclick="window.addActionPlanRow()" class="bg-rcem-purple text-white px-4 py-2 rounded-lg text-sm font-medium">Add first action</button></div>`}
+            ${d.actionPlan.length ? `<div class="overflow-x-auto"><table class="w-full min-w-[1120px] text-sm stack-on-phone"><thead class="bg-slate-50"><tr class="text-xs text-slate-500 uppercase"><th class="px-3 py-3 text-left w-[18%]">Objective</th><th class="px-3 py-3 text-left w-[23%]">Action</th><th class="px-3 py-3 text-left w-[13%]">By Whom</th><th class="px-3 py-3 text-left w-[12%]">By When</th><th class="px-3 py-3 text-left w-[20%]">Possible Issues</th><th class="px-3 py-3 text-left w-[12%]">Status</th><th class="px-2 py-3"></th></tr></thead><tbody class="divide-y divide-slate-100">${d.actionPlan.map((row, index) => `<tr class="align-top hover:bg-slate-50"><td data-label="Objective" class="p-1.5"><textarea aria-label="Objective" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'objective', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm min-h-[72px]" placeholder="Objective">${escapeHtml(row.objective || '')}</textarea></td><td data-label="Action" class="p-1.5"><textarea aria-label="Action" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'action', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm min-h-[50px]" placeholder="Action">${escapeHtml(row.action || '')}</textarea>${changeIdeas.length ? `<select aria-label="Linked change idea" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'changeIdeaId', this.value || null)" class="w-full mt-1.5 p-1.5 border border-slate-200 rounded text-xs text-slate-600"><option value="">Link a change idea (optional)</option>${changeIdeas.map(idea => `<option value="${escapeHtml(idea.id || '')}" ${row.changeIdeaId === idea.id ? 'selected' : ''}>${escapeHtml(idea.title || 'Untitled change idea')}</option>`).join('')}</select>` : ''}</td><td data-label="By whom" class="p-1.5"><input aria-label="By whom" value="${escapeHtml(row.byWhom || '')}" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'byWhom', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="Owner"></td><td data-label="By when" class="p-1.5"><input type="date" aria-label="By when" value="${escapeHtml(row.byWhen || '')}" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'byWhen', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm"></td><td data-label="Possible issues" class="p-1.5"><textarea aria-label="Possible issues" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'possibleIssues', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm min-h-[72px]" placeholder="Risks, blockers, dependencies">${escapeHtml(row.possibleIssues || '')}</textarea></td><td data-label="Status" class="p-1.5"><select aria-label="Status" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'status', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm">${statusOptions.map(([value, label]) => `<option value="${value}" ${row.status === value ? 'selected' : ''}>${label}</option>`).join('')}</select></td><td class="p-1.5 text-center"><button onclick="window.deleteActionPlanRow(${jsArg(row.id)})" class="text-slate-300 hover:text-red-500 p-2" title="Delete action"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td></tr>`).join('')}</tbody></table></div>` : `<div class="p-12 text-center"><i data-lucide="list-checks" class="w-14 h-14 text-slate-300 mx-auto mb-3"></i><h3 class="font-bold text-slate-700 mb-1">No actions yet</h3><p class="text-sm text-slate-500 mb-4">Add an action to record what will be done, by whom and by when.</p><button onclick="window.addActionPlanRow()" class="bg-rcem-purple text-white px-4 py-2 rounded-lg text-sm font-medium">Add first action</button></div>`}
         </div>
     `;
     if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -2882,10 +2943,14 @@ export function renderGantt() {
     // (previously the default view only showed the first couple of tasks and
     // you had to know to scroll right to find the rest). Falls back to the
     // same granularity as the explicit zoom levels for the header labels.
-    const FIT_TARGET_WIDTH = 860;
-    const fitDayWidth = Math.max(2, Math.min(40, FIT_TARGET_WIDTH / Math.max(totalDays, 1)));
+    const nameWidth = window.innerWidth < 640 ? 112 : 256;
+    // The width really left for the bars (860 if the page is not on screen).
+    const box = getComputedStyle(container);
+    const inner = container.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight) - 2;
+    const fitTarget = container.clientWidth ? Math.max(120, inner - nameWidth) : 860;
+    const fitDayWidth = Math.max(0.1, Math.min(40, fitTarget / Math.max(totalDays, 1)));
     const dayWidth = ganttZoomLevel === 'days' ? 40 : ganttZoomLevel === 'weeks' ? 20 : ganttZoomLevel === 'fit' ? fitDayWidth : 8;
-    const headerMode = ganttZoomLevel !== 'fit' ? ganttZoomLevel : (totalDays <= 45 ? 'days' : totalDays <= 200 ? 'weeks' : 'months');
+    const headerMode = ganttZoomLevel !== 'fit' ? ganttZoomLevel : (dayWidth >= 18 ? 'days' : dayWidth * 7 >= 44 ? 'weeks' : 'months');
     
     let timeHeaders = '';
     if (headerMode === 'days') {
@@ -2906,12 +2971,16 @@ export function renderGantt() {
     } else {
         // The timeline starts at minDate, so the first month is only the part
         // from minDate onwards — otherwise every later month label drifts right.
+        // Months too narrow for a name: name every third or sixth one instead.
+        const every = dayWidth * 30 >= 26 ? 1 : dayWidth * 90 >= 44 ? 3 : 6;
+        let monthNo = 0;
         let currentDate = new Date(minDate);
         while (currentDate <= maxDate) {
             const monthName = currentDate.toLocaleDateString('en-GB', { month: 'short', year: '2-digit' });
             const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
             const daysShown = daysInMonth - currentDate.getDate() + 1;
-            timeHeaders += `<div class="text-xs text-slate-500 px-2 border-l border-slate-200 font-medium whitespace-nowrap overflow-hidden" style="width: ${daysShown * dayWidth}px; flex-shrink: 0">${daysShown * dayWidth >= 28 ? monthName : ''}</div>`;
+            timeHeaders += `<div class="text-xs text-slate-500 px-1 border-l border-slate-200 font-medium whitespace-nowrap ${every > 1 ? '' : 'overflow-hidden'}" style="width: ${daysShown * dayWidth}px; flex-shrink: 0">${every > 1 ? (monthNo % every === 1 ? monthName : '') : daysShown * dayWidth >= 52 ? monthName : daysShown * dayWidth >= 26 ? monthName.slice(0, 3) : ''}</div>`;
+            monthNo++;
             currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1);
         }
     }
@@ -2944,9 +3013,9 @@ export function renderGantt() {
         </div>
         
         <div class="overflow-x-auto border border-slate-200 rounded-lg">
-            <div style="min-width: ${totalDays * dayWidth + 200}px">
+            <div style="min-width: ${Math.floor(totalDays * dayWidth + nameWidth)}px">
                 <div class="flex border-b border-slate-200 bg-slate-50 sticky top-0 z-10">
-                    <div class="w-40 sm:w-64 flex-shrink-0 px-3 py-2 font-bold text-xs text-slate-500 uppercase border-r border-slate-200">Task</div>
+                    <div class="w-28 sm:w-64 flex-shrink-0 px-3 py-2 font-bold text-xs text-slate-500 uppercase border-r border-slate-200">Task</div>
                     <div class="flex-1 flex overflow-hidden">
                         ${timeHeaders}
                     </div>
@@ -2962,12 +3031,12 @@ export function renderGantt() {
                     
                     return `
                         <div class="flex border-b border-slate-100 hover:bg-slate-50 group">
-                            <div class="w-40 sm:w-64 flex-shrink-0 px-3 py-3 border-r border-slate-100 flex items-center justify-between">
+                            <div class="w-28 sm:w-64 flex-shrink-0 px-3 py-3 border-r border-slate-100 flex items-center justify-between">
                                 <button type="button" onclick="window.openGanttModal(${i})" class="truncate text-sm text-slate-700 flex items-center gap-2 text-left hover:text-rcem-purple" title="Edit: ${escapeHtml(t.name || 'Untitled')}">
                                     ${t.milestone ? '<i data-lucide="flag" class="w-3 h-3 text-amber-500 flex-shrink-0"></i>' : ''}
                                     <span class="truncate">${escapeHtml(t.name || 'Untitled')}</span>
                                 </button>
-                                <button onclick="window.deleteGanttTask(${i})" aria-label="Delete task" class="opacity-0 group-hover:opacity-100 focus:opacity-100 text-slate-300 hover:text-red-500 transition-all flex-shrink-0 ml-2">
+                                <button onclick="window.deleteGanttTask(${i})" aria-label="Delete task" class="gantt-row-delete opacity-0 group-hover:opacity-100 focus:opacity-100 text-slate-300 hover:text-red-500 transition-all flex-shrink-0 ml-2">
                                     <i data-lucide="trash-2" class="w-3 h-3"></i>
                                 </button>
                             </div>
@@ -2978,12 +3047,12 @@ export function renderGantt() {
                                      title="Milestone: ${escapeHtml(t.name)} (${escapeHtml(t.start || '')})${t.owner ? ' \u2014 ' + escapeHtml(t.owner) : ''}">
                                     <i data-lucide="flag" class="w-3 h-3" style="transform: rotate(-45deg)"></i>
                                 </div>
-                                <span class="absolute text-[10px] font-medium text-slate-600 whitespace-nowrap" style="left: ${startOffset * dayWidth + 16}px; top: 8px;">${escapeHtml(t.name)}</span>
+                                <span class="hidden sm:inline absolute text-[10px] font-medium text-slate-600 whitespace-nowrap" style="left: ${startOffset * dayWidth + 16}px; top: 8px;">${escapeHtml(t.name)}</span>
                                 ` : `
-                                <div class="absolute h-6 rounded ${barColor} shadow-sm flex items-center px-2 text-white text-[10px] font-medium overflow-hidden hover:shadow-md transition-shadow"
+                                <div class="absolute h-6 rounded ${barColor} shadow-sm flex items-center ${duration * dayWidth > 24 ? 'px-2' : ''} text-white text-[10px] font-medium overflow-hidden hover:shadow-md transition-shadow"
                                      style="left: ${startOffset * dayWidth}px; width: ${duration * dayWidth}px;"
                                      title="${escapeHtml(t.name)}: ${escapeHtml(t.start || '')} to ${escapeHtml(t.end || '')}${t.owner ? ' (' + escapeHtml(t.owner) + ')' : ''}">
-                                    <span class="truncate">${duration > 3 ? escapeHtml(t.name) : ''}</span>
+                                    <span class="truncate">${duration > 3 && duration * dayWidth > 24 ? escapeHtml(t.name) : ''}</span>
                                 </div>
                                 `}
                             </div>
@@ -3018,6 +3087,7 @@ export function openGanttModal(index = null) {
     const task = index !== null ? (d.gantt || [])[index] : null;
     
     document.getElementById('task-index').value = index ?? '';
+    document.getElementById('task-delete')?.classList.toggle('hidden', !task || state.isReadOnly);
     document.getElementById('task-name').value = task?.name || '';
     document.getElementById('task-start').value = task?.start || '';
     document.getElementById('task-end').value = task?.end || '';

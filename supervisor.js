@@ -115,7 +115,7 @@ export function renderSupervisorOverview(container, supervisedProjects, opts = {
     container.innerHTML = `
         <div class="min-h-screen bg-slate-50 p-4 md:p-6">
             <div class="max-w-6xl mx-auto">
-                <div class="bg-gradient-to-r from-teal-700 to-teal-600 rounded-2xl p-6 mb-5 text-white shadow-lg">
+                <div class="bg-gradient-to-r from-teal-700 to-teal-600 rounded-2xl p-6 mb-5 text-white shadow-lg role-header">
                     <div class="flex items-start justify-between gap-4 flex-wrap">
                         <div class="flex items-center gap-4">
                             <img src="./logo.png" alt="" class="h-12">
@@ -133,7 +133,7 @@ export function renderSupervisorOverview(container, supervisedProjects, opts = {
                         </div>
                     </div>
                     ${total ? `
-                    <div class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 role-stats">
                         ${stat(total, 'Total projects', 'all')}
                         ${stat(pendingCount, 'Awaiting sign-off', 'pending')}
                         ${stat(signedOffCount, 'Signed off', 'signed')}
@@ -149,7 +149,7 @@ export function renderSupervisorOverview(container, supervisedProjects, opts = {
                         <input type="search" value="${escapeHtml(supView.q)}" oninput="window.supSetSearch(this.value)" placeholder="Search by project title or trainee…" aria-label="Search supervised projects"
                             class="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-teal-300">
                     </div>
-                    <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter projects">
+                    <div class="flex flex-wrap gap-1.5 role-filters" role="group" aria-label="Filter projects">
                         ${SUP_FILTERS.map(f => `<button onclick="window.supSetFilter('${f.key}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${supView.filter === f.key ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${f.label}</button>`).join('')}
                     </div>
                     <select onchange="window.supSetSort(this.value)" aria-label="Sort projects" class="border border-slate-200 rounded-lg text-sm px-2 py-2 bg-white">

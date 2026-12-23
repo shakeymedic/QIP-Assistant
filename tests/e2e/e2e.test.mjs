@@ -45,8 +45,8 @@ async function mkUser(email, displayName) {
     return j.localId;
 }
 
-async function open() {
-    const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, serviceWorkers: 'block' });
+async function open(opts = {}) {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, serviceWorkers: 'block', ...opts });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push('page error: ' + e.message));
@@ -351,6 +351,83 @@ test('an imported project can be restored from a backup, and a second import is 
     await T.page.evaluate(p => window.openProject(p), pid);
     await T.page.waitForFunction(async ([p]) => { const s = (await import('/state.js')).state; return s.currentProjectId === p && !!s.projectData; }, [pid], { timeout: 20000 });
     await T.page.waitForTimeout(1000);
+});
+
+test('the Quick Guide never opens on top of something already started', async () => {
+    const email = `guide-${Date.now()}@example.com`;
+    await mkUser(email, 'Gita Guide');
+    const { ctx, page, errors } = await open();
+    await page.goto(`${BASE}/index.html`, { waitUntil: 'load' });
+    await page.fill('#email', email);
+    await page.fill('#password', PASSWORD);
+    await page.click('#auth-form button[type="submit"]');
+    await page.waitForFunction(async () => !!(await import('/state.js')).state.currentUser, null, { timeout: 20000 });
+    await page.evaluate(() => window.createNewProject());
+    await page.waitForTimeout(4000);
+    assert.equal(await page.isVisible('#howto-modal'), false, 'the guide stays shut');
+    assert.equal(await page.isVisible('#new-project-modal'), true);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+test('on a phone: every tool scrolls into view, cards move by touch, saved charts are full size', async () => {
+    const { ctx, page, errors } = await open({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+    await page.goto(`${BASE}/index.html`, { waitUntil: 'load' });
+    await page.click('#demo-auth-btn');
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { window.closeHowTo(); window.openDemoProject(); });
+    await page.waitForTimeout(1000);
+    const seen = (sel) => page.evaluate(s => {
+        const c = document.getElementById('content-area'); c.scrollTo(0, c.scrollHeight);
+        const all = document.querySelectorAll(s), r = all[all.length - 1].getBoundingClientRect(), v = c.getBoundingClientRect();
+        return r.height > 0 && r.bottom <= v.bottom + 1;
+    }, sel);
+    for (const mode of ['driver', 'fishbone', 'process', 'fivewhys']) {
+        await page.evaluate(m => { window.router('tools'); window.setToolMode(m); }, mode);
+        await page.waitForTimeout(200);
+        assert.ok(await seen('#diagram-canvas'), `the end of the ${mode} tool can be reached`);
+    }
+    // Drag a stakeholder with a finger, then set power from the dialog.
+    await page.evaluate(() => { window._stakeMatrixChosen = true; window.router('stakeholders'); });
+    await page.waitForTimeout(400);
+    const was = await appState(page, s => ({ x: s.projectData.stakeholders[0].x, y: s.projectData.stakeholders[0].y }));
+    const cdp = await ctx.newCDPSession(page);
+    const from = await page.evaluate(() => { const m = document.getElementById('stake-0'); m.scrollIntoView({ block: 'center' }); const r = m.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    const touch = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [p] : [] });
+    await touch('touchStart', from);
+    for (let i = 1; i <= 5; i++) await touch('touchMove', { x: from.x - i * 25, y: from.y });
+    await touch('touchEnd');
+    const now = await appState(page, s => ({ x: s.projectData.stakeholders[0].x, y: s.projectData.stakeholders[0].y }));
+    assert.ok(now.x < was.x - 20, `the card moved left (${was.x} to ${now.x})`);
+    await page.tap('#stake-0'); // the first tap after a drag brings no click event
+    await page.waitForTimeout(500);
+    await page.selectOption('#imodal-power', 'low');
+    await page.click('#input-modal-submit');
+    const low = await appState(page, s => ({ x: s.projectData.stakeholders[0].x, y: s.projectData.stakeholders[0].y }));
+    assert.ok(low.y < 50, 'power is now low');
+    assert.equal(low.x, now.x, 'interest was not touched, so the card kept its place');
+    // The whole timeline fits, and Settings has a usable scrolling part.
+    await page.evaluate(() => window.router('gantt'));
+    await page.waitForTimeout(300);
+    const over = await page.evaluate(() => { const b = document.querySelector('#gantt-container .overflow-x-auto'); return b.scrollWidth - b.clientWidth; });
+    assert.ok(over <= 2, `Fit All fits (over by ${over})`);
+    await page.evaluate(() => window.openGlobalSettings());
+    const h = await page.evaluate(() => document.querySelector('#global-settings-modal .overflow-y-auto').clientHeight);
+    assert.ok(h > 300, `Settings scrolls in a ${h}px box`);
+    await page.evaluate(() => document.getElementById('global-settings-modal').classList.add('hidden'));
+    // A chart saved on a phone is the same size as one saved on a laptop.
+    await page.evaluate(() => window.router('data'));
+    await page.waitForTimeout(500);
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => window.downloadChartPNG())]);
+    const png = fs.readFileSync(await dl.path());
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [2400, 1350]);
+    // A PDSA cycle can be renamed and moved.
+    const order = () => appState(page, s => s.projectData.changeIdeas.map(i => i.pdsaCycles.map(c => c.title)));
+    const idea = (await order()).findIndex(c => c.length > 1);
+    await page.evaluate(i => { window.router('pdsa'); window.updateCycleInIdea(i, 0, 'title', 'Renamed cycle'); window.moveCycleInIdea(i, 0, 1); }, idea);
+    assert.equal((await order())[idea][1], 'Renamed cycle');
+    assert.deepEqual(errors, []);
+    await ctx.close();
 });
 
 test('a project deleted on another device closes with a message', async () => {

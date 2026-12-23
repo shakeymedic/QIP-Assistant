@@ -1378,6 +1378,14 @@ function saveHowtoDismissed(dismissed) {
 async function maybeAutoShowHowTo() {
     if (window._howtoAutoShown) return;
     window._howtoAutoShown = true;
+    // The account's choice can take seconds to arrive. If the person has begun
+    // something by then, the guide must not open on top of it; it waits for
+    // their next visit (and is always behind the "?" button).
+    let busy = false;
+    const markBusy = () => { busy = true; };
+    ['pointerdown', 'keydown'].forEach(t => document.addEventListener(t, markBusy, { capture: true, once: true }));
+    const dialogOpen = () => [...document.querySelectorAll('div.fixed.inset-0')]
+        .some(el => el.id !== 'loading-overlay' && el.id !== 'howto-modal' && el.offsetWidth > 0);
     const seenHere = !!safeStorage.get(HOWTO_SEEN_KEY);
     let dismissed = seenHere;
     if (canSaveHowtoToAccount()) {
@@ -1397,7 +1405,7 @@ async function maybeAutoShowHowTo() {
             console.warn('[QuickGuide] could not read account setting, using this browser\'s:', e);
         }
     }
-    if (!dismissed) setTimeout(() => window.showHowTo(), 800);
+    if (!dismissed) setTimeout(() => { if (!busy && !dialogOpen()) window.showHowTo(); }, 800);
 }
 
 window.showHowTo = function() {
@@ -2070,6 +2078,13 @@ window.deleteGantt = (id) => {
         R.renderGantt();
         showToast('Task deleted', 'info');
     }, 'Delete', 'Delete Task');
+};
+// Delete from the edit box: the bin in the task list is hidden on a phone.
+window.deleteOpenGanttTask = () => {
+    const index = parseInt(document.getElementById('task-index')?.value, 10);
+    const modal = document.getElementById('task-modal');
+    if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+    if (index >= 0) window.deleteGanttTask(index);
 };
 window.deleteGanttTask = (index) => {
     window.showConfirmDialog('Delete this Gantt task?', () => {
@@ -3117,6 +3132,7 @@ function openRoleOverview(kind) {
     container.classList.remove('hidden');
     container.dataset.overview = kind;
     renderRoleOverview(kind);
+    document.getElementById('content-area')?.scrollTo(0, 0);
     window.refreshRoleOverview(kind, { silent: true });
 }
 
@@ -5303,6 +5319,7 @@ window.reviewSupervisedProject = async function(idx) {
     if (headerTitle) headerTitle.textContent = title + ' — Supervisor Review';
     showReadOnlyBanner(title, 'supervisor');
     window.router('supervisor');
+    document.getElementById('content-area')?.scrollTo(0, 0); // not wherever the list was scrolled to
 };
 
 window.returnFromSupervisorView = function() { openRoleOverview('supervisor'); };

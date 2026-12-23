@@ -71,6 +71,10 @@ export function autoResizeTextarea(element) {
 export function showToast(msg, type = 'info') {
     const container = document.getElementById('toast-container');
     if (!container) return;
+
+    // The same message again replaces the first; at most three show at once.
+    [...container.children].filter(t => t.dataset.msg === String(msg)).forEach(t => t.remove());
+    while (container.children.length >= 3) container.firstElementChild.remove();
     
     const colors = {
         success: 'bg-emerald-500',
@@ -87,10 +91,13 @@ export function showToast(msg, type = 'info') {
     };
     
     const toast = document.createElement('div');
+    toast.dataset.msg = String(msg);
+    if (type === 'error') toast.setAttribute('role', 'alert');
     toast.className = `${colors[type] || colors.info} text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 transform transition-all duration-300 translate-x-full opacity-0 w-full`;
     toast.innerHTML = `
         <i data-lucide="${icons[type] || icons.info}" class="w-5 h-5 flex-shrink-0"></i>
-        <span class="text-sm font-medium">${escapeHtml(msg)}</span>
+        <span class="text-sm font-medium flex-1 min-w-0">${escapeHtml(msg)}</span>
+        <button type="button" aria-label="Dismiss message" class="toast-close flex-shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
     `;
     
     container.appendChild(toast);
@@ -103,15 +110,19 @@ export function showToast(msg, type = 'info') {
         toast.classList.remove('translate-x-full', 'opacity-0');
     });
     
-    setTimeout(() => {
+    const dismiss = () => {
         toast.classList.add('translate-x-full', 'opacity-0');
         setTimeout(() => toast.remove(), 300);
-    }, 3000);
+    };
+    toast.querySelector('.toast-close').addEventListener('click', dismiss);
+    // Errors stay until dismissed; the rest stay long enough to be read.
+    if (type !== 'error') setTimeout(dismiss, Math.min(10000, Math.max(4000, 1500 + String(msg).length * 60)));
 }
 
 export function updateOnlineStatus() {
     const indicator = document.getElementById('offline-indicator');
     if (!indicator) return;
+    document.body.classList.toggle('is-offline', !navigator.onLine); // makes room for the strip
     if (navigator.onLine) {
         indicator.classList.add('hidden');
     } else {

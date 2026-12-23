@@ -267,7 +267,14 @@ function renderFishboneVisual(container, enableInteraction = false) {
     if (!interactive) return;
 
     const cats = d.fishbone.categories;
-    const redraw = () => { window.saveData(); renderTools(); };
+    // Redrawing must not jump the wide drawing back to its left edge.
+    const redraw = () => {
+        const left = container.querySelector('.overflow-x-auto')?.scrollLeft || 0;
+        window.saveData();
+        renderTools();
+        const box = document.querySelector('#diagram-canvas .overflow-x-auto');
+        if (box) box.scrollLeft = left;
+    };
     const causeText = (c) => typeof c === 'string' ? c : (c && c.text) || '';
     container.querySelectorAll('.fb-add').forEach(el => el.addEventListener('click', () => {
         const cat = cats[+el.dataset.cat];
@@ -456,7 +463,7 @@ function renderProcessVisual(container, enableInteraction = false) {
                         onchange="window.updateStep(${i}, this.value)">${escapeHtml(step)}</textarea>
                 </div>
                 
-                <div class="absolute left-full top-1/2 -translate-y-1/2 ml-3 flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity bg-white p-1 rounded-lg shadow-lg border border-slate-100 z-20">
+                <div class="step-controls absolute left-full top-1/2 -translate-y-1/2 ml-3 flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity bg-white p-1 rounded-lg shadow-lg border border-slate-100 z-20">
                     <button aria-label="Add Process Step" onclick="window.addStep(${i})" class="text-indigo-600 hover:bg-indigo-50 p-1.5 rounded" title="Add Step After">
                         <i data-lucide="plus" class="w-4 h-4"></i>
                     </button>
@@ -478,7 +485,7 @@ function renderProcessVisual(container, enableInteraction = false) {
     if (enableInteraction && !state.isReadOnly) {
         const hint = document.createElement('div');
         hint.className = 'export-hide mt-4 text-xs text-slate-400 bg-slate-50 px-3 py-2 rounded-lg';
-        hint.innerHTML = '<i data-lucide="info" class="w-3 h-3 inline"></i> Hover over steps to add or delete. Edit text directly.';
+        hint.innerHTML = '<i data-lucide="info" class="w-3 h-3 inline"></i> Use + and the bin beside each step to add or delete (hover to see them with a mouse). Edit text directly.';
         container.appendChild(hint);
     }
 }
@@ -486,7 +493,7 @@ function renderProcessVisual(container, enableInteraction = false) {
 function renderFiveWhysVisual(container) {
     const fw = state.projectData?.fivewhys || {};
     const readOnly = state.isReadOnly || state.isDemoMode;
-    const inputClass = 'w-full p-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-rcem-purple bg-white';
+    const inputClass = 'why-box w-full p-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-rcem-purple bg-white';
     const disabledAttr = readOnly ? 'disabled' : '';
 
     const saveFW = (field, val) => {
@@ -657,7 +664,10 @@ function valueTick(unit) {
 
 // PDSA cycles and custom event markers, positioned by date between points on
 // the category axis. Dates outside the charted range are counted, not drawn.
-function dateMarkers(dates) {
+// On a narrow chart the names would cover the line, so each marker gets a
+// short code (P1, E1) and `key` lists what the codes stand for.
+function dateMarkers(dates, compact = false) {
+    const key = [];
     const d = state.projectData || {};
     const ann = {};
     let outside = 0;
@@ -673,7 +683,8 @@ function dateMarkers(dates) {
         // With more than three cycles the full names pile on top of each
         // other, so show just the cycle number ("PDSA 2a"); the PDSA page has the names.
         const code = (full.match(/^\s*((?:pdsa|cycle)\s*\d+[a-z]?)/i) || [])[1] || `PDSA ${i + 1}`;
-        const content = cycleCount > 3 ? code : (full.length > 30 ? full.slice(0, 29) + '…' : full);
+        if (compact) key.push({ code: `P${i + 1}`, text: own ? full : (p.title || `PDSA cycle ${i + 1}`), colour: '#f36f21' });
+        const content = compact ? `P${i + 1}` : cycleCount > 3 ? code : (full.length > 30 ? full.slice(0, 29) + '…' : full);
         ann[`pdsa_${i}`] = {
             type: 'line', xMin: x, xMax: x, borderColor: 'rgba(243, 111, 33, 0.85)', borderWidth: 2, borderDash: [5, 4],
             label: {
@@ -688,16 +699,54 @@ function dateMarkers(dates) {
         const x = dateToAxisPosition(dates, ev.date);
         if (x === null) { outside++; return; }
         const colour = /^#[0-9a-f]{3,8}$/i.test(ev.color || '') ? ev.color : '#14b8a6';
+        if (compact) key.push({ code: `E${i + 1}`, text: ev.label || 'Event', colour });
         ann[`event_${i}`] = {
             type: 'line', xMin: x, xMax: x, borderColor: colour, borderWidth: 2, borderDash: [2, 3],
             label: {
-                display: true, content: (ev.label || 'Event').length > 26 ? (ev.label || '').slice(0, 25) + '…' : (ev.label || 'Event'), position: 'end', yAdjust: (i % 3) * 22,
+                display: true, content: compact ? `E${i + 1}` : (ev.label || 'Event').length > 26 ? (ev.label || '').slice(0, 25) + '…' : (ev.label || 'Event'), position: 'end', yAdjust: (i % 3) * 22,
                 backgroundColor: colour, color: '#fff', padding: { x: 6, y: 3 }, borderRadius: 4,
                 font: { size: 10, weight: 'bold', family: CHART_FONT }
             }
         };
     });
-    return { ann, outside };
+    if (compact) {
+        // Codes go in three rows above the plot, left to right, off the data.
+        Object.values(ann).sort((a, b) => a.xMin - b.xMin).forEach((a, i) => {
+            a.borderWidth = 1.5;
+            a.label.position = 'end';
+            a.label.yAdjust = -10 - (i % 3) * 18;
+            a.label.padding = { x: 4, y: 2 };
+        });
+    }
+    return { ann, outside, key };
+}
+
+// Chart too narrow for names on the marker lines (a phone held upright).
+const isCompact = (ctx) => (ctx.parentElement?.clientWidth || 1000) < 480;
+
+function wrapWords(text, width) {
+    const lines = [''];
+    String(text || '').split(/\s+/).forEach(w => {
+        const last = lines.length - 1;
+        if (lines[last] && (lines[last] + ' ' + w).length > width) lines.push(w);
+        else lines[last] = (lines[last] + ' ' + w).trim();
+    });
+    return lines;
+}
+
+// Room above the plot for the short codes, so they sit clear of the data.
+function fitCompact(opts) {
+    opts.plugins.subtitle.display = true;
+    opts.plugins.subtitle.padding = { bottom: 60 };
+}
+
+// The list under the Data page chart that explains the short codes.
+function showMarkerKey(canvasId, key) {
+    if (canvasId !== 'mainChart') return;
+    const el = document.getElementById('chart-marker-key');
+    if (!el) return;
+    el.classList.toggle('hidden', !key.length);
+    el.innerHTML = key.map(k => `<div class="flex items-start gap-2 py-0.5"><span class="font-bold flex-shrink-0 w-7" style="border-left:3px solid ${k.colour};padding-left:4px">${escapeHtml(k.code)}</span><span class="min-w-0">${escapeHtml(k.text)}</span></div>`).join('');
 }
 
 function phaseColours(points) {
@@ -764,6 +813,7 @@ export function renderChart(canvasId = 'mainChart') {
     clearChartMessage(ctx);
     animateCurrent = canvasId === 'mainChart' && !window.__qipExporting;
     if (canvasId === 'mainChart') window.lastRunChartSignals = null;
+    showMarkerKey(canvasId, []);
 
     // Pick up whichever chart mode is saved against the ACTIVE measure.
     const savedMode = state.projectData?.chartSettings?.mode;
@@ -855,11 +905,13 @@ function renderRunChart(ctx, canvasId) {
         annotations.interventionZone = { type: 'box', xMin: split, xMax: pts.length - 1, backgroundColor: 'rgba(34,197,94,0.05)', borderWidth: 0 };
     }
 
-    let markersOutside = 0;
+    let markersOutside = 0, compactKey = [];
     if (info.showMarkers) {
-        const m = dateMarkers(dates);
+        const m = dateMarkers(dates, isCompact(ctx));
+        showMarkerKey(canvasId, m.key);
         annotations = { ...annotations, ...m.ann };
         markersOutside = m.outside;
+        compactKey = m.key;
     }
 
     const phases = phaseColours(pts);
@@ -873,7 +925,8 @@ function renderRunChart(ctx, canvasId) {
     const pointRadii = sig.flags.map(f => f.length ? 7 : (pts.length > 40 ? 3 : 5));
 
     const legendItems = [];
-    phases.order.forEach(g => legendItems.push({ text: g, fillStyle: phases.map[g], strokeStyle: phases.map[g], pointStyle: 'circle' }));
+    // On a phone the key below the chart already names the cycles.
+    if (!compactKey.length) phases.order.forEach(g => legendItems.push({ text: g, fillStyle: phases.map[g], strokeStyle: phases.map[g], pointStyle: 'circle' }));
     if (sig.shift) legendItems.push({ text: 'Shift (6+ one side)', fillStyle: SIGNAL_COLOURS.shift, strokeStyle: SIGNAL_COLOURS.shift, pointStyle: 'circle' });
     if (sig.trend) legendItems.push({ text: 'Trend (5+ rising/falling)', fillStyle: SIGNAL_COLOURS.trend, strokeStyle: SIGNAL_COLOURS.trend, pointStyle: 'circle' });
     if (sig.astronomical) legendItems.push({ text: 'Unusual point', fillStyle: SIGNAL_COLOURS.astronomical, strokeStyle: SIGNAL_COLOURS.astronomical, pointStyle: 'circle' });
@@ -884,7 +937,9 @@ function renderRunChart(ctx, canvasId) {
     if (markersOutside && canvasId === 'mainChart') subtitleBits.push(`${markersOutside} marker${markersOutside !== 1 ? 's' : ''} outside the data range not shown`);
 
     const opts = baseOptions(info);
+    if (isCompact(ctx) && opts.plugins.title.display) { opts.plugins.title.text = wrapWords(opts.plugins.title.text, 34); opts.plugins.title.font = { ...opts.plugins.title.font, size: 13 }; }
     opts.plugins.subtitle = { display: subtitleBits.length > 0, text: subtitleBits.join(' · '), color: '#64748b', font: { size: 11, family: CHART_FONT }, padding: { bottom: 8 } };
+    if (compactKey.length) fitCompact(opts);
     opts.plugins.legend = {
         display: legendItems.length > 0, position: 'bottom', onClick: () => {},
         labels: { usePointStyle: true, boxWidth: 8, padding: 12, font: { size: 11, family: CHART_FONT }, generateLabels: () => legendItems }
@@ -961,7 +1016,13 @@ function renderSPCChart(ctx, canvasId) {
     if (info.target !== null) {
         annotations.targetLine = { type: 'line', yMin: info.target, yMax: info.target, borderColor: '#0f766e', borderWidth: 1.5, borderDash: [10, 5], label: lineLabel(`Target ${withUnit(info.target, info.unit)}`, 'center', 'rgba(15, 118, 110, 0.85)') };
     }
-    if (info.showMarkers) annotations = { ...annotations, ...dateMarkers(dates).ann };
+    let compactKey = [];
+    if (info.showMarkers) {
+        const m = dateMarkers(dates, isCompact(ctx));
+        compactKey = m.key;
+        annotations = { ...annotations, ...m.ann };
+        showMarkerKey(canvasId, m.key);
+    }
 
     const present = new Set(flags.flat());
     const legendItems = [
@@ -972,6 +1033,7 @@ function renderSPCChart(ctx, canvasId) {
     ].filter(Boolean);
 
     const opts = baseOptions(info);
+    if (isCompact(ctx) && opts.plugins.title.display) { opts.plugins.title.text = wrapWords(opts.plugins.title.text, 34); opts.plugins.title.font = { ...opts.plugins.title.font, size: 13 }; }
     opts.plugins.subtitle = {
         display: true,
         text: frozen
@@ -981,6 +1043,8 @@ function renderSPCChart(ctx, canvasId) {
             : `XmR chart · limits from all ${pts.length} points`,
         color: '#64748b', font: { size: 11, family: CHART_FONT }, padding: { bottom: 8 }
     };
+    if (isCompact(ctx)) opts.plugins.subtitle.text = wrapWords(opts.plugins.subtitle.text, 46);
+    if (compactKey.length) fitCompact(opts);
     opts.plugins.legend = {
         display: legendItems.length > 0, position: 'bottom', onClick: () => {},
         labels: { usePointStyle: true, boxWidth: 8, padding: 12, font: { size: 11, family: CHART_FONT }, generateLabels: () => legendItems }
@@ -1047,6 +1111,7 @@ function renderHistogram(ctx, canvasId) {
     const lineLabel = (text, where, bg) => ({ display: true, content: text, position: where, backgroundColor: bg, color: '#fff', padding: { x: 6, y: 3 }, borderRadius: 4, font: { size: 10, weight: 'bold', family: CHART_FONT } });
 
     const opts = baseOptions(info);
+    if (isCompact(ctx) && opts.plugins.title.display) { opts.plugins.title.text = wrapWords(opts.plugins.title.text, 34); opts.plugins.title.font = { ...opts.plugins.title.font, size: 13 }; }
     opts.plugins.title = { display: true, text: info.settings.title || 'How your values are spread', font: { size: 15, weight: 'bold', family: CHART_FONT }, color: '#1e293b', padding: { bottom: 4 } };
     opts.plugins.subtitle = { display: true, text: `n = ${values.length} · mean ${withUnit(mean, info.unit)} · median ${withUnit(med, info.unit)}`, color: '#64748b', font: { size: 11, family: CHART_FONT }, padding: { bottom: 8 } };
     opts.plugins.annotation = {
@@ -1085,6 +1150,7 @@ function renderPareto(ctx, canvasId) {
     const colours = categories.map((_, i) => i <= vital ? 'rgba(45, 46, 131, 0.9)' : 'rgba(45, 46, 131, 0.35)');
 
     const opts = baseOptions(info);
+    if (isCompact(ctx) && opts.plugins.title.display) { opts.plugins.title.text = wrapWords(opts.plugins.title.text, 34); opts.plugins.title.font = { ...opts.plugins.title.font, size: 13 }; }
     opts.plugins.title = { display: true, text: info.settings.title || 'Pareto: where to focus first', font: { size: 15, weight: 'bold', family: CHART_FONT }, color: '#1e293b', padding: { bottom: 4 } };
     opts.plugins.subtitle = { display: true, text: `${vital + 1} of ${categories.length} categor${categories.length !== 1 ? 'ies' : 'y'} account for ${Math.round(cumulative[vital])}% of ${formatValue(total)} in total`, color: '#64748b', font: { size: 11, family: CHART_FONT }, padding: { bottom: 8 } };
     opts.plugins.legend = { display: true, position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11, family: CHART_FONT } } };
@@ -1292,6 +1358,7 @@ function renderGroupComparison(ctx, info, beforePhase, afterPhase, before, after
             : `${ma - mb > 0 ? '+' : ''}${Math.round(((ma - mb) / mb) * 100)}% change in median`;
     }
     const opts = baseOptions(info);
+    if (isCompact(ctx) && opts.plugins.title.display) { opts.plugins.title.text = wrapWords(opts.plugins.title.text, 34); opts.plugins.title.font = { ...opts.plugins.title.font, size: 13 }; }
     opts.plugins.title = { display: true, text: info.settings.title || `${beforePhase} vs ${afterPhase}`, font: { size: 15, weight: 'bold', family: CHART_FONT }, color: '#1e293b', padding: { bottom: 4 } };
     opts.plugins.subtitle = { display: true, text: `${change} · ${before.length} vs ${after.length} points (not paired)`, color: '#64748b', font: { size: 11, family: CHART_FONT }, padding: { bottom: 8 } };
     opts.plugins.legend = { display: true, position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11, family: CHART_FONT } } };
@@ -1564,7 +1631,7 @@ export function copyChartImage() {
         downloadChartPNG();
         return;
     }
-    chartToWhiteBackgroundBlob(c, b => {
+    chartImageBlob(b => {
         if (!b) { showToast("Chart export failed.", "error"); return; }
         navigator.clipboard.write([new ClipboardItem({'image/png': b})])
             .then(() => showToast("Chart copied to clipboard.", "success"))
@@ -1576,6 +1643,33 @@ export function copyChartImage() {
 // DOWNLOAD CHART PNG (reliable cross-browser download)
 // Uses offscreen canvas to ensure white background
 // ============================================================
+// The image a trainee saves is always drawn at the same size (1200 by 675,
+// at double density), so one saved on a phone is as readable as on a laptop.
+function chartImageBlob(callback) {
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:-10000px;top:0;width:1200px;height:675px;';
+    const cv = document.createElement('canvas');
+    cv.id = 'chart-image-canvas';
+    box.appendChild(cv);
+    document.body.appendChild(box);
+    const done = (b) => { drawn()?.destroy(); box.remove(); callback(b); };
+    const drawn = () => document.getElementById('chart-image-canvas')?.chartInstance;
+    try {
+        const signals = window.lastRunChartSignals;
+        renderChart('chart-image-canvas');
+        window.lastRunChartSignals = signals;
+        const chart = drawn();
+        if (!chart) { done(null); return; }
+        chart.options.devicePixelRatio = 2;
+        chart.resize(1200, 675);
+        chart.update('none');
+        chartToWhiteBackgroundBlob(chart.canvas, done);
+    } catch (e) {
+        console.error('[chart image]', e);
+        done(null);
+    }
+}
+
 function chartToWhiteBackgroundBlob(canvas, callback) {
     const offscreen = document.createElement('canvas');
     offscreen.width = canvas.width;
@@ -1593,7 +1687,7 @@ export function downloadChartPNG() {
     const d = state.projectData;
     const title = (d?.meta?.title || 'chart').replace(/[^a-z0-9]/gi, '_').toLowerCase();
     const chartType = typeof chartMode !== 'undefined' ? chartMode : 'chart';
-    chartToWhiteBackgroundBlob(canvas, blob => {
+    chartImageBlob(blob => {
         if (!blob) { showToast("Chart export failed.", "error"); return; }
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');

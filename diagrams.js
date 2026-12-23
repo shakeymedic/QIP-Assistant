@@ -164,7 +164,7 @@ export function fishboneSVG(fishbone, problemText, { interactive = false, maxCau
         out += `<g${interactive ? ` class="fb-cat" data-cat="${cat._idx}" style="cursor:pointer"` : ''}><rect x="${ex - pw / 2}" y="${py}" width="${pw}" height="${ph}" rx="6" fill="#312e81"/><text x="${ex}" y="${py + ph * 0.65}" text-anchor="middle" font-size="${12.5 * k}" font-weight="700" fill="#fff">${escapeHtml(label)}</text></g>`;
         if (interactive) {
             const ax = ex + pw / 2 + 14, ay = py + ph / 2;
-            out += `<g class="fb-add" data-cat="${cat._idx}" style="cursor:pointer"><circle cx="${ax}" cy="${ay}" r="10" fill="#eef2ff" stroke="#6366f1"/><text x="${ax}" y="${ay + 4.5}" text-anchor="middle" font-size="14" font-weight="700" fill="#4338ca">+</text><title>Add a cause to ${escapeHtml(cat.text || 'this category')}</title></g>`;
+            out += `<g class="fb-add" data-cat="${cat._idx}" style="cursor:pointer"><circle cx="${ax}" cy="${ay}" r="20" fill="transparent"/><circle cx="${ax}" cy="${ay}" r="10" fill="#eef2ff" stroke="#6366f1"/><text x="${ax}" y="${ay + 4.5}" text-anchor="middle" font-size="14" font-weight="700" fill="#4338ca">+</text><title>Add a cause to ${escapeHtml(cat.text || 'this category')}</title></g>`;
         }
     });
 
