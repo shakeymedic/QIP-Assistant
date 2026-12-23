@@ -38,6 +38,18 @@ export function computeReadiness(d) {
     return { criteria, metCount, total: criteria.length, percent: Math.round((metCount / criteria.length) * 100), isHigher };
 }
 
+// The decision on a PDSA cycle: the one the trainee picked. Only when none was
+// picked is it read from the Act text, and then only if one word appears, so
+// "do not adopt, abandon" is left undecided rather than guessed.
+export const PDSA_DECISION_LABELS = { adopted: 'Adopted', adapted: 'Adapted', abandoned: 'Abandoned', ongoing: 'Ongoing' };
+export function pdsaDecision(p) {
+    const picked = String(p?.actDecision || '').toLowerCase().trim();
+    if (picked) return ({ adopt: 'adopted', adapt: 'adapted', abandon: 'abandoned' })[picked] || picked;
+    const act = String(p?.act || '').toLowerCase();
+    const found = [['adopted', /\badopt/], ['adapted', /\badapt/], ['abandoned', /\babandon/]].filter(([, re]) => re.test(act));
+    return found.length === 1 && !/\b(not|don['’]t|won['’]t|never)\s+(be\s+)?(adopt|adapt|abandon)/.test(act) ? found[0][0] : '';
+}
+
 // Every data point across every measure, for "how much data does this project have".
 export function allMeasurePoints(d) {
     if (!d) return [];
@@ -250,6 +262,44 @@ export function formatUkDate(iso, short = false) {
 export function formatValue(v, dp = 1) {
     if (v === null || v === undefined || isNaN(v)) return '–';
     return String(Number(Number(v).toFixed(dp)));
+}
+
+// The change between two medians, in words. For a percentage measure 40 to 78
+// is a rise of 38 percentage points; calling it "+95%" misleads. Other units
+// get the difference in that unit and the relative change.
+export function medianChange(before, after, unit) {
+    if (before === null || after === null || before === undefined || after === undefined || isNaN(before) || isNaN(after)) return '';
+    const diff = after - before, sign = diff > 0 ? '+' : diff < 0 ? '−' : '';
+    if (!diff) return 'no change';
+    const size = formatValue(Math.abs(diff));
+    if (unit === '%') return `${sign}${size} percentage point${size === '1' ? '' : 's'}`;
+    const rel = before ? ` (${sign}${Math.round(Math.abs(diff / before) * 100)}%)` : '';
+    return `${sign}${withUnit(Math.abs(diff), unit)}${rel}`;
+}
+
+// What each survey question got back: a count for each option when there are
+// few different answers, the median and range for numbers, otherwise how many
+// people wrote something. `kind` is 'choices', 'numbers', 'text' or 'empty'.
+export function summariseSurvey(survey) {
+    const rows = Array.isArray(survey?.responses) ? survey.responses : [];
+    const questions = Array.isArray(survey?.questions) && survey.questions.length ? survey.questions : Object.keys(rows[0] || {});
+    // A form's own time stamp is not a question anyone answered.
+    return questions.filter(q => !/^timestamp$/i.test(q)).map(question => {
+        const answers = rows.map(r => String(r?.[question] ?? '').trim()).filter(Boolean);
+        const base = { question, answered: answers.length, total: rows.length };
+        if (!answers.length) return { ...base, kind: 'empty' };
+        const counts = new Map();
+        answers.forEach(a => counts.set(a, (counts.get(a) || 0) + 1));
+        const numeric = answers.every(a => /^-?\d+(\.\d+)?$/.test(a));
+        const byAnswer = [...counts].map(([answer, n]) => ({ answer, n }));
+        const few = counts.size <= 10 && (answers.length < 3 || counts.size < answers.length);
+        if (numeric) {
+            const values = answers.map(Number);
+            return { ...base, kind: 'numbers', median: median(values), min: Math.min(...values), max: Math.max(...values), counts: few ? byAnswer.sort((a, b) => a.answer - b.answer) : [] };
+        }
+        if (few && answers.length > 2 && !answers.some(a => a.length > 60)) return { ...base, kind: 'choices', counts: byAnswer.sort((a, b) => b.n - a.n) };
+        return { ...base, kind: 'text' };
+    });
 }
 
 // Appends a unit to a value for labels: 90 + "%" → "90%", 245 + "seconds" → "245 seconds".

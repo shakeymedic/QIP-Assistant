@@ -2,7 +2,7 @@ import { auth, db, getFirebaseStatus } from "./config.js";
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, sendEmailVerification, updateProfile } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 import { doc, setDoc, getDocs, collection, collectionGroup, onSnapshot, addDoc, deleteDoc, getDoc, arrayUnion, query, where, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { state, emptyProject, getDemoData, getDemoCohort, safeStorage } from "./state.js";
-import { escapeHtml, jsArg, updateOnlineStatus, showToast, showInputModal } from "./utils.js";
+import { escapeHtml, jsArg, updateOnlineStatus, showToast, showInputModal, exportFileName } from "./utils.js";
 window.showToast = showToast; // expose for non-module files (e.g. patient-tracker.js)
 import { callAI } from "./ai.js";
 
@@ -112,7 +112,7 @@ function migrateProjectData(d) {
     if (Array.isArray(d.pdsa) && d.pdsa.length > 0 && d.changeIdeas.length === 0) {
         d.changeIdeas = [{
             id: 'ci-legacy',
-            title: 'Change Idea 1',
+            title: String(d.pdsa[0]?.title || '').replace(/^\s*(pdsa|cycle)\s*\d+\s*[:.-]?\s*/i, '').trim() || 'First change tested',
             description: '',
             driverLink: '',
             status: 'active',
@@ -991,8 +991,8 @@ window.showEMQIATModal = function() {
                     <p class="text-xs text-slate-500 mb-4">Rate your involvement in each phase: 1 = Awareness | 2 = Understanding | 3 = Ability | 4 = Proficiency</p>
                     <div class="space-y-4">
                         ${QI_JOURNEY_PHASES.map(phase => {
-                            const phData = em.qiJourney[phase.id] || { rating: 1, evidence: '' };
-                            const rv = phData.rating || 1;
+                            const phData = em.qiJourney[phase.id] || { rating: 0, evidence: '' };
+                            const rv = phData.rating || 0;
                             return `<div class="border border-slate-100 rounded-lg p-4 bg-slate-50/50">
                                 <div class="flex items-start justify-between gap-4 mb-3">
                                     <div class="flex-1">
@@ -1001,9 +1001,10 @@ window.showEMQIATModal = function() {
                                     </div>
                                     <div class="flex-shrink-0 text-center">
                                         <select onchange="window.saveEMQIATJourney('${phase.id}', 'rating', parseInt(this.value))" class="text-xs border rounded px-2 py-1.5 bg-white font-bold">
+                                            <option value="0" ${rv ? '' : 'selected'}>Not rated yet</option>
                                             ${[1,2,3,4].map(v => `<option value="${v}" ${rv===v?'selected':''}>${v} — ${RATING_LABELS[v]}</option>`).join('')}
                                         </select>
-                                        <div class="mt-1"><span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${RATING_COLORS[rv]}">${RATING_LABELS[rv]}</span></div>
+                                        
                                     </div>
                                 </div>
                                 <textarea onchange="window.saveEMQIATJourney('${phase.id}', 'evidence', this.value)" class="w-full p-2 border border-slate-200 rounded text-xs min-h-[60px] bg-white" placeholder="Specific evidence of your involvement — actions taken, contributions, learning points...">${escapeHtml(phData.evidence||'')}</textarea>
@@ -1075,7 +1076,7 @@ window.saveEMQIATJourney = function(phase, field, value) {
     const d = state.projectData; if (!d) return;
     if (!d.emqiat) d.emqiat = {};
     if (!d.emqiat.qiJourney) d.emqiat.qiJourney = {};
-    if (!d.emqiat.qiJourney[phase]) d.emqiat.qiJourney[phase] = { rating: 1, evidence: '' };
+    if (!d.emqiat.qiJourney[phase]) d.emqiat.qiJourney[phase] = { rating: 0, evidence: '' };
     d.emqiat.qiJourney[phase][field] = value;
     if (window.saveData) window.saveData();
 };
@@ -1469,8 +1470,7 @@ window.returnToProjects = () => {
 // Backup" can read back. Returns the file name.
 function downloadProjectBackup(data) {
     const date = todayLocalIso();
-    const cleanTitle = ((data.meta && data.meta.title) || "QIP").replace(/[^a-z0-9]/gi, '_').toLowerCase();
-    const filename = `qip_backup_${cleanTitle}_${date}.json`;
+    const filename = `${exportFileName(data.meta && data.meta.title, 'backup')}_${date}.json`;
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

@@ -1164,7 +1164,7 @@ function tabShare() {
             'Driver diagram small, PDSA table small, team and sponsor named',
             'One sentence per section; the reader has thirty seconds',
             'Registration number and "no ethics approval required (HRA decision tool)" in the footer',
-            'The app exports an A3 poster and an A3 report from the Export Centre'
+            'The Export Centre makes a one-page A3 poster / summary'
         ]) + '</div>' +
         '</div>' +
         infoBox('slate',

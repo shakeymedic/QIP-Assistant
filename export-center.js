@@ -4,7 +4,8 @@
 // modal so the user has one place to export in any format they need.
 
 import { state } from "./state.js";
-import { showToast } from "./utils.js";
+import { showToast, exportFileName, getProjectExportGaps } from "./utils.js";
+import { todayLocalIso } from "./project-metrics.js";
 
 function csvEscape(val) {
     if (val === null || val === undefined) return '';
@@ -42,9 +43,8 @@ export function exportAllDataCSV() {
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const cleanTitle = (d.meta?.title || 'QIP').replace(/[^a-z0-9]/gi, '_').toLowerCase();
     a.href = url;
-    a.download = `qip_data_${cleanTitle}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `${exportFileName(d.meta?.title, 'data')}_${todayLocalIso()}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -57,6 +57,13 @@ export function openExportCenter() {
     if (!d) { showToast('Open a project first', 'error'); return; }
     const modal = document.getElementById('export-center-modal');
     if (!modal) return;
+    // One note for every export, instead of a warning from some and not others.
+    const note = document.getElementById('export-missing');
+    if (note) {
+        const gaps = getProjectExportGaps(d);
+        note.classList.toggle('hidden', !gaps.length);
+        note.textContent = gaps.length ? `Missing: ${gaps.join(', ')}. You can still export; those parts will be blank or marked.` : '';
+    }
     modal.classList.remove('hidden');
     modal.classList.add('flex');
     if (typeof lucide !== 'undefined') lucide.createIcons();

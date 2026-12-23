@@ -1,11 +1,11 @@
 import { state } from "./state.js";
 import { QI, DATA_STORY } from "./qi-constants.js";
-import { escapeHtml, showToast, autoResizeTextarea } from "./utils.js";
+import { escapeHtml, showToast, autoResizeTextarea, exportFileName } from "./utils.js";
 import { fishboneSVG, fishboneProblem } from "./diagrams.js";
 import { loadExportLib } from "./export-libs.js";
 import {
     chooseBaseline, median as medianOf, runChartSignals, spcCalc, histogramBins, paretoData,
-    dateToAxisPosition, formatUkDate, formatValue, withUnit, parseNumericInput
+    dateToAxisPosition, formatUkDate, formatValue, withUnit, parseNumericInput, medianChange
 } from "./project-metrics.js";
 
 export let toolMode = 'driver'; 
@@ -566,6 +566,7 @@ export function setChartMode(m) {
     }
     renderChart(); 
     updateChartEducation();
+    if (window.renderSignalPanel) window.renderSignalPanel();   // the run chart rules only apply to a run chart
 }
 
 // ── Shared chart plumbing ────────────────────────────────────────────────────
@@ -1354,8 +1355,7 @@ function renderGroupComparison(ctx, info, beforePhase, afterPhase, before, after
     const mb = medianOf(before), ma = medianOf(after);
     let change = '';
     if (mb !== null && ma !== null) {
-        change = mb === 0 ? (ma === 0 ? 'No change in median' : 'Median rose from 0')
-            : `${ma - mb > 0 ? '+' : ''}${Math.round(((ma - mb) / mb) * 100)}% change in median`;
+        change = `Median: ${medianChange(mb, ma, info.unit)}`;
     }
     const opts = baseOptions(info);
     if (isCompact(ctx) && opts.plugins.title.display) { opts.plugins.title.text = wrapWords(opts.plugins.title.text, 34); opts.plugins.title.font = { ...opts.plugins.title.font, size: 13 }; }
@@ -1658,32 +1658,41 @@ export function copyChartImage() {
 // ============================================================
 // The image a trainee saves is always drawn at the same size (1200 by 675,
 // at double density), so one saved on a phone is as readable as on a laptop.
-function chartImageBlob(callback) {
+function drawChartImage(w, h, use) {
     const box = document.createElement('div');
-    box.style.cssText = 'position:fixed;left:-10000px;top:0;width:1200px;height:675px;';
+    box.style.cssText = `position:fixed;left:-10000px;top:0;width:${w}px;height:${h}px;`;
     const cv = document.createElement('canvas');
     cv.id = 'chart-image-canvas';
     box.appendChild(cv);
     document.body.appendChild(box);
-    const done = (b) => { drawn()?.destroy(); box.remove(); callback(b); };
     const drawn = () => document.getElementById('chart-image-canvas')?.chartInstance;
+    const signals = window.lastRunChartSignals;
     try {
-        const signals = window.lastRunChartSignals;
         renderChart('chart-image-canvas');
-        window.lastRunChartSignals = signals;
         const chart = drawn();
-        if (!chart) { done(null); return; }
+        if (!chart) { use(null); return; }
         chart.options.devicePixelRatio = 2;
-        chart.resize(1200, 675);
+        chart.resize(w, h);
         chart.update('none');
-        chartToWhiteBackgroundBlob(chart.canvas, done);
+        use(chart.canvas);
     } catch (e) {
         console.error('[chart image]', e);
-        done(null);
+        use(null);
+    } finally {
+        window.lastRunChartSignals = signals;
+        drawn()?.destroy();
+        box.remove();
     }
 }
 
-function chartToWhiteBackgroundBlob(canvas, callback) {
+function chartImageBlob(callback) {
+    drawChartImage(1200, 675, canvas => {
+        if (!canvas) callback(null);
+        else chartImageOnWhite(canvas).toBlob(callback, 'image/png', 1.0);
+    });
+}
+
+function chartImageOnWhite(canvas) {
     const offscreen = document.createElement('canvas');
     offscreen.width = canvas.width;
     offscreen.height = canvas.height;
@@ -1691,14 +1700,34 @@ function chartToWhiteBackgroundBlob(canvas, callback) {
     offCtx.fillStyle = '#ffffff';
     offCtx.fillRect(0, 0, offscreen.width, offscreen.height);
     offCtx.drawImage(canvas, 0, 0);
-    offscreen.toBlob(callback, 'image/png', 1.0);
+    return offscreen;
+}
+
+// The same picture for the PowerPoint and the A3 summary: any measure, drawn
+// with its own chart type and settings, whichever page or screen is open.
+// Returns '' when there is nothing to draw.
+export function chartImageDataUrl(measure, w = 1200, h = 675) {
+    const d = state.projectData;
+    if (!d || !measure) return '';
+    const saved = { chartData: d.chartData, chartSettings: d.chartSettings, active: d.activeMeasureId, mode: chartMode, signals: window.lastRunChartSignals };
+    let url = '';
+    try {
+        d.chartData = measure.chartData;
+        d.chartSettings = { ...(measure.chartSettings || {}), mode: measure.chartSettings?.mode || 'run' };
+        if (measure.id) d.activeMeasureId = measure.id;
+        drawChartImage(w, h, canvas => { if (canvas) url = chartImageOnWhite(canvas).toDataURL('image/png'); });
+    } finally {
+        d.chartData = saved.chartData; d.chartSettings = saved.chartSettings; d.activeMeasureId = saved.active;
+        chartMode = saved.mode; window.lastRunChartSignals = saved.signals;
+    }
+    return url;
 }
 
 export function downloadChartPNG() {
     const canvas = document.getElementById('mainChart');
     if (!canvas) { showToast("No chart to export.", "error"); return; }
     const d = state.projectData;
-    const title = (d?.meta?.title || 'chart').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    const title = exportFileName(d?.meta?.title);
     const chartType = typeof chartMode !== 'undefined' ? chartMode : 'chart';
     chartImageBlob(blob => {
         if (!blob) { showToast("Chart export failed.", "error"); return; }
@@ -1723,7 +1752,7 @@ export async function exportGanttPNG() {
     if (!container) { showToast("No Gantt chart found.", "error"); return; }
     if (!(await loadExportLib('html2canvas'))) { showToast("The export tool could not be loaded. Check your connection and try again.", "error"); return; }
     const d = state.projectData;
-    const title = (d?.meta?.title || 'gantt').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    const title = exportFileName(d?.meta?.title);
     showToast("Generating Gantt PNG…", "info");
     html2canvas(container, {
         scale: 2, useCORS: true, backgroundColor: '#ffffff',
@@ -1752,7 +1781,7 @@ export async function exportGanttPDF() {
     if (!container) { showToast("No Gantt chart found.", "error"); return; }
     if (!(await loadExportLib('html2pdf'))) { showToast("The export tool could not be loaded. Check your connection and try again.", "error"); return; }
     const d = state.projectData;
-    const title = (d?.meta?.title || 'gantt').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    const title = exportFileName(d?.meta?.title);
     const filename = `${title}_gantt_${new Date().toISOString().slice(0,10)}.pdf`;
     showToast("Generating Gantt PDF…", "info");
     html2pdf().set({
@@ -1821,7 +1850,7 @@ function buildDiagramExport() {
 }
 
 function diagramFileName(ext) {
-    const title = (state.projectData?.meta?.title || 'diagram').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    const title = exportFileName(state.projectData?.meta?.title);
     return `${title}_${toolMode}_${new Date().toISOString().slice(0,10)}.${ext}`;
 }
 
@@ -1880,7 +1909,7 @@ export async function exportStakeholderPNG() {
     if (!container) { showToast("No stakeholder map found.", "error"); return; }
     if (!(await loadExportLib('html2canvas'))) { showToast("The export tool could not be loaded. Check your connection and try again.", "error"); return; }
     const d = state.projectData;
-    const title = (d?.meta?.title || 'stakeholders').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    const title = exportFileName(d?.meta?.title);
     showToast("Generating stakeholder map PNG…", "info");
     html2canvas(container, {
         scale: 2, useCORS: true, backgroundColor: '#ffffff',

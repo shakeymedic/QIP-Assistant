@@ -27,33 +27,37 @@ export function jsArg(v) {
 }
 
 /**
- * Checks a project's data for common gaps before it gets exported (Kaizen
- * QIAT / A3), so incomplete sections get flagged at export time instead of
- * only being caught by a manual review later. Returns a plain list of
- * human-readable gap descriptions — an empty array means no gaps found.
- * This is intentionally a soft/advisory check: callers should let the export
- * proceed even if gaps are found, just warn first.
+ * What an export of this project would leave blank, as short names for the
+ * "Missing:" line in the Export Centre. Advisory only: exports still work.
  */
 export function getProjectExportGaps(data) {
-    if (!data) return ['No project data loaded.'];
-    const gaps = [];
-    const checklist = data.checklist || {};
-    const charter = data.charter || {};
+    if (!data) return ['the project'];
+    const c = data.checklist || {}, charter = data.charter || {};
+    const some = (x) => Array.isArray(x) && x.length > 0;
+    const points = some(data.measures) ? data.measures.some(m => some(m?.chartData)) : some(data.chartData);
+    return [
+        ['problem', c.problem_desc],
+        ['aim', c.aim || charter.aim],
+        ['outcome measure', c.outcome_measure],
+        ['process measure', c.process_measure],
+        ['balancing measure', c.balance_measure],
+        ['team', some(data.teamMembers) || some(charter.team)],
+        ['data', points],
+        ['PDSA cycles', some(data.pdsa)],
+        ['what the results show', c.results_analysis || c.results_text],
+        ['learning points', c.learning_points],
+        ['sustainability plan', c.sustainability]
+    ].filter(([, there]) => !there || (typeof there === 'string' && !there.trim())).map(([name]) => name);
+}
 
-    if (!checklist.problem_desc) gaps.push('Problem description (Analysis of Problem) is empty.');
-    if (!(checklist.aim || charter.aim)) gaps.push('Project aim is empty.');
-    if (!checklist.outcome_measure) gaps.push('Outcome measure is empty.');
-
-    const changeIdeas = Array.isArray(data.changeIdeas) ? data.changeIdeas : [];
-    const pdsa = Array.isArray(data.pdsa) ? data.pdsa : [];
-    if (changeIdeas.length === 0 && pdsa.length === 0) gaps.push('No Change Ideas or PDSA cycles recorded yet.');
-
-    const team = (Array.isArray(data.teamMembers) && data.teamMembers.length) ? data.teamMembers : (charter.team || []);
-    if (!team || team.length === 0) gaps.push('No team members listed.');
-
-    if (!checklist.results_analysis && !checklist.results_text) gaps.push('Results analysis is empty.');
-
-    return gaps;
+/**
+ * "Sepsis: antibiotics within 60 minutes of…" → "sepsis_antibiotics_within_60_minutes_report"
+ * Capped at a whole word, because Windows and email refuse very long names.
+ */
+export function exportFileName(title, kind) {
+    let base = String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'qip';
+    if (base.length > 48) base = base.slice(0, 49).replace(/_[^_]*$/, '').slice(0, 48);
+    return kind ? `${base}_${kind}` : base;
 }
 
 /**

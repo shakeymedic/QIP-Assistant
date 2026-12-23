@@ -5,8 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     median, chooseBaseline, baselineMedian, normaliseDateInput, parseNumericInput,
-    dateToAxisPosition, runChartSignals, spcCalc, histogramBins, paretoData
+    dateToAxisPosition, runChartSignals, spcCalc, histogramBins, paretoData,
+    pdsaDecision, medianChange, summariseSurvey
 } from '../../project-metrics.js';
+import { cutAtWord, fitText, textHeight, paginateRows } from '../../pptx-layout.js';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} is not ${b}`);
 
@@ -178,4 +180,42 @@ test('pareto: largest first, cumulative percentage ends at 100', () => {
     assert.equal(p.total, 9);
     close(p.cumulative[0], 500 / 9);
     close(p.cumulative[2], 100);
+});
+
+test('a PDSA decision is the one picked, and is only guessed from plain wording', () => {
+    assert.equal(pdsaDecision({ actDecision: 'abandoned', act: 'Adopt the trolley instead' }), 'abandoned');
+    assert.equal(pdsaDecision({ act: 'Adopt. Checks added to the daily list.' }), 'adopted');
+    assert.equal(pdsaDecision({ act: 'We will not adopt this.' }), '');
+    assert.equal(pdsaDecision({ act: 'Abandon teaching, adapt the card.' }), '');
+    assert.equal(pdsaDecision(null), '');
+});
+
+test('a change in a percentage is given in percentage points', () => {
+    assert.equal(medianChange(40, 78, '%'), '+38 percentage points');
+    assert.equal(medianChange(94, 44, 'minutes'), '−50 minutes (−53%)');
+    assert.equal(medianChange(0, 3, ''), '+3');
+    assert.equal(medianChange(5, 5, '%'), 'no change');
+    assert.equal(medianChange(5, null, '%'), '');
+});
+
+test('survey answers are counted, and written answers are left as writing', () => {
+    const rows = [['4', 'Yes', 'Long comment one'], ['5', 'Yes', 'Long comment two'], ['5', 'No', '']].map(([a, b, c]) => ({ Timestamp: 'x', Score: a, Used: b, Why: c }));
+    const [score, used, why] = summariseSurvey({ questions: ['Timestamp', 'Score', 'Used', 'Why'], responses: rows });
+    assert.deepEqual([score.kind, score.median, score.min, score.max], ['numbers', 5, 4, 5]);
+    assert.deepEqual(used.counts, [{ answer: 'Yes', n: 2 }, { answer: 'No', n: 1 }]);
+    assert.deepEqual([why.kind, why.answered, why.total], ['text', 2, 3]);
+});
+
+test('slide text shrinks to fit, and is only ever cut at a word', () => {
+    const long = 'Patients wait too long for antibiotics in the department. '.repeat(60).trim();
+    const f = fitText(long, 4, 2, 12, 8);
+    assert.equal(f.cut, true);
+    assert.ok(textHeight(f.text, 3.8, 8) <= 1.9);
+    assert.ok(long.startsWith(f.text.replace(/ …$/, '')) && /[a-z.] …$/.test(f.text));
+    assert.deepEqual(fitText('Short', 4, 2, 12, 8), { text: 'Short', fontSize: 12, cut: false });
+    assert.equal(cutAtWord('one two three', 9), 'one two …');
+    const pages = paginateRows(Array.from({ length: 30 }, (_, i) => [`Row ${i}`, long.slice(0, 200)]), [2, 7], 9, 4);
+    assert.ok(pages.length > 1);
+    assert.equal(pages.flatMap(p => p.rows).length, 30);
+    pages.forEach(p => assert.ok(p.heights.reduce((a, b) => a + b, 0) <= 4.001));
 });

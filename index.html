@@ -1670,53 +1670,61 @@
                 </button>
             </div>
             <div class="p-5 space-y-3">
-                <button aria-label="Export Full Report as PDF" onclick="window.printPosterOnly(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
+                <p id="export-missing" class="hidden text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3"></p>
+                <button onclick="window.printPosterOnly(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
                     <div class="bg-red-100 text-red-600 p-2 rounded-lg shrink-0"><i data-lucide="file-text" class="w-5 h-5"></i></div>
                     <div>
-                        <div class="font-bold text-slate-800 text-sm">Full Report — PDF</div>
-                        <div class="text-xs text-slate-500 mt-0.5">Every section written out in full — problem, aim, drivers, PDSA cycles, data analysis, learning points. Ready to submit as your written report.</div>
+                        <div class="font-bold text-slate-800 text-sm">Full report (downloads a PDF)</div>
+                        <div class="text-xs text-slate-500 mt-0.5">Every section written out in full: problem, aim, drivers, PDSA cycles, charts and learning. Use it as your written report.</div>
                     </div>
                 </button>
-                <button aria-label="Export QIAT Portfolio as PDF" onclick="window.exportToKaizen(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
+                <button onclick="window.exportToKaizen(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
                     <div class="bg-purple-100 text-purple-600 p-2 rounded-lg shrink-0"><i data-lucide="clipboard-check" class="w-5 h-5"></i></div>
                     <div>
-                        <div class="font-bold text-slate-800 text-sm">EM QIAT (2025 Update) — PDF</div>
-                        <div class="text-xs text-slate-500 mt-0.5">The authoritative, field-for-field EM QIAT export — the same content your supervisor reviews on the SLO 11 Sign-off page. Use this one for your portfolio.</div>
+                        <div class="font-bold text-slate-800 text-sm">EM QIAT form (opens to copy or print)</div>
+                        <div class="text-xs text-slate-500 mt-0.5">Your answers under the same questions as the form on Kaizen, each with a Copy button. The same content your supervisor sees on SLO 11 Sign-off.</div>
                     </div>
                 </button>
-                <button aria-label="Export A3 Summary as PDF" onclick="window.exportToA3(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
+                <button onclick="window.exportToA3(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
                     <div class="bg-cyan-100 text-cyan-600 p-2 rounded-lg shrink-0"><i data-lucide="panel-top" class="w-5 h-5"></i></div>
                     <div>
-                        <div class="font-bold text-slate-800 text-sm">A3 One-Page Summary — PDF</div>
-                        <div class="text-xs text-slate-500 mt-0.5">Print a concise A3 problem-solving summary with your actions, team, causes, results and next steps.</div>
+                        <div class="font-bold text-slate-800 text-sm">A3 poster / summary (opens to print)</div>
+                        <div class="text-xs text-slate-500 mt-0.5">One page with the authors, aim, run chart, what you tested and what happens next. Print it, or save it as a PDF for the EM QIAT poster upload.</div>
                     </div>
                 </button>
-                <button aria-label="Export Presentation as PowerPoint" onclick="window.exportPPTX(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
+                <button onclick="window.exportPPTX(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
                     <div class="bg-amber-100 text-amber-600 p-2 rounded-lg shrink-0"><i data-lucide="presentation" class="w-5 h-5"></i></div>
                     <div>
-                        <div class="font-bold text-slate-800 text-sm">Presentation — PowerPoint</div>
-                        <div class="text-xs text-slate-500 mt-0.5">Branded slide deck covering background, aim, measures, PDSA cycles, and results — ready for QI meetings or department presentations.</div>
+                        <div class="font-bold text-slate-800 text-sm">Presentation (downloads a PowerPoint)</div>
+                        <div class="text-xs text-slate-500 mt-0.5">Slides for a QI meeting: background, aim, measures, PDSA cycles and a chart for each measure.</div>
                     </div>
                 </button>
-                <button aria-label="Export All Data as CSV" onclick="window.exportAllDataCSV(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
+                <button onclick="window.closeExportCenter(); window.router('publish'); window.switchPublishMode('abstract');" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
+                    <div class="bg-sky-100 text-sky-600 p-2 rounded-lg shrink-0"><i data-lucide="newspaper" class="w-5 h-5"></i></div>
+                    <div>
+                        <div class="font-bold text-slate-800 text-sm">Conference abstract (opens to edit and copy)</div>
+                        <div class="text-xs text-slate-500 mt-0.5">Background, methods, results and conclusions with a word count, ready to paste into a submission form.</div>
+                    </div>
+                </button>
+                <button onclick="window.exportAllDataCSV(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
                     <div class="bg-emerald-100 text-emerald-600 p-2 rounded-lg shrink-0"><i data-lucide="table" class="w-5 h-5"></i></div>
                     <div>
-                        <div class="font-bold text-slate-800 text-sm">All Data Points — CSV</div>
-                        <div class="text-xs text-slate-500 mt-0.5">Every data point from every measure you're tracking (e.g. Time to Kit AND Knowledge Assessment), in one spreadsheet-ready file.</div>
+                        <div class="font-bold text-slate-800 text-sm">All data points (downloads a spreadsheet)</div>
+                        <div class="text-xs text-slate-500 mt-0.5">Every data point from every measure in one CSV file, which opens in Excel or Google Sheets.</div>
                     </div>
                 </button>
-                <button aria-label="Export Full Project Backup as JSON" onclick="window.exportProjectToFile(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
+                <button onclick="window.exportProjectToFile(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
                     <div class="bg-slate-100 text-slate-600 p-2 rounded-lg shrink-0"><i data-lucide="database" class="w-5 h-5"></i></div>
                     <div>
-                        <div class="font-bold text-slate-800 text-sm">Full Project Backup — JSON</div>
-                        <div class="text-xs text-slate-500 mt-0.5">A complete copy of everything in this project. Keep it safe, or import it back into QIP Assist later.</div>
+                        <div class="font-bold text-slate-800 text-sm">Project backup (downloads a file)</div>
+                        <div class="text-xs text-slate-500 mt-0.5">A complete copy of this project. Keep it safe, or import it back into QIP Assist later.</div>
                     </div>
                 </button>
-                <button aria-label="Restore this project from a backup file" onclick="window.closeExportCenter(); window.triggerImportProject('replace');" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50 text-left transition-all">
+                <button onclick="window.closeExportCenter(); window.triggerImportProject('replace');" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50 text-left transition-all">
                     <div class="bg-amber-100 text-amber-700 p-2 rounded-lg shrink-0"><i data-lucide="upload" class="w-5 h-5"></i></div>
                     <div>
-                        <div class="font-bold text-slate-800 text-sm">Restore From Backup — JSON</div>
-                        <div class="text-xs text-slate-500 mt-0.5">Replace everything in this project with a backup file. Supervisor and QIP Lead access stays as it is. You'll be asked to confirm.</div>
+                        <div class="font-bold text-slate-800 text-sm">Restore from a backup file</div>
+                        <div class="text-xs text-slate-500 mt-0.5">Replaces everything in this project with a backup. Supervisor and QIP Lead access stays as it is. You will be asked to confirm.</div>
                     </div>
                 </button>
             </div>
@@ -1921,9 +1929,9 @@
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="rocket" class="w-4 h-4 text-amber-600 flex-shrink-0"></i>
                             <span class="font-bold text-sm text-slate-800">Publication</span>
-                            <span class="text-[10px] font-bold bg-amber-500 text-white px-1.5 py-0.5 rounded ml-auto">PPTX · A3 · ABSTRACT</span>
+                            <span class="text-[10px] font-bold bg-amber-500 text-white px-1.5 py-0.5 rounded ml-auto">SLIDES · A3 · ABSTRACT</span>
                         </div>
-                        <p class="text-xs text-slate-500 leading-snug">Generate a complete portfolio-ready PowerPoint, RCEM abstract, A3 one-page summary or EM QIAT portfolio PDF</p>
+                        <p class="text-xs text-slate-500 leading-snug">Make a PowerPoint, a conference abstract, an A3 poster / summary or a copy of your EM QIAT</p>
                     </div>
                 </div>
 

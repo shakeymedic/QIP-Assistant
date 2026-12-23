@@ -521,6 +521,52 @@ test('on a phone: every tool scrolls into view, cards move by touch, saved chart
     await ctx.close();
 });
 
+test('exports: what is missing is listed, the poster stays on one page, and the slides download', async () => {
+    const { ctx, page, errors } = await open({ viewport: { width: 390, height: 844 } });
+    await page.goto(`${BASE}/index.html`, { waitUntil: 'load' });
+    await page.click('#demo-auth-btn');
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { window.closeHowTo && window.closeHowTo(); window.openDemoProject(); });
+    await page.waitForTimeout(800);
+    await page.evaluate(() => window.openExportCenter());
+    assert.equal(await page.isVisible('#export-missing'), false, 'the worked example has nothing missing');
+    await page.evaluate(async () => {
+        const d = (await import('/state.js')).state.projectData;
+        d.checklist.process_measure = '';
+        d.checklist.problem_desc = 'The wait is long. '.repeat(400);
+        d.checklist.learning_points = 'We learnt a lot. '.repeat(400);
+        window.openExportCenter();
+    });
+    assert.match(await page.innerText('#export-missing'), /^Missing: process measure\./);
+    const [poster] = await Promise.all([ctx.waitForEvent('page'), page.evaluate(() => { window.exportToA3(); })]);
+    await poster.waitForFunction(() => /shortened/.test(document.getElementById('note')?.textContent || ''), null, { timeout: 60000 });
+    const over = await poster.evaluate(() => { const c = document.querySelector('.cols'); return Math.max(...[...c.children].map(x => x.scrollHeight)) - c.clientHeight; });
+    assert.ok(over <= 1, `the poster fits its page (over by ${over}px)`);
+    assert.match(await poster.innerText('#sheet'), /Alex Morgan/);
+    assert.equal(await poster.evaluate(() => document.querySelectorAll('#sheet .chart').length), 1);
+    await poster.close();
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.evaluate(() => { window.exportPPTX(); })]);
+    assert.match(dl.suggestedFilename(), /^[a-z0-9_]{1,60}\.pptx$/);
+    assert.ok(fs.statSync(await dl.path()).size > 100000);
+    // The chosen decision wins over the words in the Act box.
+    await page.evaluate(async () => {
+        const d = (await import('/state.js')).state.projectData;
+        const cycle = d.changeIdeas.flatMap(i => i.pdsaCycles)[0];
+        cycle.actDecision = 'abandoned'; cycle.act = 'Adopt something else';
+        window.closeExportCenter(); window.router('pdsa');
+    });
+    const chips = await page.evaluate(() => document.querySelector('[id^="ci-body-"] [onclick*="cycle-body-"]').innerText);
+    assert.match(chips, /abandoned/i);
+    // The run chart rules leave the page when another chart is chosen.
+    await page.evaluate(() => { window.router('data'); });
+    await page.waitForTimeout(600);
+    assert.notEqual(await page.innerText('#signal-panel'), '');
+    await page.evaluate(() => window.setChartMode('spc'));
+    assert.equal(await page.innerText('#signal-panel'), '');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('a project deleted on another device closes with a message', async () => {
     await T.page.evaluate(() => window.router('checklist'));
     await T.page.evaluate(async ([sdk, p]) => { const f = await import(sdk); await f.deleteDoc(f.doc(window.__db, p)); }, [FS_SDK, `users/${tUid}/projects/${pid}`]);

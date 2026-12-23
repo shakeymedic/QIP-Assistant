@@ -8,7 +8,7 @@
 import { state } from "./state.js";
 import { QI } from "./qi-constants.js";
 import { escapeHtml, formatDate } from "./utils.js";
-import { primaryChartData, allMeasurePoints, computeReadiness, chooseBaseline, baselineMedian, withUnit } from "./project-metrics.js";
+import { primaryChartData, allMeasurePoints, computeReadiness, chooseBaseline, baselineMedian, withUnit, pdsaDecision } from "./project-metrics.js";
 
 const PLACEHOLDER = /\[(to be measured|baseline|measure|target|timeframe|date|setting)\]/i;
 
@@ -37,7 +37,7 @@ export function nextStep(d) {
     const hasSponsor = team.some(m => /sponsor|consultant/i.test(m.role || '') || /consultant/i.test(m.grade || '')) || !!(d.charter && d.charter.execSponsor);
     const rotDays = daysUntil(meta.rotationEnd);
     const latestCycle = pdsa.length ? pdsa[pdsa.length - 1] : null;
-    const allAdopted = pdsa.length > 0 && pdsa.every(p => (p.actDecision || '').toLowerCase() === 'adopted' || /adopt/i.test(p.act || ''));
+    const allAdopted = pdsa.length > 0 && pdsa.every(p => pdsaDecision(p) === 'adopted');
 
     const step = (stage, title, text, view, label, icon = 'lightbulb', tone = 'amber') => ({ stage, title, text, action: { view, label }, icon, tone });
 

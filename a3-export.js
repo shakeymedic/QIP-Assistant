@@ -1,9 +1,11 @@
 // a3-export.js
-// UHB-style A3 problem-solving summary — opens a print-ready landscape page.
+// One-page A3 poster / summary: opens a print-ready landscape page.
 
 import { state } from "./state.js";
-import { getProjectExportGaps } from "./utils.js";
 import { loadExportLib } from "./export-libs.js";
+import { chartImageDataUrl } from "./charts.js";
+import { formatUkDate, todayLocalIso, pdsaDecision, PDSA_DECISION_LABELS } from "./project-metrics.js";
+import { cutAtWord } from "./pptx-layout.js";
 
 function escapeHtml(value) {
     if (value === null || value === undefined) return '';
@@ -12,40 +14,31 @@ function escapeHtml(value) {
     })[character]);
 }
 
-function text(value, fallback = 'Not specified.') {
-    const safe = escapeHtml(value || fallback);
-    return safe.replace(/\n/g, '<br>');
+const say = (v) => String(v ?? '').trim();
+const STATUS_WORDS = { 'not-started': 'Not started', 'in-progress': 'In progress', done: 'Done', completed: 'Done', complete: 'Done', active: 'In progress', planning: 'Planning', abandoned: 'Abandoned' };
+const statusWord = (s) => STATUS_WORDS[say(s).toLowerCase()] || say(s) || 'Not started';
+
+// "Change Idea 1" was the app's own filler, not something the trainee wrote.
+function ideaTitle(idea) {
+    const t = say(idea.title);
+    if (t && !/^change idea \d+$/i.test(t)) return t;
+    return say(idea.description) || say((idea.pdsaCycles || [])[0]?.title) || '';
 }
 
-function table(items, columns, emptyMessage = 'Not specified.') {
-    if (!items.length) return `<p class="muted">${emptyMessage}</p>`;
-    return `<table><thead><tr>${columns.map(column => `<th>${column.label}</th>`).join('')}</tr></thead><tbody>${items.map(item => `<tr>${columns.map(column => `<td>${text(item[column.key], '—')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+function causes(data) {
+    const out = [];
+    const root = say(data.fivewhys?.rootCause);
+    if (root) out.push(['Root cause (5 whys)', root]);
+    (data.fishbone?.categories || []).forEach(cat => {
+        const list = (cat?.causes || []).map(c => say(typeof c === 'string' ? c : c?.text)).filter(Boolean);
+        if (cat?.text && list.length) out.push([cat.text, list.join('; ')]);
+    });
+    return out;
 }
 
-function causeAnalysis(data) {
-    const fiveWhys = data.fivewhys || {};
-    const fishbone = (data.fishbone?.categories || [])
-        .filter(category => category?.text && Array.isArray(category.causes) && category.causes.length)
-        .map(category => {
-            const causes = category.causes.map(cause => typeof cause === 'string' ? cause : cause?.text).filter(Boolean);
-            return causes.length ? `<strong>${escapeHtml(category.text)}:</strong> ${text(causes.join('; '), '')}` : '';
-        }).filter(Boolean);
-    const fiveWhySummary = fiveWhys.rootCause
-        ? `<p><strong>Root cause (5 Whys):</strong> ${text(fiveWhys.rootCause, '')}</p>`
-        : '';
-    if (!fiveWhySummary && !fishbone.length) return 'See Diagnosis Tools tab.';
-    return fiveWhySummary + (fishbone.length ? `<p>${fishbone.join('<br>')}</p>` : '');
-}
-
-function changeIdeaActions(data) {
-    const checklist = data.checklist || {};
-    const fallbackDue = checklist.aim_date || '';
-    return (data.changeIdeas || []).map(idea => ({
-        action: idea.title || idea.description || '',
-        byWhom: idea.byWhom || '',
-        byWhen: idea.byWhen || fallbackDue,
-        status: idea.status || 'not-started'
-    })).filter(item => item.action);
+function actions(data) {
+    if (Array.isArray(data.actionPlan) && data.actionPlan.length) return data.actionPlan.filter(a => a && say(a.action || a.objective));
+    return (data.changeIdeas || []).map(idea => ({ action: ideaTitle(idea), byWhom: idea.byWhom, byWhen: idea.byWhen, status: idea.status })).filter(a => a.action);
 }
 
 async function captureFishboneImage() {
@@ -74,136 +67,134 @@ async function captureFishboneImage() {
     }
 }
 
-export async function exportToA3() {
-    const gapCheckData = state.projectData || window.projectData || {};
-    const gaps = getProjectExportGaps(gapCheckData);
-    if (gaps.length > 0 && window.showConfirmDialog) {
-        return new Promise((resolve) => {
-            window.showConfirmDialog(
-                'This project is missing some information that would normally appear in the A3 export — ' + gaps.join(' ') + ' You can still export now, or go back and add them first.',
-                () => runA3Export().then(resolve),
-                'Export Anyway',
-                'Some sections look incomplete'
-            );
-        });
-    }
-    return runA3Export();
+// The logo as part of the page itself, so the new tab has nothing to fetch.
+async function logoDataUrl() {
+    try {
+        const blob = await (await fetch('./logo.png')).blob();
+        return await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = fail; r.readAsDataURL(blob); });
+    } catch (e) { return ''; }
 }
 
-async function runA3Export() {
-    const data = state.projectData || window.projectData || {};
-    const checklist = data.checklist || {};
-    const charter = data.charter || {};
-    const actionPlan = Array.isArray(data.actionPlan) && data.actionPlan.length
-        ? data.actionPlan : changeIdeaActions(data);
-    const team = Array.isArray(data.teamMembers) && data.teamMembers.length
-        ? data.teamMembers : (charter.team || []);
-    const pdsa = Array.isArray(data.pdsa) && data.pdsa.length
-        ? data.pdsa : (data.changeIdeas || []).flatMap(idea => idea.pdsaCycles || []);
-    const latestPdsa = pdsa[pdsa.length - 1] || {};
+// Builds the page with long text cut at `limit` characters (at a word).
+function pageHtml(data, { logo, chart, fishbone, limit }) {
+    const c = data.checklist || {}, charter = data.charter || {};
+    const t = (v) => escapeHtml(cutAtWord(say(v), limit)).replace(/\n+/g, '<br>');
+    const panel = (title, body, cls = '') => (body ? `<section class="panel ${cls}"><h2>${title}</h2>${body}</section>` : '');
+    const p = (v) => (say(v) ? `<p>${t(v)}</p>` : '');
+    const todo = (what) => `<p class="todo">Not written yet: ${what}</p>`;
 
-    // Expected Benefits: prefer explicit charter.benefits; otherwise derive a sensible
-    // summary from the outcome/process/balance measures so this panel is never blank.
-    let benefits = (charter.benefits || []).map(item => item.benefit || item.measure || item.stakeholder).filter(Boolean).join('\n');
-    if (!benefits) {
-        const derived = [];
-        if (checklist.aim_target) derived.push(`Primary target: ${checklist.aim_target}`);
-        if (checklist.outcome_measure) derived.push(checklist.outcome_measure.split('\n')[0]);
-        if (checklist.process_measure) derived.push(checklist.process_measure.split('\n')[0]);
-        benefits = derived.join('\n');
-    }
+    const team = (Array.isArray(data.teamMembers) && data.teamMembers.length ? data.teamMembers : (charter.team || [])).filter(m => m && say(m.name));
+    const cycles = (Array.isArray(data.pdsa) ? data.pdsa : []).filter(Boolean);
+    const measures = [['Outcome', c.outcome_measure], ['Process', c.process_measure], ['Balancing', c.balance_measure]].filter(m => say(m[1]));
+    const why = causes(data);
+    const todoList = actions(data);
+    const dates = [charter.startDate && `Started ${formatUkDate(charter.startDate)}`, (charter.endDate || c.aim_date) && `Aim date ${formatUkDate(charter.endDate || c.aim_date)}`].filter(Boolean).join(' · ');
+    const cycleTitle = (x, i) => (/^\s*(pdsa|cycle)\s*\d/i.test(say(x.title)) ? say(x.title) : `${i + 1}. ${say(x.title) || 'Untitled cycle'}`);
 
-    const estimatedCompletion = charter.endDate || checklist.aim_date || '';
-    const problemCategory = charter.keyAreaOfFocus || 'Not specified — add the key area of focus in the Project Charter.';
-    const nextSteps = checklist.next_pdp || latestPdsa.act || checklist.sustainability || '';
+    return `
+        <header>
+            ${logo ? `<img src="${logo}" alt="EM Evidence">` : ''}
+            <div class="grow">
+                <h1>${escapeHtml(say(data.meta?.title) || 'Quality improvement project')}</h1>
+                ${team.length ? `<p class="who">${team.map(m => escapeHtml(m.role ? `${say(m.name)} (${say(m.role)})` : say(m.name))).join(', ')}</p>` : ''}
+                <p class="when">${['Quality improvement project summary', dates].filter(Boolean).map(escapeHtml).join(' · ')}</p>
+            </div>
+        </header>
+        <div class="cols">
+            <div>
+                ${panel('The problem', p(c.problem_desc) || todo('the problem'))}
+                ${panel('Aim', say(c.aim || charter.aim) ? `<p class="aim">${t(c.aim || charter.aim)}</p>` : todo('the aim'), 'hl')}
+                ${panel('How we measured it', measures.map(([l, v]) => `<p><strong>${l}:</strong> ${t(v)}</p>`).join(''))}
+                ${panel('Why it was happening', why.filter(([l]) => !fishbone || /5 whys/.test(l)).map(([l, v]) => `<p><strong>${escapeHtml(l)}:</strong> ${t(v)}</p>`).join(''))}
+                ${fishbone ? panel('Cause and effect (fishbone)', `<img class="fish" src="${fishbone}" alt="Fishbone diagram">`) : ''}
+            </div>
+            <div class="wide">
+                ${panel('Results', `${chart ? `<img class="chart" src="${chart}" alt="Chart of the main measure">` : '<p class="todo">No chart yet: add data points on the Data page.</p>'}${p(c.results_analysis || c.results_text)}`)}
+                ${panel('What we tested', cycles.length ? `<table><thead><tr><th>PDSA cycle</th><th>What we found</th><th>Decision</th></tr></thead><tbody>${cycles.map((x, i) => `
+                    <tr><td><strong>${t(cycleTitle(x, i))}</strong>${x.startDate || x.start ? `<br>${escapeHtml(formatUkDate(x.startDate || x.start))}` : ''}</td><td>${t(x.study) || 'Not written yet'}</td><td>${PDSA_DECISION_LABELS[pdsaDecision(x)] || 'Not decided'}</td></tr>`).join('')}</tbody></table>` : '')}
+            </div>
+            <div>
+                ${panel('What we learnt', p(c.learning_points))}
+                ${panel('Keeping it going', p(c.sustainability))}
+                ${panel('Action plan', todoList.length ? `<table><thead><tr><th>Action</th><th>Who</th><th>By</th><th>Status</th></tr></thead><tbody>${todoList.map(a => `
+                    <tr><td>${t(a.action || a.objective)}</td><td>${escapeHtml(say(a.byWhom)) || '–'}</td><td>${a.byWhen ? escapeHtml(formatUkDate(a.byWhen)) : '–'}</td><td>${escapeHtml(statusWord(a.status))}</td></tr>`).join('')}</tbody></table>` : '')}
+            </div>
+        </div>
+        <footer><span>Made with QIP Assist by EM Evidence</span><span>${escapeHtml(formatUkDate(todayLocalIso()))}</span></footer>`;
+}
 
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-        if (window.showToast) window.showToast('Please allow pop-ups to export the A3 summary', 'error');
+const PAGE_CSS = `
+    @page { size: A3 landscape; margin: 0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #1e293b; line-height: 1.35; background: #e2e8f0; }
+    /* One A3 sheet: 420 by 297 mm, a hair short so no printer adds a second page. */
+    #sheet { width: 420mm; height: 296mm; padding: 10mm; margin: 0 auto; background: #fff; overflow: hidden; font-size: 12pt; display: flex; flex-direction: column; }
+    header { display: flex; gap: 6mm; align-items: center; border-bottom: 1.2mm solid #2d2e83; padding-bottom: 3mm; margin-bottom: 4mm; }
+    header img { width: 20mm; height: 20mm; object-fit: contain; }
+    .grow { flex: 1; min-width: 0; }
+    h1 { margin: 0; color: #2d2e83; font-size: 2.1em; line-height: 1.15; }
+    .who { margin: 1.5mm 0 0; font-size: 1.05em; } .when { margin: 1mm 0 0; color: #475569; font-size: .95em; }
+    .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1.45fr 1fr; gap: 4mm; align-items: start; }
+    .panel { border: .3mm solid #94a3b8; border-radius: 1.5mm; padding: 2.5mm 3mm; margin-bottom: 3mm; }
+    .hl { background: #eef2ff; border-color: #6366f1; } .aim { font-weight: 700; color: #2d2e83; font-size: 1.1em; }
+    h2 { font-size: 1.08em; color: #2d2e83; margin: 0 0 1.5mm; }
+    p { margin: 0 0 1.5mm; } p:last-child { margin-bottom: 0; }
+    .todo { color: #64748b; font-style: italic; }
+    .chart, .fish { display: block; width: 100%; height: auto; margin-bottom: 2mm; }
+    table { width: 100%; border-collapse: collapse; font-size: .92em; }
+    th, td { border: .25mm solid #cbd5e1; padding: 1.2mm 1.6mm; text-align: left; vertical-align: top; }
+    th { background: #eef2ff; color: #312e81; }
+    footer { display: flex; justify-content: space-between; color: #475569; font-size: .85em; border-top: .3mm solid #cbd5e1; padding-top: 2mm; margin-top: 2mm; }
+    .bar { position: sticky; top: 0; z-index: 2; background: #1e293b; color: #fff; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 15px; }
+    .bar button { font: inherit; font-weight: 700; background: #fff; color: #2d2e83; border: 0; border-radius: 6px; padding: 10px 16px; cursor: pointer; }
+    @media print { .bar { display: none; } body { background: #fff; } }`;
+
+export async function exportToA3() {
+    const data = state.projectData || {};
+    // Opened straight away, inside the tap, or the browser blocks it.
+    const win = window.open('', '_blank');
+    if (!win) {
+        if (window.showToast) window.showToast('Please allow pop-ups to open the A3 poster', 'error');
         return;
     }
+    win.document.write('<!DOCTYPE html><html lang="en-GB"><head><meta charset="UTF-8"><title>A3 poster</title></head><body style="font-family:Arial,sans-serif;padding:24px">Making your A3 poster…</body></html>');
+    win.document.close();
 
-    if (window.showToast) window.showToast('Generating A3 summary (capturing fishbone diagram)…', 'info');
-    const fishboneImg = await captureFishboneImage();
+    const main = (Array.isArray(data.measures) && data.measures.find(m => m && (m.chartData || []).length)) || { chartData: data.chartData || [], chartSettings: data.chartSettings };
+    const chart = (main.chartData || []).length ? chartImageDataUrl(main) : '';
+    const fishbone = causes(data).some(([l]) => !/5 whys/.test(l)) ? await captureFishboneImage() : null;
+    const logo = await logoDataUrl();
+    if (win.closed) return;
 
-    const htmlContent = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="UTF-8">
-            <title>A3 Problem Solving Summary</title>
-            <style>
-                @page { size: A3 landscape; margin: 12mm; }
-                * { box-sizing: border-box; }
-                body { font-family: Arial, sans-serif; color: #1e293b; margin: 0; font-size: 10pt; line-height: 1.35; }
-                h1 { margin: 0; color: #2d2e83; font-size: 20pt; }
-                h2 { font-size: 10pt; text-transform: uppercase; letter-spacing: .04em; color: #2d2e83; margin: 0 0 7px; }
-                p { margin: 0 0 7px; }
-                .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #2d2e83; padding-bottom: 8px; margin-bottom: 10px; }
-                .header p { color: #64748b; margin-top: 3px; }
-                .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
-                .span-2 { grid-column: span 2; }
-                .panel { border: 1px solid #94a3b8; border-radius: 4px; padding: 9px; break-inside: avoid; min-height: 70px; }
-                .panel-title { background: #eef2ff; border-color: #818cf8; }
-                .content { white-space: normal; }
-                .meta-grid { display: grid; grid-template-columns: 1.6fr .8fr .9fr; gap: 8px; }
-                .field { border: 1px solid #cbd5e1; border-radius: 3px; padding: 6px; min-height: 44px; background: #f8fafc; }
-                .label { color: #64748b; text-transform: uppercase; font-size: 7.5pt; font-weight: 700; letter-spacing: .03em; margin-bottom: 3px; }
-                table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
-                th, td { border: 1px solid #cbd5e1; padding: 5px; text-align: left; vertical-align: top; }
-                th { background: #eef2ff; color: #312e81; font-size: 7.5pt; text-transform: uppercase; }
-                .muted { color: #64748b; font-style: italic; }
-                .print { display: block; margin: 12px auto 0; background: #2d2e83; color: white; padding: 8px 16px; border: 0; border-radius: 4px; cursor: pointer; }
-                @media print { .print { display: none; } }
-            </style>
-        </head>
-        <body>
-            <div class="header">
-                <div><h1>A3 Problem Solving Template</h1><p>Quality Improvement Project Summary</p></div>
-                <div class="label">Exported ${new Date().toLocaleDateString('en-GB')}</div>
-            </div>
+    win.document.open();
+    win.document.write(`<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${escapeHtml(say(data.meta?.title) || 'QIP')}: A3 poster</title>
+    <style>${PAGE_CSS}</style>
+</head>
+<body>
+    <div class="bar"><button type="button" id="print">Print or save as PDF</button><span id="note">Choose A3, landscape. It also reads well printed on A4 with “fit to page”.</span></div>
+    <div id="sheet"></div>
+</body>
+</html>`);
+    win.document.close();
+    win.document.getElementById('print').addEventListener('click', () => win.print());
 
-            <div class="panel panel-title">
-                <h2>Problem Definition</h2>
-                <div class="meta-grid">
-                    <div class="field"><div class="label">Title</div>${text(data.meta?.title)}</div>
-                    <div class="field"><div class="label">Start Date</div>${text(charter.startDate || checklist.aim_date)}</div>
-                    <div class="field"><div class="label">Estimated Completion Date</div>${text(estimatedCompletion)}</div>
-                </div>
-                <div class="grid" style="margin-top:8px">
-                    <div class="field span-2"><div class="label">Problem Description</div>${text(checklist.problem_desc)}</div>
-                    <div class="field"><div class="label">Problem Category</div>${text(problemCategory)}</div>
-                </div>
-            </div>
-
-            <div class="grid" style="margin-top:9px">
-                <div class="panel"><h2>Objectives</h2><div class="content">${text(charter.objectives || charter.aim || checklist.aim)}</div></div>
-                <div class="panel"><h2>Expected Benefits</h2><div class="content">${text(benefits)}</div></div>
-                <div class="panel"><h2>Cause Analysis Summary</h2><div class="content">${causeAnalysis(data)}</div></div>
-
-                <div class="panel span-2"><h2>Countermeasures / Action Plan</h2>${table(actionPlan, [
-                    { key: 'action', label: 'Activity' }, { key: 'byWhom', label: 'Who?' },
-                    { key: 'byWhen', label: 'Due Date' }, { key: 'status', label: 'Status' }
-                ], 'No action plan recorded. See Diagnosis Tools tab for change ideas.')}</div>
-                <div class="panel"><h2>Team Members</h2>${table(team, [
-                    { key: 'name', label: 'Name' }, { key: 'role', label: 'Role' }
-                ], 'No team members listed.')}</div>
-
-                <div class="panel span-2"><h2>Results and Measures</h2><div class="content">${text(checklist.results_analysis || checklist.results_text)}</div></div>
-                <div class="panel"><h2>Next Steps</h2><div class="content">${text(nextSteps)}</div></div>
-
-                <div class="panel span-3" style="grid-column: 1 / -1;">
-                    <h2>Fishbone (Ishikawa) Diagram</h2>
-                    ${fishboneImg
-                        ? `<img src="${fishboneImg}" alt="Fishbone diagram" style="width:100%; max-height:340px; object-fit:contain; border:1px solid #cbd5e1; border-radius:4px; background:#fff;">`
-                        : `<p class="muted">Fishbone diagram not available for this export — open the Diagnosis Tools &rarr; Fishbone tab, add your causes, then re-export.</p>`}
-                </div>
-            </div>
-            <button class="print" onclick="window.print()">Print to PDF</button>
-            <script>window.onload = function() { setTimeout(function() { window.print(); }, 500); };</script>
-        </body>
-        </html>`;
-
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
+    const sheet = win.document.getElementById('sheet');
+    const loaded = () => Promise.all([...sheet.querySelectorAll('img')].map(i => (i.complete ? null : new Promise(r => { i.onload = i.onerror = r; setTimeout(r, 4000); }))));
+    const cols = () => sheet.querySelector('.cols');
+    const fits = () => [...cols().children].every(col => col.scrollHeight <= cols().clientHeight + 1);
+    // Fit one page: smaller text first (never under 8 pt), then without the
+    // fishbone picture (its causes are then listed in words), then shorter text.
+    let shortened = false, done = false;
+    for (const [limit, fish] of [[4000, fishbone], [4000, null], [900, null], [500, null], [300, null], [160, null], [90, null]]) {
+        sheet.innerHTML = pageHtml(data, { logo, chart, fishbone: fish, limit });
+        await loaded();
+        for (let pt = 14; pt >= 8 && !done; pt -= 0.5) { sheet.style.fontSize = pt + 'pt'; done = fits(); }
+        if (done) { shortened = limit < 4000 && / …/.test(sheet.textContent); break; }
+    }
+    if (shortened) win.document.getElementById('note').textContent = 'Some long text was shortened to fit one page (look for “…”). Choose A3, landscape.';
 }

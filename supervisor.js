@@ -3,6 +3,7 @@ import { state } from "./state.js";
 import { showToast, escapeHtml } from "./utils.js";
 import { renderQIPLeadPanel, STALLED_DAYS, UNAVAILABLE_NOTE, activityLabel, isStalled, stageLabel, readinessColour, matchesSearch, sortProjects, refreshedLabel } from "./qip-lead.js";
 import { renderEMQIATForm } from "./emqiat.js";
+import { assessEmqiat } from "./emqiat-shared.js";
 import { db } from "./config.js";
 import { logProjectAccessEvent } from "./audit-log.js";
 import { computeReadiness, allMeasurePoints, lastActivityDate } from "./project-metrics.js";
@@ -335,7 +336,7 @@ export function renderSupervisorDashboard() {
             </div>`;
     }
 
-    container.innerHTML = reviewingBanner + traineeActivityBanner + (isSupervisor ? supervisorAtAGlance(projectData) : '') + `
+    container.innerHTML = reviewingBanner + traineeActivityBanner + (isSupervisor ? supervisorAtAGlance(projectData) : '') + (isOwner ? signOffIndex(projectData, signedOffLine) : '') + `
         <div id="emqiat-form-container"></div>
 
         <div id="slo11-signoff" class="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-slate-200 mb-6 scroll-mt-24">
@@ -363,6 +364,23 @@ export function renderSupervisorDashboard() {
     if (isOwner && typeof window.renderQIPLeadPanelFn === 'function') {
         window.renderQIPLeadPanelFn();
     }
+}
+
+// Where things stand, and a way down this long page, for the trainee.
+function signOffIndex(data, signedOffLine) {
+    const check = assessEmqiat(data);
+    const supervisors = (data.supervisors || []).length;
+    const status = signedOffLine || `Not signed off yet. ${supervisors ? `${supervisors} supervisor${supervisors > 1 ? 's' : ''} added.` : 'No supervisor added.'} EM QIAT: ${check.strong} of ${check.total} answers strong.`;
+    const links = [['pdp', '1. Development plan'], ['qiEducationInvolvement', '2. QI education'], ['involvedInProject', '3. Your project'], ['qiJourney', '4. Learning'], ['curriculum', 'Curriculum']];
+    const cls = 'text-sm font-semibold px-3 py-2 rounded-lg border border-slate-200 bg-white text-indigo-700 hover:border-rcem-purple';
+    return `
+        <nav aria-label="On this page" class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-5">
+            <p id="signoff-status" class="text-sm font-bold ${signedOffLine ? 'text-emerald-800' : 'text-slate-800'} mb-3">${status}</p>
+            <div class="flex flex-wrap gap-2 keep-row">
+                ${links.map(([key, label]) => `<button type="button" onclick="window.jumpToEmqiat('${key}')" class="${cls}">${label}</button>`).join('')}
+                <button type="button" onclick="document.getElementById('slo11-signoff')?.scrollIntoView({ behavior: 'smooth', block: 'start' })" class="${cls}">Supervisor and sign-off</button>
+            </div>
+        </nav>`;
 }
 
 // "Your supervisors" box on the trainee's own SLO 11 Sign-off page: the same

@@ -9,7 +9,7 @@ import {
 import { runFullAIAssessment, runSectionAI } from "./ai-review.js";
 import { renderGreenCalculator, calculateCarbonSavings } from "./green-calculator.js";
 import { renderSurveys } from "./surveys.js";
-import { primaryChartData, computeReadiness, baselineMedian, formatUkDate, withUnit, chooseBaseline, todayLocalIso } from "./project-metrics.js";
+import { primaryChartData, computeReadiness, baselineMedian, formatUkDate, withUnit, chooseBaseline, todayLocalIso, pdsaDecision, medianChange } from "./project-metrics.js";
 import { renderDataTable, refreshEntryForm } from "./data-entry.js";
 import { renderEMQIATForm, emqiatPlainText } from "./emqiat.js";
 import { assessEmqiat } from "./emqiat-shared.js";
@@ -1069,6 +1069,7 @@ export function saveSmartAim() {
 // 4. DATA VIEW
 // ==========================================
 
+window.renderSignalPanel = renderSignalPanel;
 function renderSignalPanel() {
     const panel = document.getElementById('signal-panel');
     if (!panel) return;
@@ -1332,7 +1333,9 @@ export function renderResultsView() {
     container.innerHTML = measures.map(m => {
         const stats = _resultsBeforeAfterStats(m.chartData);
         const sparkline = _resultsSparklineSVG(m.chartData);
-        const pctDisplay = stats.pctChange === null ? '—' : `${stats.pctChange > 0 ? '+' : ''}${stats.pctChange.toFixed(0)}%`;
+        const unit = m.unit || (m.measureType === 'proportion' ? '%' : '');
+        const pctDisplay = medianChange(stats.beforeMedian, stats.afterMedian, unit) || '—';
+        const med = v => (v === null ? '—' : escapeHtml(withUnit(v, unit)));
         // Whether a rise is good depends on the measure, so infer the wanted
         // direction from where the target sits relative to the baseline median.
         // With no target there's no way to tell, so stay neutral.
@@ -1362,15 +1365,15 @@ export function renderResultsView() {
                 <div class="grid grid-cols-3 gap-2 text-center">
                     <div class="bg-slate-50 rounded-lg p-2">
                         <div class="text-[10px] uppercase text-slate-400 font-bold">Median Before</div>
-                        <div class="text-sm font-bold text-slate-700">${stats.beforeMedian === null ? '—' : stats.beforeMedian}</div>
+                        <div class="text-sm font-bold text-slate-700">${med(stats.beforeMedian)}</div>
                     </div>
                     <div class="bg-slate-50 rounded-lg p-2">
                         <div class="text-[10px] uppercase text-slate-400 font-bold">Median After</div>
-                        <div class="text-sm font-bold text-slate-700">${stats.singlePhase ? 'N/A (single phase)' : (stats.afterMedian === null ? '—' : stats.afterMedian)}</div>
+                        <div class="text-sm font-bold text-slate-700">${stats.singlePhase ? 'Only one phase' : med(stats.afterMedian)}</div>
                     </div>
                     <div class="bg-slate-50 rounded-lg p-2">
-                        <div class="text-[10px] uppercase text-slate-400 font-bold">% Change</div>
-                        <div class="text-sm font-bold ${pctColor}" title="${pctTitle}">${stats.singlePhase ? '—' : pctDisplay}</div>
+                        <div class="text-[10px] uppercase text-slate-400 font-bold">Change</div>
+                        <div class="text-sm font-bold ${pctColor}" title="${pctTitle}">${stats.singlePhase ? '—' : escapeHtml(pctDisplay)}</div>
                     </div>
                 </div>
                 <p class="text-[11px] text-slate-400 mt-2 text-center">N = ${stats.n} data point${stats.n === 1 ? '' : 's'}${stats.singlePhase ? ' · tag a second Phase/Cycle to compare Before vs After' : ''}</p>
@@ -1989,8 +1992,7 @@ export function renderPDSA() {
                             </div>` : cycles.map((p, cycleIdx) => {
                                 const cStatusCls = { planning:'bg-slate-200 text-slate-600', doing:'bg-blue-100 text-blue-700', studying:'bg-amber-100 text-amber-700', acting:'bg-orange-100 text-orange-700', complete:'bg-emerald-100 text-emerald-700' };
                                 const sCls = cStatusCls[p.status] || 'bg-slate-100 text-slate-500';
-                                const actLower = (p.act || '').toLowerCase();
-                                const autoDec  = actLower.includes('adopt') ? 'adopted' : actLower.includes('adapt') ? 'adapted' : actLower.includes('abandon') ? 'abandoned' : p.actDecision || '';
+                                const autoDec  = pdsaDecision(p);
                                 const decColors = { adopted:'bg-emerald-100 text-emerald-700', adapted:'bg-blue-100 text-blue-700', abandoned:'bg-red-100 text-red-700', ongoing:'bg-amber-100 text-amber-700', '':'bg-slate-100 text-slate-500' };
                                 const dCls = decColors[autoDec] || decColors[''];
                                 const pfx = `ci-${ideaIdx}-${cycleIdx}`;
@@ -2178,7 +2180,7 @@ export function addPDSA() {
     // Add to first active idea or create a default one
     let targetIdea = d.changeIdeas.find(ci => ci.status === 'active' || ci.status === 'planning');
     if (!targetIdea) {
-        targetIdea = { id: 'ci-' + Date.now(), title: 'Change Idea 1', description: '', driverLink: '', status: 'active', pdsaCycles: [] };
+        targetIdea = { id: 'ci-' + Date.now(), title, description: '', driverLink: '', status: 'active', pdsaCycles: [] };
         d.changeIdeas.push(targetIdea);
     }
     targetIdea.pdsaCycles.push({ title, startDate: '', start: '', owner: '', status: 'planning', plan: '', desc: '', prediction: '', do: '', study: '', act: '', actDecision: '' });
@@ -3167,7 +3169,7 @@ export function renderFullProject() {
                 <div class="mt-4 flex flex-wrap gap-4 text-sm">
                     ${team.length > 0 ? `<span><i data-lucide="user" class="w-4 h-4 inline mr-1"></i> ${escapeHtml(team[0].name)}</span>` : ''}
                     <span><i data-lucide="calendar" class="w-4 h-4 inline mr-1"></i> ${new Date().toLocaleDateString('en-GB')}</span>
-                    <span><i data-lucide="activity" class="w-4 h-4 inline mr-1"></i> ${fullViewMeasures(d).reduce((n, m) => n + m.chartData.length, 0)} data points</span>
+                    <span><i data-lucide="activity" class="w-4 h-4 inline mr-1"></i> ${(() => { const ms = fullViewMeasures(d); return `${ms.reduce((n, m) => n + m.chartData.length, 0)} data points${ms.length > 1 ? ` across ${ms.length} measures` : ''}`; })()}</span>
                     <span><i data-lucide="refresh-cw" class="w-4 h-4 inline mr-1"></i> ${pdsa.length} PDSA cycles</span>
                 </div>
             </header>
@@ -3595,6 +3597,8 @@ export function renderPublish(mode = 'abstract') {
 
 // Helper: empty state placeholder for QIAT text fields 
 function wc(t) { return t ? t.split(/\s+/).filter(w => w.length > 0).length : 0; }
+const ABSTRACT_DRAFT_NOTE = 'Still a draft: replace the parts in [square brackets] before you submit it.';
+const ABSTRACT_IDS = ['abs-bg', 'abs-methods', 'abs-results', 'abs-conc'];
 function renderAbstractForm(d) {
     const c = d.checklist || {};
     const pdsa = d.pdsa || [];
@@ -3622,7 +3626,7 @@ function renderAbstractForm(d) {
                     <h2 class="text-xl font-bold text-slate-800">Conference abstract</h2>
                     <p class="text-slate-500 text-sm">Background, methods, results and conclusions in 250 words. Check the word limit and headings of the conference you are submitting to.</p>
                 </div>
-                <button onclick="window.copyReport('abstract')" class="bg-rcem-purple text-white px-4 py-2 rounded-lg flex items-center gap-2">
+                <button onclick="window.copyReport('abstract')" class="bg-rcem-purple text-white px-4 py-2 rounded-lg flex items-center gap-2 whitespace-nowrap flex-shrink-0">
                     <i data-lucide="copy" class="w-4 h-4"></i> Copy All
                 </button>
             </div>
@@ -3636,6 +3640,8 @@ function renderAbstractForm(d) {
                 <span class="text-sm text-slate-500">Total word count: <span id="abstract-word-count" class="${totalWC > wordLimit ? 'text-red-500 font-bold' : 'text-emerald-500 font-bold'}">${totalWC}</span> / ${wordLimit}</span>
                 <span id="abstract-limit-badge">${totalWC > wordLimit ? '<span class="text-xs text-red-500">⚠️ Over limit</span>' : '<span class="text-xs text-emerald-500">✓ Within limit</span>'}</span>
             </div>
+
+            <p id="abstract-draft-note" class="${/\[/.test(sections.map(s => s.val).join('')) ? '' : 'hidden'} mb-4 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">${ABSTRACT_DRAFT_NOTE}</p>
 
             <div class="space-y-4">
                 ${sections.map(s => {
@@ -3684,7 +3690,7 @@ function renderReportForm(d) {
                         <i data-lucide="presentation" class="w-4 h-4"></i> PowerPoint
                     </button>
                     <button onclick="window.printPosterOnly()" class="bg-slate-200 text-slate-700 px-4 py-2 rounded-lg flex items-center gap-2">
-                        <i data-lucide="printer" class="w-4 h-4"></i> Print
+                        <i data-lucide="download" class="w-4 h-4"></i> Report PDF
                     </button>
                 </div>
             </div>
@@ -3730,7 +3736,7 @@ export function copyReport(type) {
         content = emqiatPlainText(state.projectData);
     } else if (type === 'abstract') {
         // Try new structured abstract (4 sections) first, fall back to old single textarea
-        const secIds = ['abs-bg', 'abs-methods', 'abs-results', 'abs-conc'];
+        const secIds = ABSTRACT_IDS;
         const secLabels = ['Background', 'Methods', 'Results', 'Conclusions'];
         const hasStructured = document.getElementById('abs-bg');
         if (hasStructured) {
@@ -3739,6 +3745,8 @@ export function copyReport(type) {
                 const text = el?.tagName === 'TEXTAREA' ? el.value : (el?.innerText || '');
                 return text.trim() ? `${secLabels[i]}:\n${text.trim()}` : '';
             }).filter(Boolean).join('\n\n');
+            const title = (state.projectData?.meta?.title || '').trim();
+            if (title) content = `${title}\n\n${content}`;
         } else {
             const absEl = document.getElementById('abstract-content');
             content = (absEl?.tagName === 'TEXTAREA' ? absEl.value : absEl?.innerText) || '';
@@ -3748,9 +3756,10 @@ export function copyReport(type) {
     }
     
     navigator.clipboard.writeText(content).then(() => {
-        showToast('Copied to clipboard!', 'success');
+        if (type === 'abstract' && content.includes('[')) showToast('Copied, but it still has [square brackets] to fill in', 'warning');
+        else showToast('Copied', 'success');
     }).catch(() => {
-        showToast('Failed to copy', 'error');
+        showToast('Could not copy. Select the text and copy it yourself.', 'error');
     });
 }
 
@@ -4079,7 +4088,7 @@ export function startTour(_retried) {
                 { element: '#nav-pdsa',          popover: { title: '🔄 PDSA Cycles',          description: 'Log each Plan-Do-Study-Act cycle with predictions, outcomes and learning. Cycles annotate directly on your run chart.' }},
                 { element: '#nav-gantt',         popover: { title: '📅 Timeline',          description: 'Set milestones and deadlines. Drag to adjust, export for reports.' }},
                 { element: '#nav-supervisor',    popover: { title: '🏆 SLO 11 Sign-off',  description: 'Check SLO11 sign-off criteria. See exactly what evidence is complete and what still needs work.' }},
-                { element: '#nav-publish',       popover: { title: '🚀 Publication',     description: 'Export a full portfolio-ready PowerPoint, RCEM abstract, A3 one-page summary or EM QIAT portfolio PDF for risr/advance.' }}
+                { element: '#nav-publish',       popover: { title: '🚀 Publication',     description: 'Make a PowerPoint, a conference abstract, an A3 poster / summary or a copy of your EM QIAT PDF for risr/advance.' }}
             ]
         });
         driverObj.drive();
@@ -4340,10 +4349,10 @@ window.onAbstractSectionInput = function(field, sectionId, value) {
         wcSpan.textContent = n + 'w';
         wcSpan.className = 'text-xs font-mono ' + (n > 80 ? 'text-amber-600' : 'text-slate-400');
     }
-    // Recalculate total
-    const c = state.projectData.checklist;
-    const sections = ['abstract_background', 'abstract_methods', 'abstract_results', 'abstract_conclusions'];
-    const total = sections.reduce((sum, f) => sum + ((c[f] || '').split(/\s+/).filter(w => w.length > 0).length), 0);
+    // Recalculate from what is on screen, including parts still showing a draft
+    const all = ABSTRACT_IDS.map(id => document.getElementById(id)?.value || '');
+    const total = all.reduce((sum, t) => sum + wc(t), 0);
+    document.getElementById('abstract-draft-note')?.classList.toggle('hidden', !all.join('').includes('['));
     const limit = 250;
     const wcEl = document.getElementById('abstract-word-count');
     const badgeEl = document.getElementById('abstract-limit-badge');

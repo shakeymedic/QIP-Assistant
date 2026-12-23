@@ -749,6 +749,12 @@ body.readonly-mode .readonly-hide { display: none !important; }
 .pdf-export .overflow-x-auto { overflow: visible; }
 .pdf-export [class*="min-w-["] { min-width: 0 !important; }
 .pdf-export svg { max-width: 100%; height: auto; }
+/* RACI chart: every person's column shares the page width, however many there are. */
+.pdf-export .raci-table { min-width: 0; width: 100%; table-layout: fixed; }
+.pdf-export .raci-table th > div, .pdf-export .raci-table th > div > div { width: auto; max-width: 100%; }
+.pdf-export .raci-table thead th:first-child { width: 28%; }
+.pdf-export .raci-table thead th div { font-size: 9px; overflow-wrap: break-word; }
+.pdf-export .raci-table th.sticky { position: static; }
 .pdf-export .shadow-sm, .pdf-export .shadow { box-shadow: none; }
 /* A tiny letter-spacing makes html2canvas place each character where the
    browser laid it out, instead of re-wrapping words (which overlapped
