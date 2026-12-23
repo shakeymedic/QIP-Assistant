@@ -348,7 +348,7 @@ export function renderQIPLeadDashboard(container, leadProjects, opts = {}) {
     container.innerHTML = `
         <div class="min-h-screen bg-slate-50 p-4 md:p-6">
             <div class="max-w-6xl mx-auto">
-                <div class="bg-gradient-to-r from-indigo-700 to-purple-700 rounded-2xl p-6 mb-5 text-white shadow-lg">
+                <div class="bg-gradient-to-r from-indigo-700 to-purple-700 rounded-2xl p-6 mb-5 text-white shadow-lg role-header">
                     <div class="flex items-start justify-between gap-4 flex-wrap">
                         <div class="flex items-center gap-4">
                             <img src="./logo.png" alt="" class="h-12">
@@ -368,7 +368,7 @@ export function renderQIPLeadDashboard(container, leadProjects, opts = {}) {
                             </button>
                         </div>
                     </div>
-                    <div class="mt-5 grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    <div class="mt-5 grid grid-cols-2 sm:grid-cols-5 gap-3 role-stats">
                         ${stat(total, 'Total', 'all')}
                         ${stat(stalled, `Stalled ${STALLED_DAYS}+ days`, 'attention', stalled ? 'bg-amber-400/25' : '')}
                         ${stat(active, 'In progress', 'progress')}
@@ -407,7 +407,7 @@ export function renderQIPLeadDashboard(container, leadProjects, opts = {}) {
                             placeholder="Search by project title, trainee or stage…" aria-label="Search projects"
                             class="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300">
                     </div>
-                    <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter projects">
+                    <div class="flex flex-wrap gap-1.5 role-filters" role="group" aria-label="Filter projects">
                         ${LEAD_FILTERS.map(f => `<button onclick="window.qipLeadSetFilter('${f.key}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${leadView.filter === f.key ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${f.label}</button>`).join('')}
                     </div>
                     <select onchange="window.qipLeadSetSort(this.value)" aria-label="Sort projects" class="border border-slate-200 rounded-lg text-sm px-2 py-2 bg-white">

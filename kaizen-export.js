@@ -109,6 +109,7 @@ function runKaizenExport() {
 <html lang="en-GB">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EM QIAT (2025 Update) — ${esc(meta.title || 'QIP')}</title>
     <style>
         body { font-family: Arial, Helvetica, sans-serif; line-height: 1.55; color: #1e293b; padding: 36px; max-width: 900px; margin: 0 auto; font-size: 14px; }
@@ -137,6 +138,14 @@ function runKaizenExport() {
         .toolbar button { padding: 9px 16px; background: #2d2e83; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; }
         a { color: #a21caf; }
         .tip { text-align: center; color: #64748b; font-size: 12px; margin: -12px 0 18px; }
+        @media screen and (max-width: 640px) {
+            body { padding: 16px; font-size: 16px; }
+            .hdr { grid-template-columns: minmax(0, 1fr); gap: 0; }
+            .hdr span:nth-child(even) { margin-bottom: 8px; }
+            .content-box { font-size: 15px; padding-top: 56px; overflow-wrap: anywhere; }
+            .copy { min-height: 44px; min-width: 88px; font-size: 15px; }
+            .toolbar button { min-height: 44px; font-size: 15px; }
+        }
         /* Printed page: real margins, a running header and page numbers. */
         @page {
             size: A4;

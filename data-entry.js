@@ -11,7 +11,7 @@
 
 import { state } from "./state.js";
 import { escapeHtml, showToast } from "./utils.js";
-import { normaliseDateInput, parseNumericInput, parseTabularData, formatUkDate, withUnit } from "./project-metrics.js";
+import { normaliseDateInput, parseNumericInput, parseTabularData, formatUkDate, withUnit, todayLocalIso } from "./project-metrics.js";
 
 const STANDARD_PHASES = ['Baseline', 'PDSA 1', 'PDSA 2', 'PDSA 3', 'PDSA 4', 'PDSA 5', 'PDSA 6', 'Sustain'];
 const TABLE_PAGE = 12;
@@ -106,7 +106,7 @@ export function setDataEntryTab(tab) {
 // Keeps the entry form in step with the active measure.
 export function refreshEntryForm() {
     const dateEl = document.getElementById('chart-date');
-    if (dateEl && !dateEl.value) dateEl.value = new Date().toISOString().slice(0, 10);
+    if (dateEl && !dateEl.value) dateEl.value = todayLocalIso();
     const phaseEl = document.getElementById('chart-grade');
     if (phaseEl && !phaseEl.value) phaseEl.value = lastUsedPhase();
     const list = document.getElementById('phase-options');
@@ -121,7 +121,20 @@ export function refreshEntryForm() {
 
 // ── Single point ─────────────────────────────────────────────────────────────
 
-export function addDataPoint() {
+// Something about a new point that is probably a slip: an exact repeat, a date
+// still to come, or one far from every other point (1026 for 2026). Returns the
+// question to ask, or '' when it looks fine. Several points on one day are normal.
+export function unusualPointMessage(list, date, value) {
+    const pts = (list || []).filter(p => p && p.date);
+    const when = formatUkDate(date);
+    if (pts.some(p => p.date === date && Number(p.value) === value)) return `You already have a point of ${value} on ${when}. Add it again?`;
+    if (date > todayLocalIso()) return `${when} is in the future. Add this point anyway?`;
+    const TWO_YEARS = 730 * 86400000, t = Date.parse(date);
+    if (pts.length ? pts.every(p => Math.abs(Date.parse(p.date) - t) > TWO_YEARS) : Date.now() - t > 10 * 365 * 86400000) return `${when} is a long way from your other dates or from today. Is it right?`;
+    return '';
+}
+
+export function addDataPoint(confirmed) {
     if (!state.projectData || blockedIfReadOnly()) return;
     const dateEl = document.getElementById('chart-date');
     const valueEl = document.getElementById('chart-value');
@@ -138,6 +151,9 @@ export function addDataPoint() {
     flagInvalid(valueEl, !!rangeMsg);
     if (rangeMsg) { showToast(rangeMsg, 'error'); return; }
 
+    const doubt = confirmed === true ? '' : unusualPointMessage(points(), date, value);
+    if (doubt) { window.showConfirmDialog(doubt, () => addDataPoint(true), 'Add anyway', 'Check this point'); return; }
+
     const point = { id: newId(), date, value, grade: (phaseEl?.value || '').trim(), note: (noteEl?.value || '').trim() };
     points().push(point);
 
@@ -145,7 +161,6 @@ export function addDataPoint() {
     if (noteEl) noteEl.value = '';
     const n = points().length;
     commit(`Added ${withUnit(value, activeUnit(), 6)} on ${formatUkDate(date)} — ${n} point${n !== 1 ? 's' : ''}`);
-    if (date > new Date().toISOString().slice(0, 10)) showToast('Heads up: that date is in the future.', 'warning');
     document.getElementById('chart-value')?.focus();
 }
 

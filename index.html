@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <meta name="description" content="QIP Assist - quality improvement portfolio tool for emergency medicine clinicians">
     <meta name="theme-color" content="#2d2e83">
     <title>QIP Assist</title>
@@ -33,7 +33,7 @@
 </head>
 <body class="bg-slate-100 min-h-screen font-sans antialiased">
     
-    <div id="toast-container" class="fixed bottom-4 right-4 z-[100] space-y-2 w-80"></div>
+    <div id="toast-container" role="status" aria-live="polite" class="fixed bottom-4 right-4 z-[100] space-y-2 w-80"></div>
     
     <div id="loading-overlay" class="hidden fixed inset-0 bg-slate-900/50 z-[90] flex items-center justify-center">
         <div class="bg-white rounded-xl p-6 shadow-2xl flex items-center gap-4">
@@ -497,8 +497,8 @@
                                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                             </button>
                         </div>
-                        <span id="demo-watermark" class="hidden flex-shrink-0 bg-amber-500 text-white px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap" title="Demo mode: nothing you change is saved">DEMO</span>
-                        <span id="save-status" class="text-xs text-emerald-600 font-bold transition-opacity opacity-0 hidden sm:flex items-center gap-1">
+                        <span id="demo-watermark" class="hidden flex-shrink-0 bg-amber-500 text-white px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap" title="Demo mode: nothing you change is saved">DEMO<span class="hidden md:inline">: nothing is saved</span></span>
+                        <span id="save-status" role="status" aria-live="polite" class="text-xs text-emerald-600 font-bold transition-opacity opacity-0 flex flex-shrink-0 items-center gap-1 whitespace-nowrap">
                             <i data-lucide="check" class="w-3 h-3"></i> Saved
                         </span>
                     </div>
@@ -803,7 +803,7 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="space-y-6">
+                            <div class="space-y-6 phone-flat">
                                 <div class="bg-white rounded-xl shadow-sm p-6">
                                     <h3 class="font-bold text-slate-800 mb-4 flex items-center gap-2">
                                         <i data-lucide="trending-up" class="w-4 h-4 text-emerald-500"></i> Quick Chart
@@ -811,7 +811,7 @@
                                     <div id="dash-mini-chart" class="min-h-[100px]"></div>
                                 </div>
                                 <!-- Quick-add data point widget -->
-                                <div class="bg-white rounded-xl shadow-sm p-5 border border-dashed border-emerald-300 readonly-hide">
+                                <div class="phone-first bg-white rounded-xl shadow-sm p-5 border border-dashed border-emerald-300 readonly-hide">
                                     <h3 class="font-bold text-slate-800 mb-3 flex items-center gap-2 text-sm">
                                         <i data-lucide="plus-circle" class="w-4 h-4 text-emerald-500"></i> Quick Add Data Point
                                     </h3>
@@ -950,12 +950,13 @@
                                 <div class="relative h-[340px] sm:h-[400px]" id="chart-wrapper">
                                     <canvas id="mainChart"></canvas>
                                 </div>
+                                <div id="chart-marker-key" class="hidden mt-2 text-xs text-slate-600"></div>
                                 <div id="chart-education-panel" class="mt-4 px-4 py-3 bg-slate-50 rounded-lg border border-slate-200"></div>
                                 <div id="signal-panel"></div>
                             </div>
                             
-                            <div class="space-y-6">
-                                <div id="data-entry-card" class="bg-white rounded-xl shadow-sm border border-slate-200 readonly-hide scroll-mt-24">
+                            <div class="space-y-6 phone-flat">
+                                <div id="data-entry-card" class="phone-first bg-white rounded-xl shadow-sm border border-slate-200 readonly-hide scroll-mt-24">
                                     <div class="px-5 pt-4">
                                         <h3 class="font-bold text-slate-800 flex items-center gap-2">
                                             <i data-lucide="plus-circle" class="w-4 h-4 text-emerald-500"></i> Add Data
@@ -1132,7 +1133,7 @@
                             </div>
                         </header>
                         <div id="gantt-scroll-container" class="overflow-x-auto bg-white rounded-xl shadow-sm border border-slate-200">
-                            <div id="gantt-container" class="min-w-[800px] p-6 min-h-[300px] relative"></div>
+                            <div id="gantt-container" class="md:min-w-[800px] p-6 min-h-[300px] relative"></div>
                         </div>
                     </div>
 
@@ -1307,7 +1308,7 @@
         <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl p-6 flex flex-col max-h-[90vh]">
             <div class="flex justify-between items-center mb-4 border-b pb-2">
                 <h3 class="text-xl font-bold text-slate-800">Set up your project</h3>
-                <button aria-label="Close Onboarding Modal" onclick="document.getElementById('onboarding-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-800">
+                <button aria-label="Close Onboarding Modal" onclick="window.closeOnboarding()" class="text-slate-400 hover:text-slate-800">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
@@ -1501,6 +1502,7 @@
                 </div>
             </div>
             <div class="flex justify-end gap-2 mt-6">
+                <button id="task-delete" type="button" onclick="window.deleteOpenGanttTask()" class="hidden mr-auto px-4 py-2 text-red-700 bg-red-50 hover:bg-red-100 rounded font-medium">Delete</button>
                 <button aria-label="Cancel Task Edit" onclick="document.getElementById('task-modal').classList.add('hidden'); document.getElementById('task-modal').classList.remove('flex')" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded">Cancel</button>
                 <button aria-label="Save Task" onclick="window.saveGanttTask()" class="px-4 py-2 bg-rcem-purple text-white rounded font-medium">Save</button>
             </div>
@@ -1583,7 +1585,6 @@
                     <p class="text-sm font-medium text-slate-700">Privacy and your account</p>
                     <p class="text-xs text-slate-400 mt-1"><a href="privacy.html" target="_blank" class="text-rcem-purple hover:underline">Privacy notice</a> · <a href="delete-account.html" target="_blank" class="text-rcem-purple hover:underline">Delete your account</a></p>
                 </div>
-            </div>
                 <!-- Role Management -->
                 <div id="settings-roles-section" class="py-3 border-t border-slate-200">
                     <div class="flex items-center justify-between mb-2">
@@ -1641,6 +1642,7 @@
                         <div id="settings-lead-list" class="space-y-1"></div>
                     </div>
                 </div>
+            </div>
 
             <div class="flex justify-end gap-2 p-4 border-t border-slate-100 flex-shrink-0">
                 <button aria-label="Cancel Global Settings Edit" onclick="document.getElementById('global-settings-modal').classList.add('hidden')" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded">Cancel</button>
@@ -2016,9 +2018,11 @@
         
         window.addEventListener('online', () => {
             document.getElementById('offline-indicator')?.classList.add('hidden');
+            document.body.classList.remove('is-offline');
         });
         window.addEventListener('offline', () => {
             document.getElementById('offline-indicator')?.classList.remove('hidden');
+            document.body.classList.add('is-offline');
         });
     </script>
     

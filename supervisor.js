@@ -115,7 +115,7 @@ export function renderSupervisorOverview(container, supervisedProjects, opts = {
     container.innerHTML = `
         <div class="min-h-screen bg-slate-50 p-4 md:p-6">
             <div class="max-w-6xl mx-auto">
-                <div class="bg-gradient-to-r from-teal-700 to-teal-600 rounded-2xl p-6 mb-5 text-white shadow-lg">
+                <div class="bg-gradient-to-r from-teal-700 to-teal-600 rounded-2xl p-6 mb-5 text-white shadow-lg role-header">
                     <div class="flex items-start justify-between gap-4 flex-wrap">
                         <div class="flex items-center gap-4">
                             <img src="./logo.png" alt="" class="h-12">
@@ -133,7 +133,7 @@ export function renderSupervisorOverview(container, supervisedProjects, opts = {
                         </div>
                     </div>
                     ${total ? `
-                    <div class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 role-stats">
                         ${stat(total, 'Total projects', 'all')}
                         ${stat(pendingCount, 'Awaiting sign-off', 'pending')}
                         ${stat(signedOffCount, 'Signed off', 'signed')}
@@ -149,7 +149,7 @@ export function renderSupervisorOverview(container, supervisedProjects, opts = {
                         <input type="search" value="${escapeHtml(supView.q)}" oninput="window.supSetSearch(this.value)" placeholder="Search by project title or trainee…" aria-label="Search supervised projects"
                             class="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-teal-300">
                     </div>
-                    <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter projects">
+                    <div class="flex flex-wrap gap-1.5 role-filters" role="group" aria-label="Filter projects">
                         ${SUP_FILTERS.map(f => `<button onclick="window.supSetFilter('${f.key}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${supView.filter === f.key ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${f.label}</button>`).join('')}
                     </div>
                     <select onchange="window.supSetSort(this.value)" aria-label="Sort projects" class="border border-slate-200 rounded-lg text-sm px-2 py-2 bg-white">
@@ -275,7 +275,8 @@ export function renderSupervisorDashboard() {
             <div class="mb-6 p-4 bg-blue-50 border border-blue-200 rounded" data-readonly-allow>
                 <h3 class="font-bold text-blue-800 mb-3">Supervisor Review</h3>
                 <label for="sup-comments" class="sr-only">Supervisor comments</label>
-                <textarea id="sup-comments" class="w-full border border-slate-300 rounded p-3 mb-3 text-sm md:text-base" rows="4" placeholder="Supervisor comments regarding progress against the 2025 curriculum requirements...">${escapeHtml(assessment.supervisorComments)}</textarea>
+                <textarea id="sup-comments" class="w-full border border-slate-300 rounded p-3 mb-3 text-sm md:text-base" rows="4" oninput="window.keepSupervisorDraft(this.value)" placeholder="Supervisor comments regarding progress against the 2025 curriculum requirements...">${escapeHtml(supervisorCommentDraft() ?? assessment.supervisorComments)}</textarea>
+                ${supervisorCommentDraft() != null && supervisorCommentDraft() !== (assessment.supervisorComments || '') ? '<p class="text-xs text-amber-700 font-medium -mt-2 mb-3">These comments are not saved yet. Press Save Comments to keep them.</p>' : ''}
                 <button onclick="window.saveSupervisorComments()" class="bg-blue-600 text-white px-4 py-2 rounded font-bold hover:bg-blue-700 w-full md:w-auto mb-6">Save Comments</button>
 
                 <div class="border-t border-blue-200 pt-6">
@@ -377,6 +378,17 @@ export function renderSignOffSupervisors() {
 // Resolves true only when the save went through. If it was refused (signed out,
 // access removed, comments too long...) the screen goes back to what is saved,
 // so it never shows a sign-off or comments that are not in the database.
+// Comments typed but not yet saved, kept while the supervisor looks at other
+// pages of the same project (tapping "Charts" used to wipe them).
+function supervisorCommentDraft() {
+    const d = state._supCommentDraft;
+    return d && d.projectId === state.currentProjectId && d.ownerUid === state.supervisorTargetUid ? d.text : null;
+}
+window.keepSupervisorDraft = (text) => {
+    state._supCommentDraft = { projectId: state.currentProjectId, ownerUid: state.supervisorTargetUid, text };
+};
+const clearSupervisorDraft = () => { state._supCommentDraft = null; };
+
 async function persistAssessment(before) {
     if (state.projectData && state.projectData.assessment) {
         state.projectData.assessment.lastSupervisorActivityAt = new Date().toISOString();
@@ -405,6 +417,8 @@ window.saveSupervisorComments = async () => {
     const before = assessmentCopy();
     state.projectData.assessment.supervisorComments = comments;
     if (!(await persistAssessment(before))) return;
+    clearSupervisorDraft();
+    if (state.isDemoMode) return; // the demo has already said nothing is saved
     showToast('Supervisor comments saved.', 'success');
 };
 
@@ -428,7 +442,7 @@ window.signOffProject = () => {
         return;
     }
     const before = assessmentCopy();
-    if (typed) state.projectData.assessment.supervisorComments = typed.value;
+    if (typed) { state.projectData.assessment.supervisorComments = typed.value; window.keepSupervisorDraft(typed.value); }
     const identity = state.currentUser.displayName || state.currentUser.email || 'Unknown account';
     window.showConfirmDialog(
         `Confirm sign-off as "${identity}"${gmc ? ' (GMC ' + gmc + ')' : ''}? This records your sign-off in QIP Assist. The formal record is the EM QIAT on Kaizen. It can be revoked, and it is logged against your account.`,
@@ -450,6 +464,7 @@ window.signOffProject = () => {
                 projectTitle: state.projectData.meta?.title || 'Untitled QIP',
                 action: 'signed_off'
             });
+            clearSupervisorDraft();
             renderSupervisorDashboard();
             showToast('Sign-off recorded in QIP Assist. The formal record is the EM QIAT on Kaizen.', 'success');
         },

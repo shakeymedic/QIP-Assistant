@@ -394,6 +394,16 @@ function saveCurrentStepData() {
     if (window.saveData) window.saveData(true);
 }
 
+// Closing the wizard (X, Escape or a tap outside) keeps what was typed on the
+// step that was open. It used to be thrown away unless "Next" had been pressed.
+window.closeOnboarding = function () {
+    const modal = document.getElementById('onboarding-modal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    try { saveCurrentStepData(); } catch (e) { console.error('Could not save the wizard step', e); }
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+};
+
 function finishOnboarding() {
     const modal = document.getElementById('onboarding-modal');
     if (modal) {
