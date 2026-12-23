@@ -954,3 +954,24 @@ body.is-offline #app-container { padding-top: 24px; }
     }
     .measure-edit button:has(> svg:only-child) { min-width: 36px; min-height: 36px; }
 }
+
+/* Someone looking at a project through its share link: the menu shows the
+   project's pages only, not controls that need an account of their own. */
+body.share-visitor #btn-switch-project,
+body.share-visitor #logout-btn,
+body.share-visitor #sidebar-lead-home,
+body.share-visitor #sidebar-supervisor-home,
+body.share-visitor #btn-undo,
+body.share-visitor #btn-redo,
+body.share-visitor #user-display,
+body.share-visitor [aria-label="Version history"],
+body.share-visitor button[aria-label="Settings"],
+body.share-visitor [aria-label="Go to AI Review Centre"],
+body.share-visitor [aria-label="Open PDP and QI Journey Log"] { display: none !important; }
+
+/* The read-only strip takes its own space instead of pushing the bottom of
+   the menu off the screen. */
+@media (min-width: 1024px) {
+    body.readonly-mode { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    body.readonly-mode #app-container { flex: 1 1 auto; height: auto; min-height: 0; }
+}

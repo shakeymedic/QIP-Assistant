@@ -340,6 +340,11 @@ function renderQICoachBanner() {
     const banner = document.getElementById('qi-coach-banner');
     if (!banner) return;
     const d = state.projectData;
+    // The coach and these notes speak to the project's owner, not a reviewer or visitor.
+    if (state.isReadOnly || state.isSupervisorViewing) { banner.innerHTML = ''; return; }
+    const a = d.assessment || {};
+    const unseen = !!(a.lastSupervisorActivityAt && a.lastSupervisorActivityAt > (a.traineeSeenAt || ''));
+    const noSupervisor = !a.signedOff && !(d.supervisors || []).length;
     const ns = nextStep(d);
     const tones = {
         amber: 'bg-gradient-to-r from-amber-50 to-amber-100 border-amber-200',
@@ -350,6 +355,14 @@ function renderQICoachBanner() {
     };
     const go = ns.action.view === 'wizard' ? 'window.startOnboarding()' : `window.router('${ns.action.view}')`;
     banner.innerHTML = `
+        ${unseen ? `
+        <div class="bg-teal-50 border border-teal-200 rounded-xl p-4 mb-4 flex items-start gap-3" role="status">
+            <i data-lucide="message-square" class="w-5 h-5 text-teal-700 flex-shrink-0 mt-0.5"></i>
+            <div class="min-w-0">
+                <p class="text-sm font-bold text-slate-800">${a.signedOff ? 'Your supervisor has signed this project off or updated their comments' : 'Your supervisor has left comments or changed the sign-off'}</p>
+                <button type="button" onclick="window.goToField('supervisor', 'slo11-signoff')" class="mt-1 text-sm text-teal-800 font-bold underline">Read them</button>
+            </div>
+        </div>` : ''}
         <div class="${tones[ns.tone] || tones.amber} border rounded-xl p-4 flex items-start gap-4">
             <div class="flex-shrink-0 w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center">
                 <i data-lucide="${ns.icon}" class="w-5 h-5 text-rcem-purple"></i>
@@ -361,6 +374,8 @@ function renderQICoachBanner() {
                 <button type="button" onclick="${go}" class="mt-2 text-xs bg-rcem-purple text-white px-3 py-1.5 rounded-lg font-medium hover:bg-indigo-800 inline-flex items-center gap-1">${escapeHtml(ns.action.label)} <i data-lucide="arrow-right" class="w-3 h-3"></i></button>
             </div>
         </div>
+        ${noSupervisor ? `
+        <p class="text-sm text-slate-600 mt-2 px-1"><i data-lucide="user-plus" class="w-4 h-4 inline text-teal-700"></i> No supervisor added yet. <button type="button" onclick="window.goToField('supervisor', 'slo11-supervisor-email')" class="text-teal-800 font-bold underline">Add your supervisor</button> so they can comment and sign off.</p>` : ''}
     `;
 }
 

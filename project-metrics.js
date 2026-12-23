@@ -32,7 +32,7 @@ export function computeReadiness(d) {
         { label: 'QI Team Defined', met: (d.teamMembers?.length >= 1) },
         { label: 'Stakeholder Map Completed', met: (d.stakeholders?.length >= 1) },
         { label: 'Project Timeline Populated', met: (d.gantt?.length >= 1 || d.timeline?.length >= 1) },
-        { label: 'Supervisor Signed Off', met: !!(d.assessment?.signedOffBy) }
+        { label: 'Supervisor Signed Off', met: !!(d.assessment?.signedOff && d.assessment?.signedOffBy) }
     ];
     const metCount = criteria.filter(cr => cr.met).length;
     return { criteria, metCount, total: criteria.length, percent: Math.round((metCount / criteria.length) * 100), isHigher };

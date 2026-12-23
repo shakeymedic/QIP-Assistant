@@ -250,7 +250,7 @@
 
                     <form id="reg-form" class="space-y-4" onsubmit="return false;">
                         <div>
-                            <label class="block text-sm font-medium text-slate-700 mb-1">Your Name <span class="text-slate-400 font-normal">(optional)</span></label>
+                            <label for="reg-name" class="block text-sm font-medium text-slate-700 mb-1">Your name <span class="text-slate-500 font-normal">(shown to your supervisor or trainees)</span></label>
                             <input type="text" id="reg-name"
                                    class="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rcem-purple focus:border-transparent transition-all"
                                    placeholder="Dr. Jane Smith">
@@ -406,7 +406,7 @@
                                 <i data-lucide="shield-check" class="nav-icon w-4 h-4 flex-shrink-0"></i><span class="truncate">Supervisor Overview</span>
                             </button>
                             <button type="button" aria-label="Go to SLO 11 Sign-off" onclick="window.router('supervisor')" class="nav-btn w-full flex items-center gap-3 px-3 py-[5px] rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors" id="nav-supervisor">
-                                <i data-lucide="check-square" class="nav-icon w-4 h-4 flex-shrink-0"></i><span class="truncate">SLO 11 Sign-off</span><span id="nav-supervisor-badge" class="hidden ml-auto w-2 h-2 rounded-full bg-amber-400 flex-shrink-0" title="New supervisor activity"></span>
+                                <i data-lucide="check-square" class="nav-icon w-4 h-4 flex-shrink-0"></i><span class="truncate">SLO 11 Sign-off</span><span id="nav-supervisor-badge" class="hidden ml-auto bg-amber-400 text-slate-900 text-[10px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0" title="Your supervisor has left new comments or changed the sign-off">New</span>
                             </button>
                             <button type="button" aria-label="Open PDP and QI Journey Log" onclick="window.showEMQIATModal()" class="w-full flex items-center gap-3 px-3 py-[5px] rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors" id="nav-emqiat" title="Your PDP goals, QI education log and training-wide QI journey (the QIAT form itself is under SLO 11 Sign-off)">
                                 <i data-lucide="notebook-pen" class="nav-icon w-4 h-4 flex-shrink-0"></i><span class="truncate">PDP &amp; QI Journey Log</span>
@@ -540,6 +540,7 @@
                                 <button type="button" onclick="window.showSupervisorOverview()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-white hover:text-rcem-purple transition-colors"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i>Supervisor view</button>
                                 <button type="button" onclick="window.showQIPLeadDashboard()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-white hover:text-rcem-purple transition-colors"><i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>QIP Lead view</button>
                             </div>
+                            <div id="projects-verify-email"></div>
                             <!-- Supervisor badge — shown when user has supervised projects -->
                             <!-- Supervisor access banner — shown when user is a Clinical Supervisor -->
                             <div id="supervisor-badge" class="hidden mb-6 bg-teal-600 rounded-2xl p-5 flex items-center justify-between shadow-sm">

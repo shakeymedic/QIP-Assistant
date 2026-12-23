@@ -243,6 +243,12 @@ test('the trainee adds a supervisor and switches the share link on', async () =>
     assert.equal(saved.supervisors.length, 1);
     assert.equal(saved.supervisors[0].email, sEmail);
     assert.equal(saved.sharing.linkOff, false);
+    // The link itself can be seen and copied.
+    await T.page.evaluate(() => window.closeGlobalSettings && window.closeGlobalSettings());
+    await T.page.evaluate(() => window.router('supervisor'));
+    await T.page.waitForSelector('#share-link-url');
+    assert.equal(await T.page.inputValue('#share-link-url'), `${BASE}/index.html?share=${pid}&uid=${tUid}`);
+    assert.match(await T.page.innerText('#slo11-signoff'), new RegExp('Waiting for ' + sEmail.replace(/\./g, '\\.')));
 });
 
 test('the supervisor can comment and sign off, but cannot change the trainee\'s work', async () => {
@@ -256,13 +262,18 @@ test('the supervisor can comment and sign off, but cannot change the trainee\'s 
     await S.page.evaluate(() => window.saveSupervisorComments());
     await S.page.waitForTimeout(1500);
     await S.page.fill('#sup-gmc', '1234567');
+    assert.equal(await S.page.inputValue('#sup-name'), 'Sam Supervisor', 'the account name is offered');
+    await S.page.fill('#sup-name', sEmail);
+    await S.page.evaluate(() => window.signOffProject());
+    assert.match(await lastToast(S.page), /enter your full name/, 'an email address is not a name');
+    await S.page.fill('#sup-name', 'Dr Sam Supervisor');
     await S.page.evaluate(() => window.signOffProject());
     await S.page.click('#confirm-modal-btn');
     await S.page.waitForTimeout(2500);
     const saved = await serverCopy(T.page, `users/${tUid}/projects/${pid}`);
     assert.equal(saved.checklist.aim, 'To increase to 90% by June 2027.', 'the trainee\'s aim is untouched');
     assert.equal(saved.assessment.signedOff, true);
-    assert.equal(saved.assessment.signedOffBy, 'Sam Supervisor');
+    assert.equal(saved.assessment.signedOffBy, 'Dr Sam Supervisor');
     assert.equal(saved.assessment.signedOffGmc, '1234567');
     assert.equal(saved.assessment.supervisorComments, 'Good progress. Add a balancing measure.');
     assert.match(await lastToast(S.page), /Sign-off recorded in QIP Assist/);
@@ -289,6 +300,44 @@ test('a supervisor\'s unsaved comment survives a look at another page, and nothi
     await S.page.waitForTimeout(1500);
 });
 
+test('after a revoke the trainee sees who withdrew the sign-off, and it no longer counts', async () => {
+    await T.page.evaluate(() => window.router('dashboard')); // not looking at the sign-off page
+    await S.page.evaluate(() => window.revokeSignOff());
+    await S.page.click('#confirm-modal-btn');
+    await S.page.waitForTimeout(2500);
+    const a = (await serverCopy(T.page, `users/${tUid}/projects/${pid}`)).assessment;
+    assert.equal(a.signedOff, false);
+    assert.equal(a.signedOffBy, '');
+    assert.equal(a.signedOffByEmail, sEmail);
+    await T.page.evaluate(() => window.router('dashboard'));
+    assert.match(await T.page.innerText('#qi-coach-banner'), /supervisor has left comments or changed the sign-off/);
+    await T.page.evaluate(() => window.router('supervisor'));
+    assert.match(await T.page.innerText('#slo11-signoff'), new RegExp('Sign-off withdrawn by ' + sEmail.replace(/\./g, '\\.')));
+});
+
+test('a new supervisor account keeps the name given and starts in the Supervisor view', async () => {
+    const N = await open();
+    const email = `newsup.${stamp}@example.org`;
+    await N.page.goto(`${BASE}/index.html`, { waitUntil: 'load' });
+    await N.page.evaluate(() => { window._howtoAutoShown = true; window.showRegisterScreen(); window.toggleRegRole('supervisor'); });
+    await N.page.evaluate(() => window.regNextStep());
+    await N.page.fill('#reg-email', email);
+    await N.page.fill('#reg-password', PASSWORD);
+    await N.page.evaluate(() => window.submitRegister());
+    assert.match(await N.page.innerText('#reg-error'), /enter your name/);
+    await N.page.fill('#reg-name', 'Dr Nia New');
+    await N.page.evaluate(() => window.submitRegister());
+    await N.page.waitForSelector('#role-request-modal:not(.hidden)', { timeout: 20000 });
+    assert.equal(await N.page.inputValue('#rr-fullName'), 'Dr Nia New');
+    assert.equal(await appState(N.page, s => s.currentUser.displayName), 'Dr Nia New');
+    await N.page.evaluate(() => window.closeRoleRequestForm());
+    await N.page.waitForFunction(async () => (await import('/state.js')).state.supervisorHasRole, null, { timeout: 20000 });
+    await N.page.waitForFunction(() => document.getElementById('qip-lead-dashboard-container')?.dataset.overview === 'supervisor', null, { timeout: 10000 });
+    assert.match(await N.page.innerText('#qip-lead-dashboard-container'), /Confirm your email address/);
+    assert.deepEqual(N.errors.filter(e => !/404|400/.test(e)), []);
+    await N.ctx.close();
+});
+
 test('a trainee cannot forge a sign-off, on an existing project or a new one', async () => {
     assert.equal(await directWrite(T.page, `users/${tUid}/projects/${pid}`, { assessment: { signedOffBy: 'Forged' } }, true), 'permission-denied');
     const attempts = {
@@ -306,6 +355,8 @@ test('a signed-out visitor can open the share link', async () => {
     await V.page.goto(`${BASE}/index.html?share=${pid}&uid=${tUid}`, { waitUntil: 'load' });
     await V.page.waitForFunction(() => document.getElementById('project-header-title')?.textContent === 'Browser test sepsis project', null, { timeout: 20000 });
     for (const v of ['checklist', 'data', 'pdsa', 'supervisor', 'full']) { await V.page.evaluate(v => window.router(v), v); await V.page.waitForTimeout(400); }
+    assert.match(await V.page.innerText('#readonly-indicator'), /Shared copy of/);
+    assert.equal(await V.page.isVisible('#btn-switch-project'), false, 'no way to lose the project');
     assert.deepEqual(V.errors, []);
     await V.ctx.close();
 });
@@ -313,7 +364,9 @@ test('a signed-out visitor can open the share link', async () => {
 test('removing a supervisor ends their access in the database', async () => {
     await T.page.evaluate(() => window.setShareLinkOn(false));
     await T.page.waitForTimeout(1500);
-    await T.page.evaluate(() => window.removeSettingsSupervisor(0));
+    await T.page.evaluate(() => { window.removeSettingsSupervisor(0); });
+    assert.equal(await appState(T.page, s => s.projectData.supervisors.length), 1, 'asks first');
+    await T.page.click('#confirm-modal-btn');
     await T.page.waitForTimeout(2500);
     assert.deepEqual(await appState(T.page, s => s.projectData.supervisors), []);
     assert.equal(await directWrite(S.page, `users/${tUid}/projects/${pid}`, { assessment: { supervisorComments: 'after removal' } }, true), 'permission-denied');
