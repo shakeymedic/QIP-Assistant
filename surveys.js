@@ -51,9 +51,9 @@ export function renderSurveys() {
     let html = `
         <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
             <div>
-                <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
-                    <i data-lucide="clipboard-list" class="text-violet-500"></i> Surveys and Feedback
-                </h2>
+                <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="clipboard-list" class="text-violet-500"></i> Surveys &amp; Feedback
+                </h1>
                 <p class="text-slate-500 text-sm mt-1">Questionnaires, staff surveys, qualitative data and the patient and public involvement log.</p>
             </div>
             <button onclick="window.addSurvey()" class="bg-rcem-purple text-white px-4 py-2 rounded-lg font-bold hover:bg-indigo-700 flex items-center gap-2">

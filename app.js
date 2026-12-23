@@ -2,7 +2,7 @@ import { auth, db, getFirebaseStatus } from "./config.js";
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, sendEmailVerification, updateProfile } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 import { doc, setDoc, getDocs, collection, collectionGroup, onSnapshot, addDoc, deleteDoc, getDoc, arrayUnion, query, where, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { state, emptyProject, getDemoData, getDemoCohort, safeStorage } from "./state.js";
-import { escapeHtml, jsArg, updateOnlineStatus, showToast, showInputModal, exportFileName } from "./utils.js";
+import { escapeHtml, jsArg, updateOnlineStatus, showToast, showInputModal, showConfirmDialog, exportFileName } from "./utils.js";
 window.showToast = showToast; // expose for non-module files (e.g. patient-tracker.js)
 import { callAI } from "./ai.js";
 
@@ -581,10 +581,47 @@ window.router = (view) => {
         R.renderAll(view);
     }
     if (!state.isReadOnly) showPageBanner(view);
+    nameThisPage(view);
 
     if (state.isReadOnly) startReadOnlyLock();
     rememberPlace(view);
 };
+
+// The browser tab, the history list and screen readers all say which page this
+// is, and every page has one main heading.
+function nameThisPage(view) {
+    const nav = document.querySelector(`#nav-${view} .truncate`);
+    const name = nav ? nav.textContent.trim() : ({ projects: 'My Projects' })[view] || '';
+    const project = view !== 'projects' && state.projectData ? state.projectData.meta?.title : '';
+    document.title = [name, project, 'QIP Assist'].filter(Boolean).join(' | ');
+    const page = document.getElementById(`view-${view}`);
+    if (page && name && !page.querySelector('h1')) {
+        const h = document.createElement('h1');
+        h.className = 'sr-only';
+        h.textContent = name;
+        page.prepend(h);
+    }
+}
+
+// Browser Print prints the whole project from any page, so that page is
+// filled in first (it was blank until it had been opened once).
+let printedFrom = null;
+window.addEventListener('beforeprint', () => {
+    const full = document.getElementById('view-full');
+    if (!state.projectData || !full || !full.classList.contains('hidden')) return;
+    printedFrom = document.querySelector('.view-section:not(.hidden)');
+    printedFrom?.classList.add('hidden');
+    full.classList.remove('hidden');
+    R.renderFullProject();
+    window.__qipExporting = true;
+    try { window.renderFullViewChart?.(); } finally { window.__qipExporting = false; }
+});
+window.addEventListener('afterprint', () => {
+    if (!printedFrom) return;
+    document.getElementById('view-full').classList.add('hidden');
+    printedFrom.classList.remove('hidden');
+    printedFrom = null;
+});
 
 // ── Back button and refresh ─────────────────────────────────────────────────
 // Every page opened adds a browser history entry, so Back goes to the previous
@@ -969,7 +1006,7 @@ window.showEMQIATModal = function() {
                             <p class="text-xs text-emerald-100">SLO 11 &amp; 12 development tracker — PDP goals, QI-journey maturity ratings, education log, and CCT summary. This feeds suggestions into the EM QIAT form under “SLO 11 Sign-off”, but is a separate journal, not the sign-off form itself.</p>
                         </div>
                     </div>
-                    <button onclick="document.getElementById('emqiat-modal').remove()" class="p-2 hover:bg-white/20 rounded-lg transition-colors"><i data-lucide="x" class="w-5 h-5"></i></button>
+                    <button aria-label="Close" onclick="document.getElementById('emqiat-modal').remove()" class="p-2 hover:bg-white/20 rounded-lg transition-colors"><i data-lucide="x" class="w-5 h-5"></i></button>
                 </div>
             </div>
             <div class="overflow-y-auto p-6 space-y-6">
@@ -978,11 +1015,11 @@ window.showEMQIATModal = function() {
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-sm font-medium text-slate-700 mb-1">Goals for This Year</label>
-                            <textarea onchange="window.saveEMQIATField('pdpGoals', this.value)" class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[80px]" placeholder="What QI skills do you aim to develop this year?">${escapeHtml(em.pdpGoals||'')}</textarea>
+                            <textarea aria-label="Goals for this year" onchange="window.saveEMQIATField('pdpGoals', this.value)" class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[80px]" placeholder="What QI skills do you aim to develop this year?">${escapeHtml(em.pdpGoals||'')}</textarea>
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-slate-700 mb-1">Review of Previous Year</label>
-                            <textarea onchange="window.saveEMQIATField('pdpReview', this.value)" class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[80px]" placeholder="Reflect on last year — what did you achieve and what would you do differently?">${escapeHtml(em.pdpReview||'')}</textarea>
+                            <textarea aria-label="Review of previous year" onchange="window.saveEMQIATField('pdpReview', this.value)" class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[80px]" placeholder="Reflect on last year — what did you achieve and what would you do differently?">${escapeHtml(em.pdpReview||'')}</textarea>
                         </div>
                     </div>
                 </div>
@@ -1000,14 +1037,14 @@ window.showEMQIATModal = function() {
                                         <p class="text-xs text-slate-500 leading-relaxed">${phase.description}</p>
                                     </div>
                                     <div class="flex-shrink-0 text-center">
-                                        <select onchange="window.saveEMQIATJourney('${phase.id}', 'rating', parseInt(this.value))" class="text-xs border rounded px-2 py-1.5 bg-white font-bold">
+                                        <select aria-label="${phase.title}: your rating" onchange="window.saveEMQIATJourney('${phase.id}', 'rating', parseInt(this.value))" class="text-xs border rounded px-2 py-1.5 bg-white font-bold">
                                             <option value="0" ${rv ? '' : 'selected'}>Not rated yet</option>
                                             ${[1,2,3,4].map(v => `<option value="${v}" ${rv===v?'selected':''}>${v} — ${RATING_LABELS[v]}</option>`).join('')}
                                         </select>
                                         
                                     </div>
                                 </div>
-                                <textarea onchange="window.saveEMQIATJourney('${phase.id}', 'evidence', this.value)" class="w-full p-2 border border-slate-200 rounded text-xs min-h-[60px] bg-white" placeholder="Specific evidence of your involvement — actions taken, contributions, learning points...">${escapeHtml(phData.evidence||'')}</textarea>
+                                <textarea aria-label="${phase.title}: your evidence" onchange="window.saveEMQIATJourney('${phase.id}', 'evidence', this.value)" class="w-full p-2 border border-slate-200 rounded text-xs min-h-[60px] bg-white" placeholder="Specific evidence of your involvement — actions taken, contributions, learning points...">${escapeHtml(phData.evidence||'')}</textarea>
                             </div>`;
                         }).join('')}
                     </div>
@@ -1022,15 +1059,15 @@ window.showEMQIATModal = function() {
                         em.educationLog.map((entry, ei) => `
                         <div class="border border-slate-200 rounded-lg p-3 mb-2 bg-slate-50" id="edu-entry-${ei}">
                             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2">
-                                <input type="date" value="${escapeHtml(entry.date||'')}" onchange="window.updateEducationEntry(${ei},'date',this.value)" class="p-1.5 border border-slate-200 rounded text-xs bg-white">
-                                <select onchange="window.updateEducationEntry(${ei},'type',this.value)" class="p-1.5 border border-slate-200 rounded text-xs bg-white">${ED_LOG_TYPES.map(t => `<option value="${t}" ${entry.type===t?'selected':''}>${t}</option>`).join('')}</select>
-                                <input type="text" value="${escapeHtml(entry.provider||'')}" placeholder="Provider / organisation" onchange="window.updateEducationEntry(${ei},'provider',this.value)" class="p-1.5 border border-slate-200 rounded text-xs bg-white">
+                                <input type="date" aria-label="Activity ${ei + 1}: date" value="${escapeHtml(entry.date||'')}" onchange="window.updateEducationEntry(${ei},'date',this.value)" class="p-1.5 border border-slate-200 rounded text-xs bg-white">
+                                <select aria-label="Activity ${ei + 1}: type" onchange="window.updateEducationEntry(${ei},'type',this.value)" class="p-1.5 border border-slate-200 rounded text-xs bg-white">${ED_LOG_TYPES.map(t => `<option value="${t}" ${entry.type===t?'selected':''}>${t}</option>`).join('')}</select>
+                                <input type="text" aria-label="Activity ${ei + 1}: provider" value="${escapeHtml(entry.provider||'')}" placeholder="Provider / organisation" onchange="window.updateEducationEntry(${ei},'provider',this.value)" class="p-1.5 border border-slate-200 rounded text-xs bg-white">
                                 <div class="flex gap-1 items-center">
-                                    <input type="number" min="0" max="40" step="0.5" value="${escapeHtml(String(entry.hours||''))}" placeholder="Hrs" onchange="window.updateEducationEntry(${ei},'hours',this.value)" class="flex-1 p-1.5 border border-slate-200 rounded text-xs bg-white">
-                                    <button onclick="window.deleteEducationEntry(${ei})" class="text-red-400 hover:text-red-600 p-1"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+                                    <input type="number" aria-label="Activity ${ei + 1}: hours" min="0" max="40" step="0.5" value="${escapeHtml(String(entry.hours||''))}" placeholder="Hrs" onchange="window.updateEducationEntry(${ei},'hours',this.value)" class="flex-1 p-1.5 border border-slate-200 rounded text-xs bg-white">
+                                    <button aria-label="Delete activity ${ei + 1}" onclick="window.deleteEducationEntry(${ei})" class="text-red-400 hover:text-red-600 p-1"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
                                 </div>
                             </div>
-                            <textarea onchange="window.updateEducationEntry(${ei},'reflection',this.value)" placeholder="Brief reflection on key learning..." class="w-full p-1.5 border border-slate-200 rounded text-xs min-h-[40px] bg-white">${escapeHtml(entry.reflection||'')}</textarea>
+                            <textarea aria-label="Activity ${ei + 1}: reflection" onchange="window.updateEducationEntry(${ei},'reflection',this.value)" placeholder="Brief reflection on key learning..." class="w-full p-1.5 border border-slate-200 rounded text-xs min-h-[40px] bg-white">${escapeHtml(entry.reflection||'')}</textarea>
                         </div>`).join('')}
                     </div>
                 </div>
@@ -1042,7 +1079,7 @@ window.showEMQIATModal = function() {
                         <div class="border border-slate-100 rounded-lg p-4">
                             <div class="font-bold text-sm text-slate-800 mb-0.5">${dom.title}</div>
                             <p class="text-xs text-slate-500 mb-2 leading-relaxed">${dom.desc}</p>
-                            <textarea onchange="window.saveEMQIATLAT('${dom.id}', this.value)" class="w-full p-2 border border-slate-200 rounded text-xs min-h-[60px] bg-slate-50/50" placeholder="Evidence of your leadership in this domain...">${escapeHtml((em.lat||{})[dom.id]||'')}</textarea>
+                            <textarea aria-label="${dom.title}: your notes" onchange="window.saveEMQIATLAT('${dom.id}', this.value)" class="w-full p-2 border border-slate-200 rounded text-xs min-h-[60px] bg-slate-50/50" placeholder="Evidence of your leadership in this domain...">${escapeHtml((em.lat||{})[dom.id]||'')}</textarea>
                         </div>`).join('')}
                     </div>
                 </div>
@@ -1050,7 +1087,7 @@ window.showEMQIATModal = function() {
                 <div class="bg-white border border-emerald-200 rounded-xl p-5">
                     <h3 class="font-bold text-slate-800 mb-1 flex items-center gap-2"><i data-lucide="graduation-cap" class="w-4 h-4 text-emerald-600"></i> CCT Journey Summary <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold ml-1">Final year</span></h3>
                     <p class="text-xs text-slate-500 mb-3">Required at final ARCP. Reflect on your development as an improvement leader throughout training and your vision for continued QI leadership as a consultant.</p>
-                    <textarea onchange="window.saveEMQIATField('cctSummary', this.value)" class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[150px]" placeholder="Reflect on your progression across training stages, key learning moments, how you have changed practice, and how you will embed QI as a consultant...">${escapeHtml(em.cctSummary||'')}</textarea>
+                    <textarea aria-label="CCT journey summary" onchange="window.saveEMQIATField('cctSummary', this.value)" class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[150px]" placeholder="Reflect on your progression across training stages, key learning moments, how you have changed practice, and how you will embed QI as a consultant...">${escapeHtml(em.cctSummary||'')}</textarea>
                 </div>` : `
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-center">
                     <p class="text-xs text-slate-400"><i data-lucide="lock" class="w-3 h-3 inline mr-1"></i> CCT Journey Summary is available for Higher trainees. Set your training stage in project settings.</p>
@@ -1326,9 +1363,14 @@ window.addFMEARow = function() {
 };
 window.deleteFMEARow = function(idx) {
     const d = state.projectData; if (!d?.fmea) return;
-    d.fmea.splice(idx, 1);
-    if (window.saveData) window.saveData();
-    if (window.R?.renderChecklist) window.R.renderChecklist();
+    const remove = () => {
+        d.fmea.splice(idx, 1);
+        if (window.saveData) window.saveData();
+        if (window.R?.renderChecklist) window.R.renderChecklist();
+    };
+    const row = d.fmea[idx] || {};
+    if (!(row.step || row.failureMode || row.effect || row.mitigation)) { remove(); return; }   // an empty row needs no question
+    showConfirmDialog(`Remove this risk?\n\n${row.failureMode || row.step || 'Untitled'}`, remove, 'Remove', 'Remove risk');
 };
 window.updateFMEARow = function(idx, field, value) {
     const d = state.projectData; if (!d?.fmea?.[idx]) return;
@@ -3443,7 +3485,7 @@ async function loadProjectList() {
         const demoTeamMembers = (demo.teamMembers || []).length;
         listEl.innerHTML = `<div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-l-rcem-purple relative cursor-pointer group hover:shadow-md transition-all" onclick="window.openDemoProject()">
              <div class="absolute top-0 right-0 bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-1 uppercase tracking-wide rounded-bl">Worked example</div>
-             <h3 class="font-bold text-lg text-slate-800 mb-1 group-hover:text-rcem-purple transition-colors">${escapeHtml(demo.meta.title)}</h3>
+             <h2 class="font-bold text-lg text-slate-800 mb-1 group-hover:text-rcem-purple transition-colors"><button type="button" class="text-left">${escapeHtml(demo.meta.title)}</button></h2>
              <p class="text-xs text-slate-500 mb-4">${escapeHtml(demo.meta.owner)} · fictional example project</p>
              <div class="flex gap-2 text-xs font-medium text-slate-500 flex-wrap">
                 <span class="bg-slate-100 px-2 py-1 rounded border border-slate-200 flex items-center gap-1"><i data-lucide="activity" class="w-3 h-3"></i> ${demoDataPoints} Data Points</span>
@@ -3482,9 +3524,9 @@ async function loadProjectList() {
             const titleText = escapeHtml(d.meta?.title || 'Untitled');
             return `
                 <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 cursor-pointer relative group hover:shadow-md transition-all" onclick="window.openProject(${jsArg(id)})">
-                    <h3 class="font-bold text-lg text-slate-800 mb-1 pr-8 group-hover:text-rcem-purple transition-colors truncate" title="${titleText}">${titleText}</h3>
+                    <h2 class="font-bold text-lg text-slate-800 mb-1 pr-8 group-hover:text-rcem-purple transition-colors"><button type="button" class="block w-full text-left truncate" title="${titleText}">${titleText}</button></h2>
                     <p class="text-xs text-slate-400 mb-4">${created ? `Created: ${escapeHtml(created)}` : '&nbsp;'}</p>
-                    <button aria-label="Delete project" title="Delete project" onclick="event.stopPropagation(); window.deleteProject(${jsArg(id)})" class="absolute top-4 right-4 text-slate-300 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all p-2"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    <button aria-label="Delete project: ${titleText}" title="Delete project" onclick="event.stopPropagation(); window.deleteProject(${jsArg(id)})" class="absolute top-4 right-4 text-slate-300 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all p-2"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                 </div>`;
         }).join('');
         if(typeof lucide !== 'undefined') lucide.createIcons();
@@ -4185,6 +4227,7 @@ window.toggleRegRole = function(role) {
             return;
         }
         _regSelectedRoles = _regSelectedRoles.filter(r => r !== role);
+        card.setAttribute('aria-checked', 'false');
         card.classList.remove('border-rcem-purple', 'bg-indigo-50', 'shadow-md');
         if (ind) {
             ind.classList.remove('bg-rcem-purple', 'border-rcem-purple');
@@ -4193,6 +4236,7 @@ window.toggleRegRole = function(role) {
         }
     } else {
         _regSelectedRoles.push(role);
+        card.setAttribute('aria-checked', 'true');
         card.classList.add('border-rcem-purple', 'bg-indigo-50', 'shadow-md');
         if (ind) {
             ind.classList.add('bg-rcem-purple', 'border-rcem-purple');

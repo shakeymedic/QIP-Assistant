@@ -81,10 +81,10 @@ export function showToast(msg, type = 'info') {
     while (container.children.length >= 3) container.firstElementChild.remove();
     
     const colors = {
-        success: 'bg-emerald-500',
-        error: 'bg-red-500',
+        success: 'bg-emerald-700',
+        error: 'bg-red-600',
         info: 'bg-slate-700',
-        warning: 'bg-amber-500'
+        warning: 'bg-amber-700'
     };
     
     const icons = {

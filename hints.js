@@ -529,6 +529,8 @@ document.addEventListener('click', e => {
     if (pop && !pop.hidden && !pop.contains(e.target)) hide();
 }, true);
 document.addEventListener('focusin', e => {
+    // Moving on with Tab closes the hint that was open.
+    if (openBtn && e.target !== openBtn && !(pop && pop.contains(e.target))) hide();
     if (e.target.classList && e.target.classList.contains('qip-hint-btn') && !pinned) show(e.target, false);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop && !pop.hidden) { const b = openBtn; hide(); if (b) b.focus(); } });

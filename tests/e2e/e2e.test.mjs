@@ -567,6 +567,83 @@ test('exports: what is missing is listed, the poster stays on one page, and the 
     await ctx.close();
 });
 
+test('keyboard and screen reader: skip link, page names, headings, cards, dialogs, chart and print', async () => {
+    const V = await open();
+    const { page } = V;
+    await page.route('**/generativelanguage.googleapis.com/**', r => r.abort());
+    await page.goto(`${BASE}/index.html`, { waitUntil: 'load' });
+    await page.evaluate(() => { window._howtoAutoShown = true; });
+    await page.click('#demo-auth-btn');
+    await page.waitForTimeout(2500);
+    await page.evaluate(() => window.closeHowTo && window.closeHowTo());
+
+    // A project opens with Tab and Enter alone.
+    await page.waitForSelector('#view-projects h2 button');
+    await page.focus('#view-projects h2 button');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.view-section:not(.hidden)')?.id === 'view-dashboard');
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.closeOnboarding && window.closeOnboarding());
+
+    // The skip link goes past the menu and leaves the address alone.
+    const before = page.url();
+    await page.focus('#skip-link');
+    assert.ok(await page.evaluate(() => document.getElementById('skip-link').getBoundingClientRect().top >= 0), 'the skip link is seen when it has focus');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'content-area');
+    assert.equal(page.url(), before);
+
+    // Every page: one main heading, and its name in the browser tab.
+    for (const v of ['dashboard', 'full', 'checklist', 'charter', 'team', 'stakeholders', 'tools', 'surveys', 'data', 'pdsa', 'results', 'gantt', 'action-plan', 'green', 'supervisor', 'publish', 'intro', 'learn', 'aireview']) {
+        await page.evaluate(x => window.router(x), v);
+        await page.waitForTimeout(150);
+        const r = await page.evaluate(x => ({ h1: document.querySelectorAll(`#view-${x} h1`).length, title: document.title, nav: document.querySelector(`#nav-${x} .truncate`)?.textContent.trim() }), v);
+        assert.equal(r.h1, 1, `${v} has one main heading`);
+        assert.ok(r.nav && r.title.startsWith(r.nav), `${v}: the tab says "${r.title}"`);
+    }
+
+    // Section headings fold from the keyboard and say whether they are open.
+    await page.evaluate(() => window.router('checklist'));
+    const fold = () => page.getAttribute('#cs-header-1 .fold-btn', 'aria-expanded');
+    assert.equal(await fold(), 'true');
+    await page.focus('#cs-header-1 .fold-btn');
+    await page.keyboard.press('Enter');
+    assert.equal(await fold(), 'false');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('button button, button a').length), 0, 'no control sits inside another');
+
+    // A PDSA cycle opens from the keyboard; its row says so.
+    await page.evaluate(() => window.router('pdsa'));
+    const row = page.locator('.cycle-toggle').first();
+    await page.evaluate(() => document.querySelectorAll('[id^="ci-body-"]').forEach(b => b.classList.remove('hidden')));
+    await row.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await row.getAttribute('aria-expanded'), 'true');
+
+    // The chart is described in words and signals have their own shapes.
+    await page.evaluate(() => window.router('data'));
+    await page.waitForTimeout(800);
+    const label = await page.getAttribute('#mainChart', 'aria-label');
+    assert.match(label, /^Run chart: .*49 points, from .*Signals: /);
+    assert.ok(await page.evaluate(() => new Set(document.getElementById('mainChart').chartInstance.data.datasets.flatMap(d => [].concat(d.pointStyle || []))).size > 1));
+
+    // Removing a reference or a filled-in risk asks first; the dialog has a name.
+    const refs = () => appState(page, s => s.projectData.checklist.referencesList.length);
+    const n = await refs();
+    await page.evaluate(() => window.deleteReference(0));
+    await page.waitForTimeout(300);
+    assert.equal(await refs(), n);
+    assert.ok(await page.evaluate(() => { const d = document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"]'); return !!d && !!(d.getAttribute('aria-label') || document.getElementById(d.getAttribute('aria-labelledby'))?.textContent.trim()); }), 'the dialog has a name');
+    await page.keyboard.press('Escape');
+
+    // Printing from any page prints the whole project, then goes back.
+    await page.evaluate(() => { document.getElementById('full-project-container').innerHTML = ''; window.dispatchEvent(new Event('beforeprint')); });
+    assert.ok(await page.evaluate(() => document.getElementById('view-full').innerText.length > 2000), 'the printed page is filled in');
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    assert.equal(await visibleView(page), 'view-data');
+    assert.deepEqual(V.errors, []);
+    await V.ctx.close();
+});
+
 test('a project deleted on another device closes with a message', async () => {
     await T.page.evaluate(() => window.router('checklist'));
     await T.page.evaluate(async ([sdk, p]) => { const f = await import(sdk); await f.deleteDoc(f.doc(window.__db, p)); }, [FS_SDK, `users/${tUid}/projects/${pid}`]);

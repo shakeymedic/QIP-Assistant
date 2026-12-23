@@ -45,6 +45,25 @@ function closeModal(modal) {
     return false;
 }
 
+// A dialog is announced by its own heading.
+let dialogIds = 0;
+function nameDialog(modal) {
+    if (modal.hasAttribute('aria-label') || modal.hasAttribute('aria-labelledby')) return;
+    const heading = modal.querySelector('h1, h2, h3, h4');
+    if (!heading) return;
+    if (!heading.id) heading.id = `dialog-title-${++dialogIds}`;
+    modal.setAttribute('aria-labelledby', heading.id);
+}
+
+// Cards that act as buttons or tick boxes answer to Enter and Space too.
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const el = e.target;
+    if (!el.matches || !el.matches('div[role="button"][tabindex], div[role="checkbox"][tabindex]')) return;
+    e.preventDefault();
+    el.click();
+});
+
 let current = null;
 let opener = null;
 
@@ -55,6 +74,7 @@ function syncFocus() {
         if (!current) opener = document.activeElement;
         if (!modal.hasAttribute('role')) modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
+        nameDialog(modal);
         if (!modal.contains(document.activeElement)) {
             const items = focusables(modal);
             const first = items.find(el => el.matches('input, textarea, select')) || items[0];

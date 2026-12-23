@@ -10,7 +10,7 @@ import { formatUkDate } from "./project-metrics.js";
 
 export const QUADRANTS = {
     manage: { label: 'Manage Closely', dot: '#dc2626', chip: 'bg-red-100 text-red-700', card: 'bg-red-600' },
-    satisfy: { label: 'Keep Satisfied', dot: '#d97706', chip: 'bg-amber-100 text-amber-700', card: 'bg-amber-600' },
+    satisfy: { label: 'Keep Satisfied', dot: '#d97706', chip: 'bg-amber-100 text-amber-700', card: 'bg-amber-700' },
     inform: { label: 'Keep Informed', dot: '#2563eb', chip: 'bg-blue-100 text-blue-700', card: 'bg-blue-600' },
     monitor: { label: 'Monitor', dot: '#64748b', chip: 'bg-slate-100 text-slate-600', card: 'bg-slate-500' }
 };

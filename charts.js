@@ -573,6 +573,8 @@ export function setChartMode(m) {
 
 const CHART_FONT = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
 const PHASE_PALETTE = ['#64748b', '#4f46e5', '#0891b2', '#db2777', '#ca8a04', '#16a34a', '#9333ea', '#ea580c'];
+// Each signal has its own shape as well as its own colour.
+const SIGNAL_SHAPES = { astronomical: 'rectRot', shift: 'triangle', trend: 'rect' };
 const SIGNAL_COLOURS = { astronomical: '#dc2626', shift: '#f59e0b', trend: '#f97316' };
 
 // The measure whose data is currently being charted. renderFullViewChart
@@ -812,7 +814,7 @@ export function renderChart(canvasId = 'mainChart') {
     oldCtx.parentNode.replaceChild(newCtx, oldCtx);
     const ctx = newCtx;
     clearChartMessage(ctx);
-    animateCurrent = canvasId === 'mainChart' && !window.__qipExporting;
+    animateCurrent = canvasId === 'mainChart' && !window.__qipExporting && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (canvasId === 'mainChart') window.lastRunChartSignals = null;
     showMarkerKey(canvasId, []);
 
@@ -837,7 +839,28 @@ export function renderChart(canvasId = 'mainChart') {
         console.error("[renderChart] Error drawing chart:", error);
         showChartMessage(ctx, 'This chart could not be drawn', 'Check the data table for a value or date that looks wrong.');
     }
+    describeChart(ctx);
     if (canvasId === 'mainChart') updateChartEducation();
+}
+
+// What the chart shows, in words, for anyone who cannot see it. The legend
+// already names the signals that are present.
+function describeChart(ctx) {
+    const chart = ctx.chartInstance;
+    if (!chart) return;
+    const flat = v => [].concat(v || []).join(' ');
+    const { title, subtitle, legend } = chart.options.plugins;
+    const names = { run: 'Run chart', spc: 'SPC chart', histogram: 'Histogram', pareto: 'Pareto chart', beforeafter: 'Before and after chart' };
+    const pts = sortedPoints(), { unit } = chartContext();
+    const words = [`${names[chartMode] || 'Chart'}: ${flat(title?.display && title.text) || 'your measure'}.`];
+    if (subtitle?.display) words.push(`${flat(subtitle.text)}.`);
+    if (chartMode === 'run' || chartMode === 'spc') {
+        words.push(`${pts.length} points, from ${withUnit(pts[0].value, unit)} on ${formatUkDate(pts[0].date)} to ${withUnit(pts[pts.length - 1].value, unit)} on ${formatUkDate(pts[pts.length - 1].date)}.`);
+        const signals = (legend?.labels?.generateLabels?.() || []).filter(i => i.signal).map(i => i.text);
+        words.push(signals.length ? `Signals: ${signals.join(', ')}.` : 'No signals.');
+    }
+    ctx.setAttribute('role', 'img');
+    ctx.setAttribute('aria-label', words.join(' '));
 }
 
 function baselineSummary(b) {
@@ -923,14 +946,15 @@ function renderRunChart(ctx, canvasId) {
         if (f.includes('trend')) return SIGNAL_COLOURS.trend;
         return phases.map[p.grade || ''] || '#2d2e83';
     });
+    const pointShapes = sig.flags.map(f => SIGNAL_SHAPES[['astronomical', 'shift', 'trend'].find(k => f.includes(k))] || 'circle');
     const pointRadii = sig.flags.map(f => f.length ? 7 : (pts.length > 40 ? 3 : 5));
 
     const legendItems = [];
     // On a phone the key below the chart already names the cycles.
     if (!compactKey.length) phases.order.forEach(g => legendItems.push({ text: g, fillStyle: phases.map[g], strokeStyle: phases.map[g], pointStyle: 'circle' }));
-    if (sig.shift) legendItems.push({ text: 'Shift (6+ one side)', fillStyle: SIGNAL_COLOURS.shift, strokeStyle: SIGNAL_COLOURS.shift, pointStyle: 'circle' });
-    if (sig.trend) legendItems.push({ text: 'Trend (5+ rising/falling)', fillStyle: SIGNAL_COLOURS.trend, strokeStyle: SIGNAL_COLOURS.trend, pointStyle: 'circle' });
-    if (sig.astronomical) legendItems.push({ text: 'Unusual point', fillStyle: SIGNAL_COLOURS.astronomical, strokeStyle: SIGNAL_COLOURS.astronomical, pointStyle: 'circle' });
+    if (sig.shift) legendItems.push({ text: 'Shift (6+ one side)', fillStyle: SIGNAL_COLOURS.shift, strokeStyle: SIGNAL_COLOURS.shift, pointStyle: SIGNAL_SHAPES.shift, signal: true });
+    if (sig.trend) legendItems.push({ text: 'Trend (5+ rising/falling)', fillStyle: SIGNAL_COLOURS.trend, strokeStyle: SIGNAL_COLOURS.trend, pointStyle: SIGNAL_SHAPES.trend, signal: true });
+    if (sig.astronomical) legendItems.push({ text: 'Unusual point', fillStyle: SIGNAL_COLOURS.astronomical, strokeStyle: SIGNAL_COLOURS.astronomical, pointStyle: SIGNAL_SHAPES.astronomical, signal: true });
 
     const subtitleBits = [];
     if (med !== null) subtitleBits.push(`Median from ${baselineSummary(baseline)}`);
@@ -979,7 +1003,7 @@ function renderRunChart(ctx, canvasId) {
                 borderColor: '#2d2e83', borderWidth: 2,
                 backgroundColor: '#2d2e83',
                 pointBackgroundColor: pointColours, pointBorderColor: '#fff', pointBorderWidth: 2,
-                pointRadius: pointRadii, pointHoverRadius: 8,
+                pointRadius: pointRadii, pointStyle: pointShapes, pointHoverRadius: 8,
                 tension: 0, fill: false
             }]
         },
@@ -1027,10 +1051,10 @@ function renderSPCChart(ctx, canvasId) {
 
     const present = new Set(flags.flat());
     const legendItems = [
-        present.has('ooc') && { text: 'Outside the limits', fillStyle: '#ef4444', strokeStyle: '#ef4444', pointStyle: 'circle' },
-        present.has('run') && { text: '8+ one side of the mean', fillStyle: '#f59e0b', strokeStyle: '#f59e0b', pointStyle: 'circle' },
-        present.has('twoOfThree') && { text: '2 of 3 near a limit', fillStyle: '#8b5cf6', strokeStyle: '#8b5cf6', pointStyle: 'circle' },
-        present.has('movingRange') && { text: 'Unusually big jump', fillStyle: '#0f766e', strokeStyle: '#0f766e', pointStyle: 'circle' }
+        present.has('ooc') && { text: 'Outside the limits', fillStyle: '#ef4444', strokeStyle: '#ef4444', pointStyle: 'rectRot', signal: true },
+        present.has('run') && { text: '8+ one side of the mean', fillStyle: '#f59e0b', strokeStyle: '#f59e0b', pointStyle: 'triangle', signal: true },
+        present.has('twoOfThree') && { text: '2 of 3 near a limit', fillStyle: '#8b5cf6', strokeStyle: '#8b5cf6', pointStyle: 'rect', signal: true },
+        present.has('movingRange') && { text: 'Unusually big jump', fillStyle: '#0f766e', strokeStyle: '#0f766e', pointStyle: 'star', signal: true }
     ].filter(Boolean);
 
     const opts = baseOptions(info);
@@ -1085,6 +1109,7 @@ function renderSPCChart(ctx, canvasId) {
                 borderColor: '#64748b', borderWidth: 2, backgroundColor: 'transparent',
                 pointBackgroundColor: flags.map(colourFor), pointBorderColor: '#fff', pointBorderWidth: 2,
                 pointRadius: flags.map(f => f.length ? 7 : (pts.length > 40 ? 3 : 5)), pointHoverRadius: 8,
+                pointStyle: flags.map(f => f.includes('ooc') ? 'rectRot' : f.includes('run') ? 'triangle' : f.includes('twoOfThree') ? 'rect' : f.includes('movingRange') ? 'star' : 'circle'),
                 tension: 0, fill: false
             }]
         },

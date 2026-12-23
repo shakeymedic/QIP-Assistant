@@ -65,7 +65,7 @@
         </div>
     </div>
 
-    <div id="auth-screen" class="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-rcem-purple to-indigo-900 p-4">
+    <div id="auth-screen" role="main" class="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-rcem-purple to-indigo-900 p-4">
         <div class="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
             <div class="text-center mb-8">
                 <img src="./logo.png" alt="EM Evidence logo" class="h-16 mx-auto mb-4">
@@ -166,7 +166,7 @@
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
 
                         <!-- Trainee -->
-                        <div id="role-card-trainee" onclick="window.toggleRegRole('trainee')"
+                        <div id="role-card-trainee" role="checkbox" aria-checked="false" tabindex="0" onclick="window.toggleRegRole('trainee')"
                              class="role-card relative border-2 border-slate-200 rounded-xl p-5 cursor-pointer transition-all hover:border-rcem-purple hover:shadow-md select-none">
                             <div class="role-check-indicator absolute top-3 right-3 w-5 h-5 rounded-full border-2 border-slate-300 flex items-center justify-center transition-all"></div>
                             <div class="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center mb-3">
@@ -178,7 +178,7 @@
                         </div>
 
                         <!-- Clinical Supervisor -->
-                        <div id="role-card-supervisor" onclick="window.toggleRegRole('supervisor')"
+                        <div id="role-card-supervisor" role="checkbox" aria-checked="false" tabindex="0" onclick="window.toggleRegRole('supervisor')"
                              class="role-card relative border-2 border-slate-200 rounded-xl p-5 cursor-pointer transition-all hover:border-rcem-purple hover:shadow-md select-none">
                             <div class="role-check-indicator absolute top-3 right-3 w-5 h-5 rounded-full border-2 border-slate-300 flex items-center justify-center transition-all"></div>
                             <div class="w-10 h-10 bg-emerald-100 rounded-lg flex items-center justify-center mb-3">
@@ -190,7 +190,7 @@
                         </div>
 
                         <!-- QIP Lead -->
-                        <div id="role-card-qip_lead" onclick="window.toggleRegRole('qip_lead')"
+                        <div id="role-card-qip_lead" role="checkbox" aria-checked="false" tabindex="0" onclick="window.toggleRegRole('qip_lead')"
                              class="role-card relative border-2 border-slate-200 rounded-xl p-5 cursor-pointer transition-all hover:border-rcem-purple hover:shadow-md select-none">
                             <div class="role-check-indicator absolute top-3 right-3 w-5 h-5 rounded-full border-2 border-slate-300 flex items-center justify-center transition-all"></div>
                             <div class="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center mb-3">
@@ -290,6 +290,7 @@
     </div>
 
     <div id="app-container" class="hidden flex flex-col h-screen">
+        <a href="#content-area" id="skip-link" onclick="event.preventDefault(); const c = document.getElementById('content-area'); c.focus(); c.scrollIntoView();">Skip to the page</a>
         
         <div class="lg:hidden bg-slate-900 text-white p-3 flex justify-between items-center z-30 no-print">
             <span class="font-bold">QIP Assist</span>
@@ -414,7 +415,7 @@
                             <button type="button" aria-label="Go to SLO 11 Sign-off" onclick="window.router('supervisor')" class="nav-btn w-full flex items-center gap-3 px-3 py-[5px] rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors" id="nav-supervisor">
                                 <i data-lucide="check-square" class="nav-icon w-4 h-4 flex-shrink-0"></i><span class="truncate">SLO 11 Sign-off</span><span id="nav-supervisor-badge" class="hidden ml-auto bg-amber-400 text-slate-900 text-[10px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0" title="Your supervisor has left new comments or changed the sign-off">New</span>
                             </button>
-                            <button type="button" aria-label="Open PDP and QI Journey Log" onclick="window.showEMQIATModal()" class="w-full flex items-center gap-3 px-3 py-[5px] rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors" id="nav-emqiat" title="Your PDP goals, QI education log and training-wide QI journey (the QIAT form itself is under SLO 11 Sign-off)">
+                            <button type="button" onclick="window.showEMQIATModal()" class="w-full flex items-center gap-3 px-3 py-[5px] rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors" id="nav-emqiat" title="Your PDP goals, QI education log and training-wide QI journey (the QIAT form itself is under SLO 11 Sign-off)">
                                 <i data-lucide="notebook-pen" class="nav-icon w-4 h-4 flex-shrink-0"></i><span class="truncate">PDP &amp; QI Journey Log</span>
                             </button>
                             <button type="button" aria-label="Go to Publication" onclick="window.router('publish')" class="nav-btn w-full flex items-center gap-3 px-3 py-[5px] rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors" id="nav-publish">
@@ -520,7 +521,7 @@
                     </div>
                 </div>
 
-                <div class="flex-1 overflow-y-auto p-6" id="content-area">
+                <div class="flex-1 overflow-y-auto p-6" id="content-area" tabindex="0" role="region" aria-label="Page">
                     
                     <div id="view-projects" class="view-section max-w-6xl mx-auto">
                         <!-- project-list-inner: hidden when QIP Lead dashboard is shown -->
@@ -587,7 +588,7 @@
                     <div id="view-intro" class="view-section hidden max-w-5xl mx-auto">
                         <div class="bg-gradient-to-r from-rcem-purple to-indigo-600 rounded-2xl p-6 mb-6 text-white relative">
                             <img src="./logo.png" alt="EM Evidence logo" class="absolute top-6 right-6 w-20 h-auto opacity-90">
-                            <h2 class="text-2xl font-bold pr-28">Your first QIP in eight steps</h2>
+                            <h1 class="text-2xl font-bold pr-28">Your first QIP in eight steps</h1>
                             <p class="text-indigo-100 text-sm mt-2 pr-28 max-w-2xl">Never done a quality improvement project? This page is the whole method on one screen: what each step is for, how much is enough, and what a weak and a strong version look like. Each step links to the page in the app that does it.</p>
                             <div class="mt-4 flex flex-wrap gap-2">
                                 <button type="button" onclick="window.startOnboarding()" class="text-xs font-bold bg-white text-rcem-purple px-3 py-1.5 rounded-lg hover:bg-indigo-50">Start the setup wizard</button>
@@ -911,16 +912,16 @@
                     <div id="view-data" class="view-section hidden max-w-6xl mx-auto mobile-keep">
                         <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
                             <div>
-                                <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
-                                    <i data-lucide="bar-chart-2" class="text-blue-500"></i> Data & SPC Charts
-                                </h2>
+                                <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                                    <i data-lucide="bar-chart-2" class="text-blue-500"></i> Data & SPC
+                                </h1>
                                 <p class="text-slate-500 text-sm mt-1">Track your measurements over time.</p>
                             </div>
                             <div class="flex gap-2 readonly-hide">
                                 <button aria-label="Download CSV Template" onclick="window.downloadCSVTemplate()" class="bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 px-3 py-1.5 rounded-lg text-sm flex items-center gap-1.5" title="A spreadsheet with the right columns to fill in">
                                     <i data-lucide="download" class="w-4 h-4"></i> Template
                                 </button>
-                                <button aria-label="Paste or import data" onclick="window.setDataEntryTab('paste'); document.getElementById('paste-data')?.focus()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5">
+                                <button onclick="window.setDataEntryTab('paste'); document.getElementById('paste-data')?.focus()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5">
                                     <i data-lucide="clipboard-paste" class="w-4 h-4"></i> Paste / Import
                                 </button>
                             </div>
@@ -997,7 +998,7 @@
                                             <label for="chart-note" class="block text-xs font-bold text-slate-500 uppercase mb-1">Note <span class="font-normal normal-case text-slate-400">(optional)</span></label>
                                             <input type="text" id="chart-note" onkeydown="window.onDataEntryKey(event)" class="w-full p-2 border border-slate-300 rounded-lg text-sm" placeholder="Any context — no patient identifiers" autocomplete="off">
                                         </div>
-                                        <button aria-label="Add Data Point" onclick="window.addDataPoint()" class="w-full bg-rcem-purple text-white py-2 rounded-lg font-bold hover:bg-indigo-800 transition-colors">
+                                        <button onclick="window.addDataPoint()" class="w-full bg-rcem-purple text-white py-2 rounded-lg font-bold hover:bg-indigo-800 transition-colors">
                                             Add point
                                         </button>
                                         <p class="text-[11px] text-slate-400 text-center">Press Enter to add — the date and phase stay filled in for the next one.</p>
@@ -1063,9 +1064,9 @@
 
                     <div id="view-results" class="view-section hidden max-w-6xl mx-auto">
                         <header class="mb-6">
-                            <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                            <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
                                 <i data-lucide="clipboard-pen-line" class="text-rose-500"></i> Results & Measurements
-                            </h2>
+                            </h1>
                             <p class="text-slate-500 text-sm mt-1">A clean, per-measure summary of what your data shows — pulled together from the Data & SPC page.</p>
                         </header>
 
@@ -1075,14 +1076,14 @@
                                     <i data-lucide="book-marked" class="w-4 h-4 text-indigo-500"></i> Operational Definition
                                 </h3>
                                 <p id="results-view-opdef" class="text-sm text-slate-600 whitespace-pre-line leading-relaxed"></p>
-                                <button aria-label="Edit Operational Definition on Data page" onclick="window.router('data')" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium mt-3">Edit on Data & SPC page &rarr;</button>
+                                <button onclick="window.router('data')" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium mt-3">Edit on Data & SPC page &rarr;</button>
                             </div>
                             <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
                                 <h3 class="font-bold text-slate-800 mb-2 flex items-center gap-2 text-sm">
                                     <i data-lucide="file-text" class="w-4 h-4 text-blue-500"></i> Results Interpretation
                                 </h3>
                                 <p id="results-view-narrative" class="text-sm text-slate-600 whitespace-pre-line leading-relaxed"></p>
-                                <button aria-label="Edit Results Interpretation on Data page" onclick="window.router('data')" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium mt-3">Edit on Data & SPC page &rarr;</button>
+                                <button onclick="window.router('data')" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium mt-3">Edit on Data & SPC page &rarr;</button>
                             </div>
                         </div>
 
@@ -1092,9 +1093,9 @@
 
                     <div id="view-pdsa" class="view-section hidden max-w-6xl mx-auto">
                         <header class="mb-6">
-                            <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                            <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
                                 <i data-lucide="refresh-cw" class="text-amber-500"></i> PDSA Cycles
-                            </h2>
+                            </h1>
                             <p class="text-slate-500 text-sm mt-1">Plan, Do, Study, Act. Test your changes.</p>
                         </header>
                         <div id="pdsa-container"></div>
@@ -1104,7 +1105,7 @@
 
                     <div id="view-stakeholders" class="view-section hidden max-w-6xl mx-auto h-full flex flex-col">
                         <div class="flex justify-end mb-3">
-                            <button aria-label="Export Stakeholder Map as PNG" onclick="window.exportStakeholderPNG()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded font-medium flex items-center gap-1 text-sm hover:bg-indigo-100 transition-all" title="Download stakeholder map as PNG">
+                            <button onclick="window.exportStakeholderPNG()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded font-medium flex items-center gap-1 text-sm hover:bg-indigo-100 transition-all" title="Download stakeholder map as PNG">
                                 <i data-lucide="image-down" class="w-4 h-4"></i> Export PNG
                             </button>
                         </div>
@@ -1120,21 +1121,21 @@
                     <div id="view-gantt" class="view-section hidden max-w-5xl mx-auto">
                         <header class="flex justify-between items-center mb-6">
                             <div>
-                                <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
-                                    <i data-lucide="calendar-clock" class="text-rcem-purple"></i> Timeline (Gantt)
-                                </h2>
+                                <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                                    <i data-lucide="calendar-clock" class="text-rcem-purple"></i> Timeline
+                                </h1>
                             </div>
                             <div class="flex gap-2 items-center">
-                                <button aria-label="Export Gantt as PNG" onclick="window.exportGanttPNG()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded font-medium flex items-center gap-1 text-sm hover:bg-indigo-100 transition-all" title="Download Gantt as PNG image">
+                                <button onclick="window.exportGanttPNG()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded font-medium flex items-center gap-1 text-sm hover:bg-indigo-100 transition-all" title="Download Gantt as PNG image">
                                     <i data-lucide="image-down" class="w-4 h-4"></i> Export PNG
                                 </button>
-                                <button aria-label="Export Gantt as PDF" onclick="window.exportGanttPDF()" class="bg-red-50 text-red-700 border border-red-200 px-3 py-1.5 rounded font-medium flex items-center gap-1 text-sm hover:bg-red-100 transition-all" title="Download Gantt as A3 landscape PDF">
+                                <button onclick="window.exportGanttPDF()" class="bg-red-50 text-red-700 border border-red-200 px-3 py-1.5 rounded font-medium flex items-center gap-1 text-sm hover:bg-red-100 transition-all" title="Download Gantt as A3 landscape PDF">
                                     <i data-lucide="file-down" class="w-4 h-4"></i> Export PDF
                                 </button>
                                 <button aria-label="Draft a timeline from the rotation end date" onclick="window.draftTimeline()" class="bg-rcem-purple text-white px-3 py-1.5 rounded font-medium flex items-center gap-1 text-sm hover:bg-indigo-800 transition-all" title="Lay out registration, baseline, PDSA cycles, review and handover between two dates">
                                     <i data-lucide="wand-2" class="w-4 h-4"></i> Draft a timeline
                                 </button>
-                                <button aria-label="Add Gantt Task" onclick="window.openGanttModal()" class="bg-slate-200 text-slate-800 px-3 py-1.5 rounded font-medium flex items-center gap-2">
+                                <button onclick="window.openGanttModal()" class="bg-slate-200 text-slate-800 px-3 py-1.5 rounded font-medium flex items-center gap-2">
                                     <i data-lucide="plus" class="w-4 h-4"></i> Add Task
                                 </button>
                             </div>
@@ -1177,7 +1178,7 @@
                         <header class="mb-6">
                             <div class="flex items-center gap-3 mb-1">
                                 <i data-lucide="sparkles" class="w-7 h-7 text-purple-500"></i>
-                                <h2 class="text-2xl font-bold text-slate-800">AI Review Centre</h2>
+                                <h1 class="text-2xl font-bold text-slate-800">AI Review Centre</h1>
                             </div>
                             <p class="text-slate-500 text-sm">Powered by Google Gemini. Analyses every section of your QIP and provides examiner-level feedback and recommendations.</p>
                             <p class="text-amber-700 text-xs mt-2 flex items-center gap-1.5"><i data-lucide="shield-alert" class="w-3.5 h-3.5"></i> Your project text is sent to Google's servers to run this — don't include patient names, dates of birth, or NHS numbers anywhere in your project before using it.</p>
@@ -1851,7 +1852,7 @@
                 <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider">What each section does — click to go there</h3>
                 <div class="grid grid-cols-2 gap-3">
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('checklist');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('checklist');"
                          class="relative bg-indigo-50 border-2 border-indigo-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <span class="absolute top-2 right-2 text-[9px] font-bold bg-rcem-purple text-white px-1.5 py-0.5 rounded">START HERE</span>
                         <div class="flex items-center gap-2 mb-1.5">
@@ -1861,7 +1862,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Problem statement, SMART aim, measures, evidence &amp; ethics review</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('tools');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('tools');"
                          class="bg-slate-50 border border-slate-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="git-branch" class="w-4 h-4 text-amber-500 flex-shrink-0"></i>
@@ -1870,7 +1871,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Fishbone, Driver diagram &amp; 5-Whys to identify root causes</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('data');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('data');"
                          class="bg-slate-50 border border-slate-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="trending-up" class="w-4 h-4 text-emerald-500 flex-shrink-0"></i>
@@ -1879,7 +1880,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Add data points. SPC rules applied automatically to detect improvement signals</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('pdsa');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('pdsa');"
                          class="bg-slate-50 border border-slate-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="refresh-cw" class="w-4 h-4 text-blue-500 flex-shrink-0"></i>
@@ -1888,7 +1889,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Plan–Do–Study–Act cycles with predictions, outcomes &amp; learning</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('team');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('team');"
                          class="bg-slate-50 border border-slate-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="users" class="w-4 h-4 text-violet-500 flex-shrink-0"></i>
@@ -1897,7 +1898,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Log team members, roles, contributions &amp; stakeholder map</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('gantt');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('gantt');"
                          class="bg-slate-50 border border-slate-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="calendar-range" class="w-4 h-4 text-orange-500 flex-shrink-0"></i>
@@ -1906,7 +1907,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Project timeline with milestones and key dates</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('surveys');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('surveys');"
                          class="bg-slate-50 border border-slate-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="message-square" class="w-4 h-4 text-pink-500 flex-shrink-0"></i>
@@ -1915,7 +1916,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Record &amp; analyse patient or staff feedback for your change package</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('supervisor');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('supervisor');"
                          class="bg-slate-50 border border-slate-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="award" class="w-4 h-4 text-yellow-500 flex-shrink-0"></i>
@@ -1924,7 +1925,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Your EM QIAT form, readiness check and supervisor sign-off</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('publish');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('publish');"
                          class="col-span-2 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 hover:border-amber-400 rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="rocket" class="w-4 h-4 text-amber-600 flex-shrink-0"></i>
@@ -1951,8 +1952,8 @@
             </div>
 
             <!-- Footer -->
-            <div class="p-4 border-t border-slate-100 flex items-center justify-between gap-3 flex-shrink-0 bg-white">
-                <label class="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none">
+            <div class="p-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 flex-shrink-0 bg-white">
+                <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
                     <input type="checkbox" id="howto-dont-show" class="rounded text-rcem-purple accent-rcem-purple">
                     Don't show on startup
                 </label>
