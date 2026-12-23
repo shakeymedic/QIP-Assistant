@@ -853,3 +853,5 @@ button.bg-emerald-600.text-white:hover, button.bg-emerald-500.text-white:hover, 
     label.flex { flex-wrap: nowrap !important; }
     label.flex > input[type="radio"], label.flex > input[type="checkbox"] { flex-shrink: 0; }
 }
+/* The same on the sign-in, registration and pop-up windows, which sit outside #content-area. */
+#auth-screen .text-slate-400, [role="dialog"] .text-slate-400, [id$="-modal"] .text-slate-400 { color: #64748b; }
