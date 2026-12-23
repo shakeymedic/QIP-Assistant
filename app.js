@@ -28,15 +28,16 @@ import { REQUEST_ROLES, ROLE_NAMES, openRoleRequestForm, getMyRoleRequest, withd
 import "./hints.js";
 import { QI } from "./qi-constants.js";
 import "./modal-a11y.js";
+import { mergeChanges } from "./merge.js";
 import { showPageBanner } from "./page-banners.js";
 import "./raci.js"; // RACI chart on Team & Leadership
 import "./step-helpers.js"; // one-tap starters: timeline draft, survey templates, team roles, stakeholders, actions
-import { impossibleValueMessage } from "./data-entry.js";
+import { impossibleValueMessage, unusualPointMessage } from "./data-entry.js";
 import { SUPERVISOR_INVITES, LEAD_INVITES, readInvites, writeInvite, deleteInvite, stillListed, syncProjectInvites } from "./invites.js";
 
 import { renderSurveys, addSurvey, deleteSurvey, importSurveyCSV, updateSurveySummary, updateSurveyTitle, aiAnalyseSurvey } from "./surveys.js";
 import { renderLearn } from "./learn.js";
-import { computeReadiness, allMeasurePoints, lastActivityDate, normaliseDateInput, parseNumericInput, formatUkDate, chooseBaseline, median, runChartSignals } from "./project-metrics.js";
+import { computeReadiness, allMeasurePoints, lastActivityDate, todayLocalIso, normaliseDateInput, parseNumericInput, formatUkDate, chooseBaseline, median, runChartSignals } from "./project-metrics.js";
 import "./measures.js"; // multi-measure management (self-registers window.addMeasure etc.)
 import "./export-center.js"; // unified Export Center (self-registers window.openExportCenter etc.)
 
@@ -580,7 +581,55 @@ window.router = (view) => {
     if (!state.isReadOnly) showPageBanner(view);
 
     if (state.isReadOnly) startReadOnlyLock();
+    rememberPlace(view);
 };
+
+// ── Back button and refresh ─────────────────────────────────────────────────
+// Every page opened adds a browser history entry, so Back goes to the previous
+// page (or shuts the open dialog) instead of leaving the app. The project and
+// page are also remembered for this tab, so a refresh comes back to them.
+const PLACE_KEY = 'qip_place';
+let goingBack = false;
+const isShareVisitor = () => state.isReadOnly && !state.currentUser;
+function rememberPlace(view) {
+    if (isShareVisitor()) return;
+    const pid = view === 'projects' ? null : (state.currentProjectId || null);
+    const own = !state.isReadOnly && !state.isSupervisorViewing && !state.isDemoMode;
+    const now = window.history.state;
+    if (!goingBack && !(now && now.qipView === view && now.qipProject === pid)) {
+        const entry = { qipView: view, qipProject: pid, qipOwn: own };
+        if (now && now.qipView) window.history.pushState(entry, ''); else window.history.replaceState(entry, '');
+    }
+    try {
+        if (own && pid && state.currentUser) sessionStorage.setItem(PLACE_KEY, JSON.stringify({ uid: state.currentUser.uid, pid, view }));
+        else if (view === 'projects') sessionStorage.removeItem(PLACE_KEY);
+    } catch (e) { /* storage blocked: a refresh opens My Projects */ }
+}
+function placeToResume(user) {
+    try {
+        const p = JSON.parse(sessionStorage.getItem(PLACE_KEY) || 'null');
+        return p && p.uid === user.uid && p.pid ? p : null;
+    } catch (e) { return null; }
+}
+window.addEventListener('popstate', (e) => {
+    const to = e.state;
+    if (!to || !to.qipView || isShareVisitor() || (!state.currentUser && !state.isDemoMode)) return;
+    flushPendingSave();
+    const dialog = [...document.querySelectorAll('[role="dialog"].fixed.inset-0')].find(d => !d.classList.contains('hidden') && d.getClientRects().length);
+    if (dialog) {
+        // Stay on this page and shut the dialog, as Back does in a phone app.
+        const v = document.querySelector('.view-section:not(.hidden)');
+        window.history.pushState({ qipView: v ? v.id.replace('view-', '') : 'projects', qipProject: state.projectData ? state.currentProjectId : null, qipOwn: !state.isReadOnly }, '');
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        return;
+    }
+    goingBack = true;
+    try {
+        if (to.qipView === 'projects' || (to.qipProject !== state.currentProjectId && !to.qipOwn)) window.returnToProjects();
+        else if (to.qipProject === state.currentProjectId || !to.qipProject) window.router(to.qipView);
+        else window.openProject(to.qipProject, to.qipView);
+    } finally { goingBack = false; }
+});
 
 // ─── Read-only lock ───────────────────────────────────────────────────────────
 // Anyone browsing someone else's project (QIP Lead, supervisor, admin, public
@@ -1402,7 +1451,7 @@ window.returnToProjects = () => {
 // Saves a project as a JSON backup that "Import Backup" / "Restore From
 // Backup" can read back. Returns the file name.
 function downloadProjectBackup(data) {
-    const date = new Date().toISOString().slice(0, 10);
+    const date = todayLocalIso();
     const cleanTitle = ((data.meta && data.meta.title) || "QIP").replace(/[^a-z0-9]/gi, '_').toLowerCase();
     const filename = `qip_backup_${cleanTitle}_${date}.json`;
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
@@ -1447,7 +1496,7 @@ window.importProjectFromFile = async function(input) {
         if (!json || typeof json !== 'object' || !json.meta || !json.checklist) throw new Error('Invalid QIP file — missing meta or checklist');
     } catch (err) {
         console.error(err);
-        showToast('Failed to read file: ' + err.message, 'error');
+        showToast('This is not a QIP Assist backup file, so nothing was imported.', 'error');
         return;
     }
     if (!state.currentUser || !db) { showToast('Sign in to import a project.', 'error'); return; }
@@ -1466,8 +1515,20 @@ window.importProjectFromFile = async function(input) {
                 keepSupervisorFields(state.projectData, json);
                 const data = normaliseProjectData(json);
                 try {
+                    // The sign-off fields must go back exactly as the database
+                    // holds them (present, blank or absent): the owner may not
+                    // change them, and the copy on screen has blanks filled in
+                    // for fields the saved project never had (an imported
+                    // project has none), which the database refused.
+                    const saved = await getDoc(doc(db, `users/${ownerUid}/projects`, projectId));
+                    const savedAssessment = (saved.exists() && saved.data().assessment && typeof saved.data().assessment === 'object') ? saved.data().assessment : {};
+                    const toWrite = JSON.parse(JSON.stringify(data));
+                    if (!toWrite.assessment || typeof toWrite.assessment !== 'object') toWrite.assessment = {};
+                    SUPERVISOR_ASSESSMENT_FIELDS.forEach(k => {
+                        if (savedAssessment[k] !== undefined) toWrite.assessment[k] = savedAssessment[k]; else delete toWrite.assessment[k];
+                    });
                     // A full write (not a merge), so fields removed in the file are removed here too.
-                    await setDoc(doc(db, `users/${ownerUid}/projects`, projectId), JSON.parse(JSON.stringify(data)));
+                    await setDoc(doc(db, `users/${ownerUid}/projects`, projectId), toWrite);
                     state.projectData = data;
                     setServerBase(data);
                     resetHistory(state.projectData);
@@ -1476,7 +1537,8 @@ window.importProjectFromFile = async function(input) {
                     window.router('dashboard');
                     showToast('Project restored from backup', 'success');
                 } catch (err) {
-                    showToast('Restore failed: ' + err.message, 'error');
+                    console.error('Restore failed', err);
+                    showToast('Could not restore from the backup, so nothing was changed. Check your connection and try again.', 'error');
                 }
             },
             'Replace Project', 'Restore From Backup'
@@ -1492,6 +1554,17 @@ window.importProjectFromFile = async function(input) {
     if (json.assessment && typeof json.assessment === 'object') {
         SUPERVISOR_ASSESSMENT_FIELDS.forEach(k => delete json.assessment[k]);
     }
+    // Say on the card that this is an imported copy (two imports of one file
+    // used to look identical), and put it in this account's name.
+    if (!json.meta || typeof json.meta !== 'object') json.meta = {};
+    json.meta.importedAt = new Date().toISOString();
+    let sameTitle = false;
+    try {
+        const mine = await getDocs(collection(db, `users/${state.currentUser.uid}/projects`));
+        mine.forEach(d => { if ((((d.data() || {}).meta || {}).title || '') === (json.meta.title || '')) sameTitle = true; });
+    } catch (e) { /* offline or refused: import without the mark */ }
+    if (sameTitle) json.meta.title = `${json.meta.title || 'Untitled QIP'} (imported ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })})`;
+    if (json.meta.owner !== undefined) json.meta.owner = state.currentUser.displayName || state.currentUser.email || json.meta.owner;
     try {
         const docRef = await addDoc(collection(db, `users/${state.currentUser.uid}/projects`), JSON.parse(JSON.stringify(json)));
         showToast('Project imported. Add your supervisor and QIP Lead again in Settings → Project access.', 'success');
@@ -1762,23 +1835,113 @@ window.addFishCause = R.addFishCause;
 window.removeFishCause = R.removeFishCause;
 window.renderTools = renderTools;
 
+// The small status beside the project title: "Saving…", "Saved" or "Offline".
+// On a phone only the icon shows (the words are hidden below 640px).
+function setSaveStatus(kind) {
+    const s = document.getElementById('save-status');
+    if (!s || state.isDemoMode || state.isReadOnly) return;
+    const looks = {
+        saving:  ['loader', 'Saving…', 'text-slate-500', 'Saving your changes'],
+        saved:   ['check-circle', 'Saved', 'text-emerald-600', 'All changes saved'],
+        offline: ['cloud-off', 'Offline: kept on this device', 'text-amber-600', 'You are offline. Changes are kept on this device and sent when you reconnect.']
+    };
+    const [icon, words, colour, label] = looks[kind] || looks.saved;
+    window._saveStatusKind = kind;
+    s.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4"></i><span class="hidden sm:inline">${words}</span>`;
+    s.setAttribute('title', label);
+    s.setAttribute('aria-label', label);
+    s.classList.remove('opacity-0', 'text-slate-400', 'text-slate-500', 'text-emerald-600', 'text-amber-600');
+    s.classList.add(colour);
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+window.setSaveStatus = setSaveStatus;
+// A save is waiting or on its way: say so, or say it is being kept offline.
+function markSavePending() { setSaveStatus(navigator.onLine === false ? 'offline' : 'saving'); }
+window.addEventListener('offline', () => { if (window._saveStatusKind) setSaveStatus('offline'); });
+
 // Debounced save — fires 1.5s after last keystroke to reduce Firestore writes
 let _saveDebounceTimer = null;
 window.saveDataDebounced = function() {
     clearTimeout(_saveDebounceTimer);
+    markSavePending();
     _saveDebounceTimer = setTimeout(() => { _saveDebounceTimer = null; window.saveData(); }, 1500);
 };
 
+// Saving while typing. Most text boxes save through an inline "onchange",
+// which the browser only fires when the cursor leaves the box. Someone who
+// types a paragraph and then locks the phone, refreshes or has the tab dropped
+// lost it all. So: two seconds after the last keystroke in such a box, and
+// whenever the page is hidden, the box's own save is run with the cursor still
+// in it. Number and date boxes are left alone (a half-typed number is not a
+// value), as are file pickers and tick boxes.
+const TYPING_SAVE_MS = 2000;
+let _typingTimer = null, _typingEl = null;
+let _savesInFlight = 0; // saves sent to the database and not yet confirmed
+function isTypedSaveField(t) {
+    if (!t || !t.matches || !t.matches('textarea[onchange], input[onchange]')) return false;
+    if (t.tagName === 'INPUT' && !/^(text|search|email|url|tel|)$/.test(t.getAttribute('type') || '')) return false;
+    return !t.readOnly && !t.disabled;
+}
+function commitTypedField(el) {
+    if (!el || !el.isConnected || typeof el.onchange !== 'function') return;
+    if (!state.projectData || state.isReadOnly || state.isDemoMode) return;
+    if (el._typedCommitted === el.value) return;
+    el._typedCommitted = el.value;
+    const focused = document.activeElement === el;
+    const key = el.getAttribute('onchange');
+    let caret = null;
+    try { caret = [el.selectionStart, el.selectionEnd]; } catch (e) { /* not a text box */ }
+    try { el.onchange.call(el, new Event('change')); } catch (e) { console.error('Typing save failed', e); }
+    // If saving redrew this part of the page, put the cursor back where it was.
+    if (focused && !el.isConnected) {
+        const again = [...document.querySelectorAll('textarea[onchange], input[onchange]')].find(x => x.getAttribute('onchange') === key);
+        if (again) {
+            again.focus({ preventScroll: true });
+            again._typedCommitted = again.value;
+            try { if (caret) again.setSelectionRange(caret[0], caret[1]); } catch (e) { /* ignore */ }
+        }
+    }
+}
+function commitTypingNow() {
+    clearTimeout(_typingTimer); _typingTimer = null;
+    const el = _typingEl; _typingEl = null;
+    if (el) commitTypedField(el);
+}
+document.addEventListener('input', (e) => {
+    const t = e.target;
+    if (!isTypedSaveField(t) || !state.projectData || state.isReadOnly || state.isDemoMode) return;
+    if (_typingEl && _typingEl !== t) commitTypedField(_typingEl);
+    _typingEl = t;
+    markSavePending();
+    clearTimeout(_typingTimer);
+    _typingTimer = setTimeout(commitTypingNow, TYPING_SAVE_MS);
+});
+// Leaving the box fires the browser's own "change", so nothing is left waiting.
+document.addEventListener('change', (e) => {
+    if (e.target === _typingEl && e.isTrusted) { e.target._typedCommitted = e.target.value; clearTimeout(_typingTimer); _typingTimer = null; _typingEl = null; }
+}, true);
+
 // Sends a waiting debounced save straight away — used when leaving a project
-// or hiding the page, so an edit made in the last 1.5 s is not dropped.
+// or hiding the page, so an edit made in the last 1.5 s is not dropped. Text
+// still being typed is committed first.
 function flushPendingSave() {
+    commitTypingNow();
     if (!_saveDebounceTimer) return;
     clearTimeout(_saveDebounceTimer);
     _saveDebounceTimer = null;
     if (state.projectData && !state.isReadOnly) window.saveData();
 }
+window.flushPendingSave = flushPendingSave;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPendingSave(); });
 window.addEventListener('pagehide', flushPendingSave);
+// Reload or close while a save is still waiting: send it, and let the browser
+// ask before leaving (it only asks when something really is unsaved).
+window.addEventListener('beforeunload', (e) => {
+    const waiting = !!(_typingEl && _typingEl.isConnected && _typingEl._typedCommitted !== _typingEl.value) || !!_saveDebounceTimer
+        || (_savesInFlight > 0 && navigator.onLine !== false);
+    flushPendingSave();
+    if (waiting && state.projectData && !state.isReadOnly && !state.isDemoMode && state.currentUser) { e.preventDefault(); e.returnValue = ''; }
+});
 
 window.saveChecklist = (key, val) => { 
     if (!state.projectData.checklist) state.projectData.checklist = {};
@@ -1957,6 +2120,11 @@ window.saveData = async function(skipHistory = false) {
     };
 
     if (state.isDemoMode) { 
+        // Once per visit, at the first change: the demo keeps nothing.
+        if (!skipHistory && !state._demoEditWarned) {
+            state._demoEditWarned = true;
+            showToast('Demo: nothing you change here is saved. Create a free account to keep your own project.', 'warning');
+        }
         recordHistory();
         let currentView = document.querySelector('.view-section:not(.hidden)');
         if (currentView) {
@@ -1976,6 +2144,8 @@ window.saveData = async function(skipHistory = false) {
     }
     
     recordHistory();
+    markSavePending();
+    _savesInFlight++;
     
     try {
         const ownerUid = (state.isSupervisorViewing && state.supervisorTargetUid)
@@ -1993,6 +2163,7 @@ window.saveData = async function(skipHistory = false) {
             // in the project is removed. (A plain merge kept whatever was missing
             // from the new copy, so clearing the department, an Undo or a
             // restored snapshot could leave old entries behind in the database.)
+            mergeHeldUpdate();
             let changes = changedFieldsForSave(state.projectData);
             // A real edit moves the "last updated" date, which is what the
             // supervisor and QIP Lead views use for "last activity" and
@@ -2023,28 +2194,29 @@ window.saveData = async function(skipHistory = false) {
         
         const s = document.getElementById('save-status');
         if(s) { 
-            // Record save time and show persistent indicator
+            // Record save time and show persistent indicator. Something typed
+            // since this save started is still waiting, so stay on "Saving…".
             window._lastSavedAt = Date.now();
-            s.innerHTML = `<i data-lucide="check-circle" class="w-4 h-4"></i> Saved`;
-            s.classList.remove('opacity-0', 'text-slate-400');
-            s.classList.add('text-emerald-600', 'flex', 'items-center', 'gap-1', 'text-xs', 'font-medium');
-            if(typeof lucide !== 'undefined') lucide.createIcons();
+            const stillWaiting = !!_saveDebounceTimer || !!(_typingEl && _typingEl.isConnected && _typingEl._typedCommitted !== _typingEl.value);
+            setSaveStatus(stillWaiting ? 'saving' : 'saved');
 
             // Start / restart the "X min ago" updater
             if (!window._saveIntervalId) {
                 window._saveIntervalId = setInterval(() => {
                     const el = document.getElementById('save-status');
-                    if (!el || !window._lastSavedAt) return;
+                    if (!el || !window._lastSavedAt || window._saveStatusKind !== 'saved') return;
                     const mins = Math.floor((Date.now() - window._lastSavedAt) / 60000);
                     el.innerHTML = mins < 1
-                        ? `<i data-lucide="check" class="w-3 h-3"></i> Saved just now`
-                        : `<i data-lucide="clock" class="w-3 h-3"></i> Saved ${mins}m ago`;
+                        ? `<i data-lucide="check" class="w-4 h-4"></i><span class="hidden sm:inline">Saved just now</span>`
+                        : `<i data-lucide="check" class="w-4 h-4"></i><span class="hidden sm:inline">Saved ${mins}m ago</span>`;
                     if(typeof lucide !== 'undefined') lucide.createIcons();
                 }, 60000);
             }
         }
     } catch (e) {
         showToast(saveErrorMessage(e), "error");
+    } finally {
+        _savesInFlight = Math.max(0, _savesInFlight - 1);
     }
 };
 
@@ -2058,6 +2230,9 @@ window.saveSupervisorAssessment = async function() {
     if (state.isDemoMode) { showToast('Demo: shown here only, nothing is saved.', 'info'); return true; }
     if (!state.isSupervisorViewing || !state.supervisorTargetUid || !state.currentProjectId || !state.projectData) return false;
     if (!db) { showToast("Database not connected. Changes not saved.", "warning"); return false; }
+    // Offline the database never answers, so the button used to do nothing
+    // visible and the sign-off appeared later without warning. Refuse plainly.
+    if (navigator.onLine === false) { showToast('You are offline, so this was not saved. Try again when you are connected.', 'error'); return false; }
     try {
         // Only the supervisor-owned fields: traineeSeenAt belongs to the trainee,
         // and writing our (possibly older) copy of it would resurrect their badge.
@@ -2084,14 +2259,8 @@ window.saveSupervisorAssessment = async function() {
             cached._data = { ...(cached._data || {}), assessment: { ...((cached._data || {}).assessment || {}), ...supervisorFields } };
             Object.assign(cached, summariseProject(cached._data));
         }
-        const s = document.getElementById('save-status');
-        if (s) {
-            window._lastSavedAt = Date.now();
-            s.innerHTML = `<i data-lucide="check-circle" class="w-4 h-4"></i> Saved`;
-            s.classList.remove('opacity-0', 'text-slate-400');
-            s.classList.add('text-emerald-600', 'flex', 'items-center', 'gap-1', 'text-xs', 'font-medium');
-            if (typeof lucide !== 'undefined') lucide.createIcons();
-        }
+        window._lastSavedAt = Date.now();
+        setSaveStatus('saved');
         return true;
     } catch (e) {
         showToast(saveErrorMessage(e), "error");
@@ -2100,7 +2269,7 @@ window.saveSupervisorAssessment = async function() {
 };
 
 // Quick-add data point from dashboard widget
-window.quickAddDataPoint = async function() {
+window.quickAddDataPoint = async function(confirmed) {
     if (!state.projectData || state.isReadOnly) return;
     const dateEl = document.getElementById('quick-add-date');
     const valEl = document.getElementById('quick-add-value');
@@ -2120,11 +2289,15 @@ window.quickAddDataPoint = async function() {
     }
     valEl?.classList.remove('border-red-400');
     valEl?.removeAttribute('aria-invalid');
+    const doubt = confirmed === true ? '' : unusualPointMessage(state.projectData.chartData, date, value);
+    if (doubt) { window.showConfirmDialog(doubt, () => window.quickAddDataPoint(true), 'Add anyway', 'Check this point'); return; }
     const grade = phaseEl?.value || '';
     if (!Array.isArray(state.projectData.chartData)) state.projectData.chartData = [];
     state.projectData.chartData.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), date, value, grade, note: '' });
     state.projectData.chartData.sort((a, b) => String(a.date).localeCompare(String(b.date)));
-    if (window.saveData) await window.saveData();
+    // Not awaited: offline the database never answers, and the screen used to
+    // sit unchanged, so people tapped again and added the point twice.
+    if (window.saveData) window.saveData();
     showToast(`Added ${value} on ${formatUkDate(date)}`, 'success');
     // Reset value input, keep date
     if (valEl) valEl.value = '';
@@ -2466,7 +2639,11 @@ if (auth) {
                     if (user.displayName) profile.displayName = user.displayName;
                     profileSaved = setDoc(doc(db, 'qipUsers', user.uid), profile, { merge: true }).catch(e => console.warn('[Profile] auto-save:', e));
                 }
-                loadProjectList();
+                const place = /[?&]action=/.test(window.location.search) ? null : placeToResume(user);
+                if (place) {
+                    window._howtoAutoShown = true; // a refresh, not a new visit
+                    window.openProject(place.pid, place.view);
+                } else loadProjectList();
                 checkQIPLeadStatus(user);
                 checkSupervisorStatus();
                 // The installed app's "New Project" shortcut (manifest.json) opens /?action=new
@@ -3405,7 +3582,7 @@ window.updateSupervisorNavBadge = function() {
     badge.classList.toggle('hidden', !unseen || state.isSupervisorViewing);
 };
 
-window.openProject = (id) => {
+window.openProject = (id, view = 'dashboard') => {
     leaveProjectContext();
     state.currentProjectId = id;
 
@@ -3471,7 +3648,7 @@ window.openProject = (id) => {
                 const topBar = document.getElementById('top-bar');
                 if(topBar) topBar.classList.remove('hidden');
                 if (window.applyProgressiveNavDisclosure) window.applyProgressiveNavDisclosure();
-                window.router('dashboard');
+                window.router(document.getElementById('view-' + view) ? view : 'dashboard');
             } else {
                 // Subsequent snapshots (live updates): re-render current view
                 let currentView = document.querySelector('.view-section:not(.hidden)');
@@ -3500,6 +3677,43 @@ window.openProject = (id) => {
         showToast("Connection error: " + error.message, "error");
     });
 };
+// An update from another device is being held and this screen is about to save:
+// combine the two first. PDSA cycles, data points and other lists are saved as
+// one piece, so saving this screen's copy as it stood used to wipe whatever the
+// other device had just changed in the same list, without a word.
+let rerenderWhenIdle = false;
+function mergeHeldUpdate() {
+    if (!heldUpdate || !state.projectData || !state._serverBase) return;
+    const theirs = normaliseProjectData(JSON.parse(JSON.stringify(heldUpdate.data())));
+    heldUpdate = null;
+    const base = {};
+    Object.keys(state._serverBase).forEach(k => { base[k] = JSON.parse(state._serverBase[k]); });
+    const mine = JSON.parse(JSON.stringify(withoutSupervisorFields(state.projectData)));
+    const theirWork = withoutSupervisorFields(theirs);
+    const { value, conflict, removed } = mergeChanges(base, mine, theirWork);
+    const differs = stableJson({ ...value, meta: null }) !== stableJson({ ...mine, meta: null });
+    keepSupervisorFields(theirs, value); // comments and sign-off are the supervisor's
+    // The flat PDSA list is only a copy of the cycles inside the change ideas.
+    if ((value.changeIdeas || []).length) value.pdsa = value.changeIdeas.flatMap(i => i.pdsaCycles || []);
+    state.projectData = normaliseProjectData(value);
+    setServerBase(theirs);
+    state._historyBase = JSON.stringify(state.projectData);
+    if (conflict) showToast('This project was changed on another device too. Where both changed the same box, the words on this screen were kept.', 'warning');
+    else if (differs) showToast('Changes made on another device have been added to this project.', 'info');
+    // Redraw once nobody is typing; at once if a row has gone, because the
+    // boxes on screen find their row by its position.
+    if (removed || !isTypingInProject()) setTimeout(rerenderCurrentView, 0); else rerenderWhenIdle = true;
+}
+function rerenderCurrentView() {
+    rerenderWhenIdle = false;
+    const v = document.querySelector('.view-section:not(.hidden)');
+    if (!v || !state.projectData || v.id === 'view-projects') return;
+    if (v.id === 'view-pdsa' && window.rerenderPDSAKeepingOpen) window.rerenderPDSAKeepingOpen();
+    else window.router(v.id.replace('view-', ''));
+}
+document.addEventListener('focusout', () => setTimeout(() => {
+    if (rerenderWhenIdle && !_saveDebounceTimer && !isTypingInProject()) rerenderCurrentView();
+}, 0));
 // True while the cursor is in a box on one of the project pages.
 let heldUpdateListening = false;
 let heldUpdate = null;        // the latest update from elsewhere that is waiting

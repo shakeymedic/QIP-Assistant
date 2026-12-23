@@ -232,6 +232,13 @@ const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 
 // "2025-10-05" → "5 Oct 2025" (or "5 Oct 25" with short=true). Anything that
 // isn't an ISO date is returned unchanged so nothing is ever hidden.
+// Today's date where the user is, as YYYY-MM-DD. (toISOString() gives the UTC
+// date, which is yesterday between midnight and 1 am in British Summer Time.)
+export function todayLocalIso(now = new Date()) {
+    const p = n => String(n).padStart(2, '0');
+    return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+}
+
 export function formatUkDate(iso, short = false) {
     const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (!m) return String(iso || '');

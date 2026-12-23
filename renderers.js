@@ -9,7 +9,7 @@ import {
 import { runFullAIAssessment, runSectionAI } from "./ai-review.js";
 import { renderGreenCalculator, calculateCarbonSavings } from "./green-calculator.js";
 import { renderSurveys } from "./surveys.js";
-import { primaryChartData, computeReadiness, baselineMedian, formatUkDate, withUnit, chooseBaseline } from "./project-metrics.js";
+import { primaryChartData, computeReadiness, baselineMedian, formatUkDate, withUnit, chooseBaseline, todayLocalIso } from "./project-metrics.js";
 import { renderDataTable, refreshEntryForm } from "./data-entry.js";
 import { renderEMQIATForm, emqiatPlainText } from "./emqiat.js";
 import { assessEmqiat } from "./emqiat-shared.js";
@@ -205,7 +205,7 @@ export function renderDashboard() {
     // Pre-fill Quick-add date with today
     const qaDate = document.getElementById('quick-add-date');
     if (qaDate && !qaDate.value) {
-        qaDate.value = new Date().toISOString().split('T')[0];
+        qaDate.value = todayLocalIso();
     }
     // Default the phase to Baseline until data exist, then to the phase of the latest point
     const qaPhase = document.getElementById('quick-add-phase');
@@ -1604,6 +1604,8 @@ function rerenderPDSAKeepingOpen() {
     open.forEach(id => document.getElementById(id)?.classList.remove('hidden'));
     window.scrollTo(0, y);
 }
+
+window.rerenderPDSAKeepingOpen = rerenderPDSAKeepingOpen;
 
 export function updateChangeIdea(ideaIdx, field, value) {
     const idea = state.projectData.changeIdeas?.[ideaIdx];
@@ -3838,8 +3840,20 @@ export function openSmartAimBuilder() {
     modal.classList.add('flex');
 }
 
-export function saveConstructedSmartAim() {
+export function saveConstructedSmartAim(confirmed) {
     const aim = document.getElementById('smart-preview').textContent;
+    if (!(document.getElementById('smart-measure').value || '').trim()) {
+        showToast('Type what you are measuring first, so the aim says something.', 'error');
+        document.getElementById('smart-measure').focus();
+        return;
+    }
+    // The builder starts blank, so saving used to replace an aim that was
+    // already written without a word. Ask first.
+    const current = ((state.projectData && state.projectData.checklist && state.projectData.checklist.aim) || '').trim();
+    if (current && current !== aim && confirmed !== true && window.showConfirmDialog) {
+        window.showConfirmDialog(`Replace your current aim with this one? Your current aim is: "${current.length > 160 ? current.slice(0, 160) + '…' : current}"`, () => saveConstructedSmartAim(true), 'Replace aim', 'Replace your aim?');
+        return;
+    }
     const aimInput = document.getElementById('check-aim');
     if(aimInput) aimInput.value = aim;
     const wizardAim = document.getElementById('onboarding-aim');

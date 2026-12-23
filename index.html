@@ -497,8 +497,8 @@
                                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                             </button>
                         </div>
-                        <span id="demo-watermark" class="hidden flex-shrink-0 bg-amber-500 text-white px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap" title="Demo mode: nothing you change is saved">DEMO</span>
-                        <span id="save-status" class="text-xs text-emerald-600 font-bold transition-opacity opacity-0 hidden sm:flex items-center gap-1">
+                        <span id="demo-watermark" class="hidden flex-shrink-0 bg-amber-500 text-white px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap" title="Demo mode: nothing you change is saved">DEMO<span class="hidden md:inline">: nothing is saved</span></span>
+                        <span id="save-status" role="status" aria-live="polite" class="text-xs text-emerald-600 font-bold transition-opacity opacity-0 flex flex-shrink-0 items-center gap-1 whitespace-nowrap">
                             <i data-lucide="check" class="w-3 h-3"></i> Saved
                         </span>
                     </div>
@@ -1307,7 +1307,7 @@
         <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl p-6 flex flex-col max-h-[90vh]">
             <div class="flex justify-between items-center mb-4 border-b pb-2">
                 <h3 class="text-xl font-bold text-slate-800">Set up your project</h3>
-                <button aria-label="Close Onboarding Modal" onclick="document.getElementById('onboarding-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-800">
+                <button aria-label="Close Onboarding Modal" onclick="window.closeOnboarding()" class="text-slate-400 hover:text-slate-800">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>

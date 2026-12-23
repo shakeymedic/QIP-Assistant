@@ -59,6 +59,7 @@ const visibleView = page => page.evaluate(() => document.querySelector('.view-se
 
 async function signIn(page, email) {
     await page.goto(`${BASE}/index.html`, { waitUntil: 'load' });
+    await page.evaluate(() => { window._howtoAutoShown = true; }); // the first-visit guide can open late and cover the page
     await page.fill('#email', email);
     await page.fill('#password', PASSWORD);
     await page.click('#auth-form button[type="submit"]');
@@ -110,6 +111,127 @@ test('a trainee creates a project and what they type is saved', async () => {
     assert.equal(saved.meta.title, 'Browser test sepsis project');
 });
 
+test('text is saved while it is being typed, without leaving the box', async () => {
+    await T.page.evaluate(() => { window.closeOnboarding(); window.router('checklist'); });
+    await T.page.click('#check-problem');
+    await T.page.keyboard.type('Typed and never left the box.');
+    assert.match(await T.page.evaluate(() => document.getElementById('save-status').innerText), /Saving/, 'the status says a save is waiting');
+    await T.page.waitForTimeout(5000);
+    assert.equal(await T.page.evaluate(() => document.activeElement.id), 'check-problem', 'the cursor is still in the box');
+    let saved = await serverCopy(T.page, `users/${tUid}/projects/${pid}`);
+    assert.equal(saved.checklist.problem_desc, 'Typed and never left the box.');
+    assert.match(await T.page.evaluate(() => document.getElementById('save-status').innerText), /Saved/);
+    // Typing goes on in the same box and is saved again.
+    await T.page.keyboard.type(' More.');
+    await T.page.waitForTimeout(5000);
+    saved = await serverCopy(T.page, `users/${tUid}/projects/${pid}`);
+    assert.equal(saved.checklist.problem_desc, 'Typed and never left the box. More.');
+    assert.equal(await T.page.evaluate(() => document.getElementById('check-problem').value), 'Typed and never left the box. More.');
+});
+
+test('text being typed is saved at once when the page is hidden', async () => {
+    await T.page.click('#check-context');
+    await T.page.keyboard.type('Phone locked mid-sentence');
+    await T.page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        delete document.visibilityState;
+    });
+    await T.page.waitForTimeout(1200);
+    const saved = await serverCopy(T.page, `users/${tUid}/projects/${pid}`);
+    assert.equal(saved.checklist.problem_context, 'Phone locked mid-sentence');
+    await T.page.locator('#check-context').blur();
+});
+
+test('the save status shows on a phone-sized screen', async () => {
+    await T.page.setViewportSize({ width: 390, height: 844 });
+    const shown = await T.page.evaluate(() => { const r = document.getElementById('save-status').getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right <= window.innerWidth; });
+    await T.page.setViewportSize({ width: 1366, height: 900 });
+    assert.equal(shown, true);
+});
+
+test('closing the set-up wizard keeps the step being typed', async () => {
+    await T.page.evaluate(() => window.startOnboarding(2));
+    await T.page.fill('#onboarding-problem', 'Wizard text typed, then closed with Escape.');
+    await T.page.keyboard.press('Escape');
+    await T.page.waitForTimeout(2500);
+    assert.equal(await T.page.evaluate(() => document.getElementById('onboarding-modal').classList.contains('hidden')), true);
+    const saved = await serverCopy(T.page, `users/${tUid}/projects/${pid}`);
+    assert.equal(saved.checklist.problem_desc, 'Wizard text typed, then closed with Escape.');
+});
+
+test('offline, a quick-added data point shows at once and is not doubled', async () => {
+    await T.page.evaluate(() => window.router('dashboard'));
+    await T.ctx.setOffline(true);
+    await T.page.fill('#quick-add-value', '42');
+    await T.page.evaluate(() => { window.quickAddDataPoint(); });
+    await T.page.waitForTimeout(800);
+    assert.equal(await T.page.evaluate(() => document.getElementById('quick-add-value').value), '', 'the value box is cleared');
+    assert.equal(await appState(T.page, s => s.projectData.chartData.length), 1);
+    assert.match(await lastToast(T.page), /Added 42/);
+    assert.match(await T.page.evaluate(() => document.getElementById('save-status').getAttribute('aria-label')), /offline/i);
+    await T.ctx.setOffline(false);
+    await T.page.waitForTimeout(4000);
+    const saved = await serverCopy(T.page, `users/${tUid}/projects/${pid}`);
+    assert.equal(saved.chartData.length, 1, 'the point reaches the database on reconnecting');
+});
+
+test('a repeated point is questioned before it is added', async () => {
+    await T.page.evaluate(() => window.router('dashboard'));
+    await T.page.fill('#quick-add-value', '42');
+    await T.page.evaluate(() => { window.quickAddDataPoint(); });
+    await T.page.waitForSelector('#confirm-modal:not(.hidden)');
+    assert.match(await T.page.innerText('#confirm-modal'), /already have a point of 42/);
+    await T.page.keyboard.press('Escape');
+    assert.equal(await appState(T.page, s => s.projectData.chartData.length), 1);
+    await T.page.fill('#quick-add-value', '');
+});
+
+test('two devices editing different PDSA cycles at once both keep their work', async () => {
+    await T.page.evaluate(async () => {
+        const { state } = await import('/state.js');
+        state.projectData.changeIdeas = [{ id: 'ci-1', title: 'Prompt', description: '', driverLink: '', status: 'active',
+            pdsaCycles: ['a', 'b', 'c'].map(id => ({ id, title: 'Cycle ' + id, plan: '', do: '', study: '', act: '', status: 'planning' })) }];
+        await window.saveData();
+    });
+    const P = await open();
+    await signIn(P.page, tEmail);
+    await P.page.evaluate(id => window.openProject(id), pid);
+    await P.page.waitForFunction(async () => ((await import('/state.js')).state.projectData?.changeIdeas || []).length === 1, null, { timeout: 20000 });
+    await T.page.evaluate(() => { window.router('pdsa'); document.querySelectorAll('#pdsa-container [id^="cycle-body-"], #pdsa-container [id^="ci-body-"]').forEach(x => x.classList.remove('hidden')); });
+    const box = T.page.locator('textarea[onchange*="updateCycleInIdea(0"][onchange*="\'study\'"]').first();
+    await box.click();
+    await T.page.keyboard.type('Laptop study');
+    await P.page.evaluate(async () => { window.updateCycleInIdea(0, 2, 'study', 'Phone study'); });
+    await T.page.waitForTimeout(1200);
+    await box.blur();
+    await T.page.waitForTimeout(3000);
+    const studies = d => d.changeIdeas[0].pdsaCycles.map(c => c.study);
+    assert.deepEqual(studies(await serverCopy(T.page, `users/${tUid}/projects/${pid}`)), ['Laptop study', '', 'Phone study']);
+    assert.deepEqual(studies({ changeIdeas: await appState(T.page, s => s.projectData.changeIdeas) }), ['Laptop study', '', 'Phone study'], 'the laptop screen shows both');
+    assert.deepEqual(studies({ changeIdeas: await appState(P.page, s => s.projectData.changeIdeas) }), ['Laptop study', '', 'Phone study'], 'and so does the phone');
+    assert.deepEqual(P.errors, []);
+    await P.ctx.close();
+});
+
+test('Back goes to the previous page and shuts dialogs, and a refresh reopens the project', async () => {
+    await T.page.evaluate(() => { window.router('dashboard'); window.router('data'); window.router('team'); });
+    await T.page.goBack();
+    assert.equal(await visibleView(T.page), 'view-data');
+    await T.page.evaluate(() => window.openGlobalSettings());
+    await T.page.waitForTimeout(300);
+    await T.page.goBack();
+    await T.page.waitForTimeout(300);
+    assert.equal(await visibleView(T.page), 'view-data', 'Back with a dialog open stays on the page');
+    assert.equal(await T.page.evaluate(() => document.getElementById('global-settings-modal')?.classList.contains('hidden') ?? 'no such dialog'), true);
+    await T.page.reload({ waitUntil: 'load' });
+    await T.page.waitForFunction(async () => !!(await import('/state.js')).state.projectData, null, { timeout: 20000 });
+    await T.page.waitForTimeout(500);
+    assert.equal(await appState(T.page, s => s.currentProjectId), pid);
+    assert.equal(await visibleView(T.page), 'view-data');
+    assert.equal(await T.page.evaluate(() => document.getElementById('howto-modal')?.classList.contains('hidden') ?? true), true, 'the Quick Guide does not cover it');
+});
+
 test('the trainee adds a supervisor and switches the share link on', async () => {
     await T.page.evaluate(() => window.openGlobalSettings());
     await T.page.fill('#settings-supervisor-email', sEmail.toUpperCase());
@@ -144,6 +266,27 @@ test('the supervisor can comment and sign off, but cannot change the trainee\'s 
     assert.equal(saved.assessment.signedOffGmc, '1234567');
     assert.equal(saved.assessment.supervisorComments, 'Good progress. Add a balancing measure.');
     assert.match(await lastToast(S.page), /Sign-off recorded in QIP Assist/);
+});
+
+test('a supervisor\'s unsaved comment survives a look at another page, and nothing is saved offline', async () => {
+    await S.page.fill('#sup-comments', 'Draft comment, not saved yet.');
+    await S.page.evaluate(() => window.router('data'));
+    await S.page.waitForTimeout(500);
+    await S.page.evaluate(() => window.router('supervisor'));
+    await S.page.waitForSelector('#sup-comments');
+    assert.equal(await S.page.inputValue('#sup-comments'), 'Draft comment, not saved yet.');
+    await S.ctx.setOffline(true);
+    await S.page.evaluate(() => { window.saveSupervisorComments(); });
+    await S.page.waitForTimeout(800);
+    assert.match(await lastToast(S.page), /offline, so this was not saved/);
+    await S.ctx.setOffline(false);
+    await S.page.waitForTimeout(1500);
+    const saved = await serverCopy(T.page, `users/${tUid}/projects/${pid}`);
+    assert.equal(saved.assessment.supervisorComments, 'Good progress. Add a balancing measure.', 'the saved comment is unchanged');
+    assert.equal(await S.page.inputValue('#sup-comments'), 'Draft comment, not saved yet.', 'and the draft is still on screen');
+    await S.page.fill('#sup-comments', 'Good progress. Add a balancing measure.');
+    await S.page.evaluate(() => window.saveSupervisorComments());
+    await S.page.waitForTimeout(1500);
 });
 
 test('a trainee cannot forge a sign-off, on an existing project or a new one', async () => {
@@ -182,6 +325,32 @@ test('the export libraries are fetched only when someone exports', async () => {
     const ok = await T.page.evaluate(async () => (await import('/export-libs.js')).loadExportLib('html2canvas'));
     assert.equal(ok, true, 'html2canvas loads on demand and passes its fingerprint check');
     assert.equal(await T.page.evaluate(() => typeof window.html2canvas), 'function');
+});
+
+test('an imported project can be restored from a backup, and a second import is marked', async () => {
+    const backup = await appState(T.page, s => JSON.stringify(s.projectData));
+    const importFile = async (mode) => {
+        await T.page.evaluate(m => window.triggerImportProject(m), mode);
+        await T.page.setInputFiles('#project-upload-input', { name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
+    };
+    await importFile('new');
+    await T.page.waitForFunction(async ([p]) => { const s = (await import('/state.js')).state; return s.currentProjectId && s.currentProjectId !== p && !!s.projectData; }, [pid], { timeout: 20000 });
+    await T.page.waitForTimeout(1500);
+    const importedId = await appState(T.page, s => s.currentProjectId);
+    let copy = await serverCopy(T.page, `users/${tUid}/projects/${importedId}`);
+    assert.match(copy.meta.title, /^Browser test sepsis project \(imported /, 'a copy with the same title says it was imported');
+    assert.equal(copy.assessment.signedOff, undefined, 'the sign-off is not copied');
+    await importFile('replace');
+    await T.page.click('#confirm-modal-btn');
+    await T.page.waitForFunction(() => [...document.querySelectorAll('#toast-container > div')].some(t => /restored from backup|Could not restore/.test(t.innerText)), null, { timeout: 20000 });
+    assert.match(await lastToast(T.page), /Project restored from backup/);
+    copy = await serverCopy(T.page, `users/${tUid}/projects/${importedId}`);
+    assert.equal(copy.meta.title, 'Browser test sepsis project');
+    await T.page.evaluate(async ([sdk, p]) => { const f = await import(sdk); await f.deleteDoc(f.doc(window.__db, p)); }, [FS_SDK, `users/${tUid}/projects/${importedId}`]);
+    await T.page.waitForFunction(async () => (await import('/state.js')).state.currentProjectId === null, null, { timeout: 20000 });
+    await T.page.evaluate(p => window.openProject(p), pid);
+    await T.page.waitForFunction(async ([p]) => { const s = (await import('/state.js')).state; return s.currentProjectId === p && !!s.projectData; }, [pid], { timeout: 20000 });
+    await T.page.waitForTimeout(1000);
 });
 
 test('a project deleted on another device closes with a message', async () => {
