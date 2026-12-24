@@ -6,7 +6,7 @@ import { renderEMQIATForm } from "./emqiat.js";
 import { assessEmqiat } from "./emqiat-shared.js";
 import { db } from "./config.js";
 import { logProjectAccessEvent } from "./audit-log.js";
-import { computeReadiness, allMeasurePoints, lastActivityDate } from "./project-metrics.js";
+import { computeReadiness, allMeasurePoints, lastActivityDate, reviewRequest, isoAfter, formatUkDate } from "./project-metrics.js";
 
 // ─── Supervisor Overview (shown instead of project list) ─────────────────────
 const supView = { q: '', filter: 'all', sort: 'pending' };
@@ -14,6 +14,7 @@ let supLast = { container: null, projects: [], opts: {} };
 
 const SUP_FILTERS = [
     { key: 'all', label: 'All', test: () => true },
+    { key: 'asked', label: 'Review asked for', test: p => !!p._reviewAskedAt },
     { key: 'pending', label: 'Not signed off', test: p => !p._signedOff && !p._unavailable },
     { key: 'signed', label: 'Signed off', test: p => !!p._signedOff },
     { key: 'attention', label: 'Stalled', test: p => isStalled(p) }
@@ -35,6 +36,8 @@ function supCardHtml(proj) {
         ? `<span class="inline-flex items-center gap-1 bg-red-100 text-red-700 text-[11px] font-bold px-2 py-0.5 rounded-full"><i data-lucide="alert-circle" class="w-3 h-3"></i> Unavailable</span>`
         : proj._signedOff
             ? `<span class="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 text-[11px] font-bold px-2 py-0.5 rounded-full" title="${escapeHtml(proj._signedOffBy ? 'Signed off by ' + proj._signedOffBy + (proj._signedOffDate ? ' on ' + proj._signedOffDate : '') : '')}"><i data-lucide="check-circle" class="w-3 h-3"></i> Signed off${proj._signedOffDate ? ' ' + escapeHtml(proj._signedOffDate) : ''}</span>`
+            : proj._reviewAskedAt
+                ? `<span class="inline-flex items-center gap-1 bg-purple-100 text-purple-800 text-[11px] font-bold px-2 py-0.5 rounded-full"><i data-lucide="hand" class="w-3 h-3"></i> Review asked for ${escapeHtml(formatUkDate(proj._reviewAskedAt))}</span>`
             : stalled
                 ? `<span class="inline-flex items-center gap-1 bg-amber-100 text-amber-800 text-[11px] font-bold px-2 py-0.5 rounded-full" title="No activity for ${STALLED_DAYS}+ days"><i data-lucide="clock-alert" class="w-3 h-3"></i> Stalled</span>`
                 : `<span class="inline-flex items-center gap-1 bg-indigo-100 text-indigo-700 text-[11px] font-bold px-2 py-0.5 rounded-full"><i data-lucide="activity" class="w-3 h-3"></i> In progress</span>`;
@@ -65,6 +68,7 @@ function supCardHtml(proj) {
                 <div class="bg-slate-50 rounded-lg p-2"><div class="font-bold text-slate-800">${proj._pdsaCount || 0}</div><div class="text-[10px] text-slate-400">PDSA cycles</div></div>
                 <div class="bg-slate-50 rounded-lg p-2"><div class="font-bold text-slate-800">${proj._teamCount || 0}</div><div class="text-[10px] text-slate-400">Team</div></div>
             </div>
+            ${proj._reviewNote ? `<p class="text-xs text-slate-700 bg-purple-50 border border-purple-200 rounded-lg p-2 mb-3 break-words whitespace-pre-line">${escapeHtml(proj._reviewNote)}</p>` : ''}
             ${proj._unavailable ? `<p class="text-xs text-slate-600 mb-3">${UNAVAILABLE_NOTE}</p>` : ''}
             <div class="grid grid-cols-2 gap-2 mt-auto">
                 <button onclick="window.viewSupervisedProjectReadOnly(${proj._idx})" ${proj._unavailable ? 'disabled' : ''}
@@ -110,6 +114,7 @@ export function renderSupervisorOverview(container, supervisedProjects, opts = {
     const signedOffCount = all.filter(p => p._signedOff).length;
     const pendingCount = all.filter(p => !p._signedOff && !p._unavailable).length;
     const stalledCount = all.filter(isStalled).length;
+    const askedCount = all.filter(p => p._reviewAskedAt).length;
     const stat = (n, label, filter) => `
         <button onclick="window.supSetFilter('${filter}')" class="bg-white/10 hover:bg-white/20 rounded-xl p-3 text-center transition-colors ${supView.filter === filter ? 'ring-2 ring-white/70' : ''}">
             <div class="text-2xl font-bold">${n}</div>
@@ -137,7 +142,8 @@ export function renderSupervisorOverview(container, supervisedProjects, opts = {
                         </div>
                     </div>
                     ${total ? `
-                    <div class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 role-stats">
+                    <div class="mt-5 grid grid-cols-2 sm:grid-cols-5 gap-3 role-stats">
+                        ${stat(askedCount, 'Review asked for', 'asked')}
                         ${stat(total, 'Total projects', 'all')}
                         ${stat(pendingCount, 'Not signed off', 'pending')}
                         ${stat(signedOffCount, 'Signed off', 'signed')}
@@ -157,7 +163,7 @@ export function renderSupervisorOverview(container, supervisedProjects, opts = {
                         ${SUP_FILTERS.map(f => `<button onclick="window.supSetFilter('${f.key}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${supView.filter === f.key ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${f.label}</button>`).join('')}
                     </div>
                     <select onchange="window.supSetSort(this.value)" aria-label="Sort projects" class="border border-slate-200 rounded-lg text-sm px-2 py-2 bg-white">
-                        ${[['pending', 'Not signed off first'], ['recent', 'Most recently active'], ['readiness-desc', 'Readiness: high to low'], ['title', 'Title A–Z'], ['trainee', 'Trainee A–Z']]
+                        ${[['pending', 'Review asked for, then not signed off'], ['recent', 'Most recently active'], ['readiness-desc', 'Readiness: high to low'], ['title', 'Title A–Z'], ['trainee', 'Trainee A–Z']]
                             .map(([k, l]) => `<option value="${k}" ${supView.sort === k ? 'selected' : ''}>${l}</option>`).join('')}
                     </select>
                 </div>
@@ -278,12 +284,19 @@ export function renderSupervisorDashboard() {
         ? `Signed off by ${escapeHtml(assessment.signedOffBy || 'supervisor')}${assessment.signedOffGmc ? ' (GMC ' + escapeHtml(assessment.signedOffGmc) + ')' : ''}${assessment.signedOffDate ? ' on ' + escapeHtml(assessment.signedOffDate) : ''}`
         : '';
 
+    const asked = reviewRequest(projectData);
     let reviewSection;
     if (isSupervisor) {
         const accountEmail = state.currentUser ? escapeHtml(state.currentUser.email || 'this account') : 'Not signed in';
         reviewSection = `
             <div class="mb-6 p-4 bg-blue-50 border border-blue-200 rounded" data-readonly-allow>
                 <h3 class="font-bold text-blue-800 mb-3">Your review</h3>
+                ${asked && asked.waiting ? `
+                <div id="review-asked" class="bg-purple-50 border border-purple-200 rounded-lg p-3 mb-3 text-sm text-slate-800">
+                    <p class="font-bold">The trainee asked for your review on ${escapeHtml(formatUkDate(asked.at))}.</p>
+                    ${asked.note ? `<p class="mt-1 break-words whitespace-pre-line">${escapeHtml(asked.note)}</p>` : ''}
+                    <p class="mt-1 text-xs text-slate-600">Saving comments or recording a sign-off answers the request.</p>
+                </div>` : ''}
                 <label for="sup-comments" class="sr-only">Supervisor comments</label>
                 <textarea id="sup-comments" class="w-full border border-slate-300 rounded p-3 mb-3 text-sm md:text-base" rows="4" oninput="window.keepSupervisorDraft(this.value)" placeholder="Supervisor comments regarding progress against the 2025 curriculum requirements...">${escapeHtml(supervisorCommentDraft() ?? assessment.supervisorComments)}</textarea>
                 ${supervisorCommentDraft() != null && supervisorCommentDraft() !== (assessment.supervisorComments || '') ? '<p class="text-xs text-amber-700 font-medium -mt-2 mb-3">These comments are not saved yet. Press Save Comments to keep them.</p>' : ''}
@@ -323,7 +336,7 @@ export function renderSupervisorDashboard() {
                     <i data-lucide="clock" class="w-5 h-5 shrink-0 mt-0.5"></i>
                     <div class="min-w-0 break-words"><strong>Not yet signed off.</strong> ${withdrawn ? withdrawn + ' ' : ''}${isOwner
                         ? (supervisors.length
-                            ? `Waiting for <strong>${supervisors.map(escapeHtml).join(', ')}</strong> to review it. They sign in to QIP Assist with that email to comment and sign off. No email is sent, so let them know when you are ready.`
+                            ? `Waiting for <strong>${supervisors.map(escapeHtml).join(', ')}</strong> to review it. They sign in to QIP Assist with that email to comment and sign off. They can see it at any time; ask for a review when you are ready for one.`
                             : 'Your supervisor signs off from their own account. Add their email in the <strong>Your supervisors</strong> box below, then they can review this form and sign off.')
                         : 'Only the trainee\'s named Clinical or Educational Supervisor can sign off this project.'}</div>
                </div>`;
@@ -332,6 +345,7 @@ export function renderSupervisorDashboard() {
                 <h3 class="font-bold text-blue-800 mb-3">Supervisor Review</h3>
                 ${comments}
                 <div class="border-t border-blue-200 pt-4 mt-4">${status}</div>
+                ${isOwner && supervisors.length && !assessment.signedOff ? reviewRequestBox(projectData, supervisors, asked) : ''}
                 ${isOwner ? '<div id="slo11-supervisors" class="border-t border-blue-200 pt-4 mt-4"></div>' : ''}
             </div>`;
     }
@@ -365,6 +379,48 @@ export function renderSupervisorDashboard() {
         window.renderQIPLeadPanelFn();
     }
 }
+
+// "Ask for a review", for the trainee. The request shows in the supervisor's
+// overview; the app sends no email, so it offers a ready-made one.
+function reviewRequestBox(d, supervisors, asked) {
+    const who = supervisors.length > 1 ? 'your supervisors' : 'your supervisor';
+    if (asked && asked.waiting) {
+        const subject = `QIP review: ${d.meta?.title || 'Untitled QIP'}`;
+        const body = `Hello,\n\nPlease could you review my QIP, "${d.meta?.title || 'Untitled QIP'}", in QIP Assist?\n\n${asked.note ? asked.note + '\n\n' : ''}Sign in at ${location.origin} with this email address and open the Supervisor Overview.\n\nThank you.`;
+        const mail = `mailto:${supervisors.map(encodeURIComponent).join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        return `
+            <div id="review-request" class="bg-purple-50 border border-purple-200 rounded-lg p-4 mt-3 text-sm text-slate-800">
+                <p class="font-bold">You asked for a review on ${escapeHtml(formatUkDate(asked.at))}.</p>
+                ${asked.note ? `<p class="mt-1 break-words whitespace-pre-line">${escapeHtml(asked.note)}</p>` : ''}
+                <p class="mt-1 text-slate-600">${supervisors.length > 1 ? 'They' : 'Your supervisor'} will see this on signing in to QIP Assist. The app sends no email, so let them know yourself.</p>
+                <div class="flex flex-wrap gap-2 mt-3">
+                    <a href="${escapeHtml(mail)}" class="bg-rcem-purple text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-indigo-800 inline-flex items-center gap-2"><i data-lucide="mail" class="w-4 h-4"></i> Write them an email</a>
+                    <button type="button" onclick="window.withdrawReviewRequest()" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-bold hover:bg-slate-50">Withdraw the request</button>
+                </div>
+            </div>`;
+    }
+    return `
+        <div id="review-request" class="bg-white border border-slate-200 rounded-lg p-4 mt-3">
+            <label for="review-note" class="block text-sm font-bold text-slate-800 mb-1">Ask ${who} for a review</label>
+            <p class="text-xs text-slate-600 mb-2">${asked ? `Your last request, on ${escapeHtml(formatUkDate(asked.at))}, has been answered. ` : ''}Say what you would like them to look at (optional). No patient details.</p>
+            <textarea id="review-note" rows="2" maxlength="500" class="w-full border border-slate-300 rounded-lg p-2 text-sm mb-2" placeholder="e.g. Is my aim specific enough before I start the baseline?"></textarea>
+            <button type="button" id="review-ask-btn" onclick="window.askForReview()" class="bg-rcem-purple text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-indigo-800 inline-flex items-center gap-2"><i data-lucide="hand" class="w-4 h-4"></i> Ask for a review</button>
+        </div>`;
+}
+
+let reviewSaving = false; // a double tap must not send it twice
+async function changeReviewRequest(note, done) {
+    if (reviewSaving) return;
+    reviewSaving = true;
+    try {
+        if (!(await window.saveReviewRequest(note))) return;
+        renderSupervisorDashboard();
+        document.getElementById('review-request')?.scrollIntoView({ block: 'center' });
+        if (!state.isDemoMode) showToast(done, 'success');
+    } finally { reviewSaving = false; }
+}
+window.askForReview = () => changeReviewRequest(document.getElementById('review-note')?.value || '', 'Review asked for. The app sends no email, so let your supervisor know.');
+window.withdrawReviewRequest = () => changeReviewRequest(null, 'Request withdrawn.');
 
 // Where things stand, and a way down this long page, for the trainee.
 function signOffIndex(data, signedOffLine) {
@@ -433,7 +489,7 @@ const clearSupervisorDraft = () => { state._supCommentDraft = null; };
 
 async function persistAssessment(before) {
     if (state.projectData && state.projectData.assessment) {
-        state.projectData.assessment.lastSupervisorActivityAt = new Date().toISOString();
+        state.projectData.assessment.lastSupervisorActivityAt = isoAfter(state.projectData.reviewRequest?.at);
     }
     const ok = await window.saveSupervisorAssessment();
     if (!ok && before && state.projectData) state.projectData.assessment = JSON.parse(before);

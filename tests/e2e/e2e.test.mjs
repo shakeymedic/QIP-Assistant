@@ -289,16 +289,56 @@ test('the trainee adds a supervisor and switches the share link on', async () =>
     assert.match(await T.page.innerText('#slo11-signoff'), new RegExp('Waiting for ' + sEmail.replace(/\./g, '\\.')));
 });
 
+test('the trainee asks for a review, can withdraw it, and the supervisor sees it', async () => {
+    const saved = async () => (await serverCopy(T.page, `users/${tUid}/projects/${pid}`)).reviewRequest;
+    const box = () => T.page.innerText('#review-request');
+    await T.page.evaluate(() => { document.getElementById('global-settings-modal').classList.add('hidden'); window.router('supervisor'); });
+    // Nothing is claimed offline.
+    await T.ctx.setOffline(true);
+    await T.page.fill('#review-note', 'Is my aim specific enough?');
+    await T.page.click('#review-ask-btn');
+    await T.page.waitForTimeout(500);
+    assert.match(await lastToast(T.page), /offline, so nothing was sent/);
+    await T.ctx.setOffline(false);
+    await T.page.waitForTimeout(1500);
+    assert.equal(await saved(), undefined);
+    await T.page.click('#review-ask-btn');
+    await T.page.waitForFunction(() => /You asked for a review on/.test(document.getElementById('review-request')?.innerText || ''));
+    assert.equal((await saved()).note, 'Is my aim specific enough?');
+    const mail = await T.page.getAttribute('#review-request a', 'href');
+    assert.ok(mail.startsWith('mailto:' + encodeURIComponent(sEmail) + '?subject='), 'an email to the supervisor is offered');
+    // Undo is for the work, not for the request.
+    await T.page.evaluate(async () => { document.activeElement?.blur(); (await import('/state.js')).state.projectData.checklist.learning_points = 'x'; await window.saveData(); window.undo(); });
+    await T.page.waitForTimeout(1500);
+    assert.ok((await saved()).at, 'Undo leaves the request alone');
+    await T.page.evaluate(() => window.router('supervisor'));
+    await T.page.click('text=Withdraw the request');
+    await T.page.waitForSelector('#review-ask-btn');
+    assert.equal((await saved()).at, '');
+    await T.page.fill('#review-note', 'Please check my <b>baseline</b>.');
+    await T.page.click('#review-ask-btn');
+    await T.page.waitForFunction(() => /You asked for a review on/.test(document.getElementById('review-request')?.innerText || ''));
+    assert.match(await box(), /Please check my <b>baseline<\/b>\./);
+});
+
 test('the supervisor can comment and sign off, but cannot change the trainee\'s work', async () => {
     S = await open();
     await signIn(S.page, sEmail);
     await S.page.waitForFunction(async () => ((await import('/state.js')).state.supervisorProjects || []).length > 0, null, { timeout: 20000 });
+    await S.page.evaluate(() => window.showSupervisorOverview());
+    await S.page.waitForSelector('#sup-cards h3');
+    assert.match(await S.page.innerText('#sup-cards'), /Review asked for/);
+    assert.match(await S.page.innerText('#sidebar-supervisor-home-label'), /1 to review/);
+    assert.equal(await S.page.evaluate(() => getComputedStyle(document.querySelector('#sup-cards h3 + p')).color), 'rgb(203, 213, 225)', 'the trainee\'s name is light on the dark card');
     await S.page.evaluate(() => window.reviewSupervisedProject(0));
     await S.page.waitForSelector('#sup-comments', { timeout: 20000 });
+    assert.match(await S.page.innerText('#review-asked'), /asked for your review on .*\n+Please check my <b>baseline<\/b>\./);
     await S.page.evaluate(async () => { const s = (await import('/state.js')).state; s.projectData.checklist.aim = 'Changed by the supervisor'; await window.saveData(); });
     await S.page.fill('#sup-comments', 'Good progress. Add a balancing measure.');
     await S.page.evaluate(() => window.saveSupervisorComments());
     await S.page.waitForTimeout(1500);
+    await T.page.evaluate(() => window.router('supervisor'));
+    assert.match(await T.page.innerText('#review-request'), /has been answered/, 'the comments answer the request');
     await S.page.fill('#sup-gmc', '1234567');
     assert.equal(await S.page.inputValue('#sup-name'), 'Sam Supervisor', 'the account name is offered');
     await S.page.fill('#sup-name', sEmail);

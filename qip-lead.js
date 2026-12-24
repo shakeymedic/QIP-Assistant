@@ -190,7 +190,7 @@ export function sortProjects(list, sort) {
         'readiness-asc': (a, b) => (a._progress || 0) - (b._progress || 0) || act(b) - act(a),
         title: (a, b) => title(a).localeCompare(title(b)),
         trainee: (a, b) => (a.traineeName || '').localeCompare(b.traineeName || '') || title(a).localeCompare(title(b)),
-        pending: (a, b) => (a._signedOff === b._signedOff ? act(b) - act(a) : (a._signedOff ? 1 : -1))
+        pending: (a, b) => (!!a._reviewAskedAt !== !!b._reviewAskedAt) ? (a._reviewAskedAt ? -1 : 1) : (a._signedOff === b._signedOff ? act(b) - act(a) : (a._signedOff ? 1 : -1))
     }[sort] || ((a, b) => act(b) - act(a));
     return [...list].sort(cmp);
 }

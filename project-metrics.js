@@ -60,6 +60,23 @@ export function allMeasurePoints(d) {
 }
 
 // Most recent sign of activity: last save, else newest data point / PDSA / log, else creation.
+// A trainee's request for a review is held in reviewRequest ({ at, note }), which
+// only the trainee writes. It is waiting until the supervisor next saves comments
+// or a sign-off. Returns null when nobody has asked, or it was withdrawn.
+export function reviewRequest(d) {
+    const r = d && d.reviewRequest;
+    if (!r || typeof r !== 'object' || typeof r.at !== 'string' || !r.at) return null;
+    const a = d.assessment || {};
+    return { at: r.at, note: typeof r.note === 'string' ? r.note : '', waiting: !a.signedOff && r.at > (a.lastSupervisorActivityAt || '') };
+}
+
+// The time now, but always later than `other`: two people's clocks can differ
+// by minutes, and the order of the request and the reply must still hold.
+export function isoAfter(other) {
+    const t = new Date(other || 0).getTime() || 0;
+    return new Date(Math.max(Date.now(), t + 1)).toISOString();
+}
+
 export function lastActivityDate(d) {
     if (!d) return null;
     const candidates = [d.meta?.updated];
