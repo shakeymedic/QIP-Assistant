@@ -119,12 +119,12 @@ function renderOnboardingStep() {
                 </div>
                 <div class="grid md:grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">When does this rotation end?</label>
+                        <label for="onboarding-rotation-end" class="block text-xs font-bold text-slate-500 uppercase mb-1">When does this rotation end?</label>
                         <input type="date" id="onboarding-rotation-end" value="${escapeHtml(d.meta.rotationEnd || '')}" class="w-full p-2 border border-slate-300 rounded text-sm">
                         <p class="text-[11px] text-slate-400 mt-1">Your aim date and handover plan work back from this.</p>
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">ARCP date (if known)</label>
+                        <label for="onboarding-arcp" class="block text-xs font-bold text-slate-500 uppercase mb-1">ARCP date (if known)</label>
                         <input type="date" id="onboarding-arcp" value="${escapeHtml(d.meta.arcpDate || '')}" class="w-full p-2 border border-slate-300 rounded text-sm">
                         <p class="text-[11px] text-slate-400 mt-1">The EM QIAT is completed once a year before your ARCP.</p>
                     </div>

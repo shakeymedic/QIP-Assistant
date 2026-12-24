@@ -856,7 +856,7 @@ window.showTemplatesModal = function() {
         const btnMap = {
             rose: 'bg-rose-600 hover:bg-rose-700',
             blue: 'bg-blue-600 hover:bg-blue-700',
-            amber: 'bg-amber-600 hover:bg-amber-700',
+            amber: 'bg-amber-700 hover:bg-amber-800',
             purple: 'bg-purple-600 hover:bg-purple-700',
             emerald: 'bg-emerald-600 hover:bg-emerald-700',
             slate: 'bg-slate-600 hover:bg-slate-700'
@@ -875,7 +875,7 @@ window.showTemplatesModal = function() {
                                 <p class="text-xs text-amber-100">Starters based on RCEM national QIP topics and common ED problems — pre-filled aims, measures & change ideas to edit</p>
                             </div>
                         </div>
-                        <button onclick="document.getElementById('templates-modal').remove()" class="p-2 hover:bg-white/20 rounded-lg transition-colors">
+                        <button aria-label="Close" onclick="document.getElementById('templates-modal').remove()" class="p-2 hover:bg-white/20 rounded-lg transition-colors">
                             <i data-lucide="x" class="w-5 h-5"></i>
                         </button>
                     </div>
@@ -891,9 +891,9 @@ window.showTemplatesModal = function() {
                                     <span class="text-[10px] px-1.5 py-0.5 rounded bg-white/70 border font-medium">${t.year}</span>
                                     <span class="text-[10px] px-1.5 py-0.5 rounded bg-white/70 border font-medium">${t.stage}</span>
                                 </div>
-                                <p class="text-xs leading-relaxed opacity-80">${t.description}</p>
+                                <p class="text-xs leading-relaxed">${t.description}</p>
                                 <div class="mt-2 flex flex-wrap gap-1">
-                                    ${t.changeIdeas.map(ci => `<span class="text-[10px] px-2 py-0.5 rounded-full bg-white/60 border opacity-80">${ci.title}</span>`).join('')}
+                                    ${t.changeIdeas.map(ci => `<span class="text-[10px] px-2 py-0.5 rounded-full bg-white/60 border">${ci.title}</span>`).join('')}
                                 </div>
                             </div>
                             <button onclick="window.applyTemplate('${t.id}')" class="flex-shrink-0 px-3 py-1.5 text-xs font-bold text-white rounded-lg transition-colors ${btnMap[t.color]||'bg-slate-600 hover:bg-slate-700'}">
@@ -1034,7 +1034,7 @@ window.showEMQIATModal = function() {
                             const phData = em.qiJourney[phase.id] || { rating: 0, evidence: '' };
                             const rv = phData.rating || 0;
                             return `<div class="border border-slate-100 rounded-lg p-4 bg-slate-50/50">
-                                <div class="flex items-start justify-between gap-4 mb-3">
+                                <div class="flex flex-col sm:flex-row items-start justify-between gap-2 sm:gap-4 mb-3">
                                     <div class="flex-1">
                                         <div class="font-bold text-sm text-slate-800 mb-0.5">${phase.title}</div>
                                         <p class="text-xs text-slate-500 leading-relaxed">${phase.description}</p>
@@ -1161,7 +1161,7 @@ window.showEventMarkersPanel = function() {
         <div class="bg-white rounded-2xl shadow-xl w-full max-w-md mx-auto">
             <div class="bg-gradient-to-r from-teal-600 to-cyan-600 text-white px-5 py-4 rounded-t-2xl flex items-center justify-between">
                 <div class="flex items-center gap-2"><i data-lucide="flag" class="w-5 h-5"></i><span class="font-bold">Chart Event Markers</span></div>
-                <button onclick="document.getElementById('chart-events-modal').remove()" class="p-1.5 hover:bg-white/20 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
+                <button aria-label="Close" onclick="document.getElementById('chart-events-modal').remove()" class="p-1.5 hover:bg-white/20 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <div class="p-5">
                 <p class="text-xs text-slate-500 mb-4">Annotate your run chart at the exact point a change was introduced. These appear as coloured vertical lines — distinct from the PDSA phase markers already shown.</p>
@@ -1169,11 +1169,11 @@ window.showEventMarkersPanel = function() {
                     <div class="font-bold text-sm text-teal-800 mb-3">Add New Marker</div>
                     <div class="grid grid-cols-2 gap-3 mb-3">
                         <div>
-                            <label class="text-xs font-medium text-slate-600 mb-1 block">Date</label>
+                            <label for="em-date" class="text-xs font-medium text-slate-600 mb-1 block">Date</label>
                             <input type="date" id="em-date" class="w-full p-2 border border-slate-300 rounded text-xs bg-white">
                         </div>
                         <div>
-                            <label class="text-xs font-medium text-slate-600 mb-1 block">Colour</label>
+                            <label for="em-color" class="text-xs font-medium text-slate-600 mb-1 block">Colour</label>
                             <select id="em-color" class="w-full p-2 border border-slate-300 rounded text-xs bg-white">
                                 <option value="#14b8a6">Teal — change introduced</option>
                                 <option value="#6366f1">Indigo — milestone</option>
@@ -1182,7 +1182,7 @@ window.showEventMarkersPanel = function() {
                             </select>
                         </div>
                     </div>
-                    <input type="text" id="em-label" placeholder="Label (e.g. New proforma launched)" class="w-full p-2 border border-slate-300 rounded text-xs bg-white mb-3">
+                    <input type="text" id="em-label" aria-label="Label for this marker" placeholder="Label (e.g. New proforma launched)" class="w-full p-2 border border-slate-300 rounded text-xs bg-white mb-3">
                     <button onclick="window.addEventMarker()" class="w-full bg-teal-600 hover:bg-teal-700 text-white py-2 rounded-lg text-xs font-bold">Add to Chart</button>
                 </div>
                 <div id="event-markers-list">
@@ -1192,7 +1192,7 @@ window.showEventMarkersPanel = function() {
                         <span class="w-3 h-3 rounded-full flex-shrink-0" style="background:${escapeHtml(String(ev.color || "#14b8a6"))}"></span>
                         <span class="text-xs font-mono text-slate-500 flex-shrink-0">${escapeHtml(formatUkDate(ev.date))}</span>
                         <span class="text-xs text-slate-700 flex-1 truncate">${escapeHtml(ev.label)}</span>
-                        <button onclick="window.deleteEventMarker(${i})" class="text-red-400 hover:text-red-600 flex-shrink-0 readonly-hide"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+                        <button aria-label="Delete marker: ${escapeHtml(ev.label)}" title="Delete" onclick="window.deleteEventMarker(${i})" class="text-red-400 hover:text-red-600 flex-shrink-0 readonly-hide"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
                     </div>`).join('')}
                 </div>
             </div>
@@ -1258,7 +1258,7 @@ window.showSnapshotHistory = function() {
         <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg mx-auto">
             <div class="bg-gradient-to-r from-slate-700 to-slate-900 text-white px-5 py-4 rounded-t-2xl flex items-center justify-between">
                 <div class="flex items-center gap-2"><i data-lucide="history" class="w-5 h-5"></i><span class="font-bold">Version History</span></div>
-                <button onclick="document.getElementById('snapshots-modal').remove()" class="p-1.5 hover:bg-white/20 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
+                <button aria-label="Close" onclick="document.getElementById('snapshots-modal').remove()" class="p-1.5 hover:bg-white/20 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <div class="p-5">
                 <div class="flex justify-between items-center mb-4">
@@ -1273,7 +1273,7 @@ window.showSnapshotHistory = function() {
                         <div class="flex-1"><div class="font-bold text-sm text-slate-800">${escapeHtml(snap.label)}</div><div class="text-xs text-slate-400">${ts}</div></div>
                         <div class="flex gap-2">
                             <button onclick="window.restoreSnapshot(${actualIdx})" class="text-xs bg-amber-100 text-amber-700 px-2 py-1 rounded hover:bg-amber-200 font-bold">Restore</button>
-                            <button onclick="window.deleteSnapshot(${actualIdx})" class="text-red-400 hover:text-red-600 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                            <button aria-label="Delete snapshot: ${escapeHtml(snap.label)}" title="Delete" onclick="window.deleteSnapshot(${actualIdx})" class="text-red-400 hover:text-red-600 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                         </div>
                     </div>`;
                 }).join('')}</div>`}

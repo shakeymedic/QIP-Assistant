@@ -240,7 +240,7 @@ export function raciTableHTML(d, { edit = false, checks = null, compact = false 
             <th scope="col" class="sticky left-0 z-10 bg-slate-50 px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase"><div class="${taskW}">Task</div></th>
             ${people.map((p, i) => `
                 <th scope="col" class="px-1 py-2 text-center align-bottom"><div class="w-14 sm:w-20 mx-auto">
-                    ${edit ? `<button onclick="window.raciEditPerson(${i})" class="group w-full" title="Edit or remove ${escapeHtml(p.name)}" aria-label="Edit or remove ${escapeHtml(p.name)}">` : '<div>'}
+                    ${edit ? `<button onclick="window.raciEditPerson(${i})" class="group w-full" title="Edit or remove ${escapeHtml(p.name)}">` : '<div>'}
                         <div class="mx-auto w-8 h-8 rounded-full bg-gradient-to-br from-pink-400 to-purple-500 text-white flex items-center justify-center font-bold text-[11px] ${checks.people[p.id] ? 'ring-2 ring-amber-400' : ''}">${escapeHtml(initials(p.name))}</div>
                         <div class="text-[11px] font-semibold text-slate-700 leading-tight mt-1 break-words ${edit ? 'group-hover:text-rcem-purple' : ''}">${escapeHtml(p.name)}</div>
                         ${p.role && !compact ? `<div class="text-[10px] text-slate-400 leading-tight break-words">${escapeHtml(p.role)}</div>` : ''}
@@ -278,7 +278,7 @@ export function raciTableHTML(d, { edit = false, checks = null, compact = false 
     `).join('');
 
     return `
-        <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+        <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white" tabindex="0" role="region" aria-label="Who does what: table, scrolls sideways on a small screen">
             <table class="raci-table w-full border-collapse min-w-max">
                 <caption class="sr-only">RACI chart: tasks against people. R Responsible, A Accountable, C Consulted, I Informed.</caption>
                 <thead class="bg-slate-50 border-b border-slate-200">${head}</thead>

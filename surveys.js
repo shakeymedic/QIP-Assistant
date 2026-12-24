@@ -81,7 +81,7 @@ export function renderSurveys() {
                 <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
                     <div class="flex justify-between items-start mb-4 border-b border-slate-100 pb-4">
                         <div class="flex-1 mr-4">
-                            <input type="text" value="${escapeHtml(survey.title)}" onchange="window.updateSurveyTitle(${jsArg(survey.id)}, this.value)" class="w-full text-xl font-bold text-slate-800 bg-transparent border-none focus:ring-0 p-0 hover:bg-slate-50 rounded" placeholder="Survey Title">
+                            <textarea rows="1" aria-label="Survey title" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}" onchange="window.updateSurveyTitle(${jsArg(survey.id)}, this.value.replace(/\\s*\\n\\s*/g, ' '))" class="title-box w-full text-xl font-bold text-slate-800 bg-transparent border-none focus:ring-0 p-0 hover:bg-slate-50 rounded" placeholder="Survey title">${escapeHtml(survey.title)}</textarea>
                             <p class="text-xs text-slate-400 mt-1">${survey.responses ? survey.responses.length : 0} responses recorded</p>
                         </div>
                         <button onclick="window.deleteSurvey(${jsArg(survey.id)})" aria-label="Delete this survey" title="Delete survey" class="text-slate-400 hover:text-red-500 p-2 rounded hover:bg-red-50 transition-colors">

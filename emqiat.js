@@ -231,7 +231,7 @@ export function renderEMQIATForm(container, opts = {}) {
             <div class="mb-5">
                 <div class="font-bold text-slate-800">Part A</div>
                 <p class="text-sm text-slate-600 mt-1">${escapeHtml(EMQIAT_NA_NOTE)}</p>
-                <p class="text-sm text-slate-600 mt-1">For information on the QI Journey please click here: <a href="${QI_JOURNEY_URL}" target="_blank" rel="noopener" class="text-fuchsia-700 hover:underline">QI journey</a>.</p>
+                <p class="text-sm text-slate-600 mt-1">For information on the QI Journey please click here: <a href="${QI_JOURNEY_URL}" target="_blank" rel="noopener" class="text-fuchsia-700 underline">QI journey</a>.</p>
             </div>
 
             <div class="mb-6">
@@ -269,7 +269,7 @@ export function renderEMQIATForm(container, opts = {}) {
 
             <div class="mb-6">
                 ${sectionTitle('4 - Learning &amp; Development')}
-                <p class="text-sm text-slate-600 mb-3">For information on the QI journey please refer to the following link: <a href="${QI_JOURNEY_URL}" target="_blank" rel="noopener" class="text-fuchsia-700 hover:underline">QI Journey</a></p>
+                <p class="text-sm text-slate-600 mb-3">For information on the QI journey please refer to the following link: <a href="${QI_JOURNEY_URL}" target="_blank" rel="noopener" class="text-fuchsia-700 underline">QI Journey</a></p>
                 <div class="mb-5 scroll-mt-24" id="emqiat-q-qiJourney">
                     <div class="text-sm mb-2">${questionHeading(P.qiJourney)}</div>
                     ${journeyBlock}
