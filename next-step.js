@@ -8,7 +8,7 @@
 import { state } from "./state.js";
 import { QI } from "./qi-constants.js";
 import { escapeHtml, formatDate } from "./utils.js";
-import { primaryChartData, allMeasurePoints, computeReadiness, chooseBaseline, baselineMedian, withUnit, pdsaDecision } from "./project-metrics.js";
+import { primaryChartData, allMeasurePoints, computeReadiness, chooseBaseline, baselineMedian, withUnit, pdsaDecision, reviewRequest, formatUkDate } from "./project-metrics.js";
 
 const PLACEHOLDER = /\[(to be measured|baseline|measure|target|timeframe|date|setting)\]/i;
 
@@ -59,7 +59,10 @@ export function nextStep(d) {
     if (total >= QI.BASELINE_MIN && !String(c.results_analysis || '').trim()) return step(13, 'Interpret the run chart', 'Say what the chart shows, in words: the baseline median, whether there is a shift or trend, and which cycle it lines up with. "No change yet" is a valid interpretation and the templates on Data & SPC write it for you.', 'data', 'Interpret the chart', 'activity', 'blue');
     const readiness = computeReadiness(d);
     if (readiness.metCount === readiness.total) return step(16, 'Signed off', 'Everything is in place and your supervisor has signed it off here. Check that the EM QIAT on Kaizen is complete too: that is the formal record.', 'supervisor', 'Open the sign-off page', 'trophy', 'emerald');
-    if (readiness.criteria.every(x => x.met || x.label === 'Supervisor Signed Off')) return step(16, 'Ask your supervisor to sign it off', 'Every other project element is in place, so sign-off is the one thing left. Read your EM QIAT answers through first, then tell your supervisor it is ready: the app does not email them.', 'supervisor', 'Open the sign-off page', 'trophy', 'purple');
+    const asked = reviewRequest(d);
+    const readyToSign = readiness.criteria.every(x => x.met || x.label === 'Supervisor Signed Off');
+    if (readyToSign && asked && asked.waiting) return step(16, 'Waiting for your supervisor', `You asked for a review on ${formatUkDate(asked.at)}. Every other project element is in place. The app does not email your supervisor, so check that they know.`, 'supervisor', 'Open the sign-off page', 'clock', 'purple');
+    if (readyToSign) return step(16, 'Ask your supervisor to sign it off', 'Every other project element is in place, so sign-off is the one thing left. Read your EM QIAT answers through first, then press "Ask for a review" on the sign-off page. The app does not email your supervisor, so let them know too.', 'supervisor', 'Open the sign-off page', 'trophy', 'purple');
     if (allAdopted) return step(14, 'Scale up what worked', 'Every cycle so far was adopted. The next cycle should test the same change at a bigger scale: more shifts, the whole week, a second area. Keep the measure running so the run chart shows whether the gain holds.', 'pdsa', 'Plan the next cycle', 'trending-up', 'emerald');
     if (latestCycle && !String(latestCycle.study || '').trim()) return step(15, 'Study the current cycle', `Compare what happened in "${escapeHtml((latestCycle.title || 'the latest cycle').slice(0, 60))}" with the prediction, then decide: adopt, adapt or abandon.`, 'pdsa', 'Complete the Study step', 'refresh-cw');
     return step(16, 'Keep the cycles going', 'Test, study, decide, repeat. When the run chart shows a sustained shift, move to sustainability and the EM QIAT sign-off. The Golden Thread Validator checks the story hangs together.', 'supervisor', 'Open the sign-off page', 'trophy', 'purple');
@@ -79,6 +82,9 @@ export function attentionItems(d) {
     const old = open.map(p => ({ p, days: -(daysUntil(p.startDate || p.start) ?? 0) })).filter(x => x.days >= 42).sort((x, y) => y.days - x.days)[0];
     if (old) out.push({ text: `"${(old.p.title || 'A PDSA cycle').slice(0, 60)}" has been open for ${Math.floor(old.days / 7)} weeks with no decision.`, view: 'pdsa', label: 'Finish the cycle' });
     const late = (Array.isArray(d.actionPlan) ? d.actionPlan : []).filter(x => x.byWhen && !['done', 'complete', 'completed'].includes(x.status) && daysUntil(x.byWhen) < 0);
+    const asked = reviewRequest(d);
+    const askedDays = asked && asked.waiting ? -daysUntil(asked.at.slice(0, 10)) : 0;
+    if (askedDays >= 14) out.push({ text: `You asked your supervisor for a review ${Math.floor(askedDays / 7)} weeks ago and they have not replied here.`, view: 'supervisor', label: 'Remind them' });
     if (late.length) out.push({ text: late.length === 1 ? `The action "${(late[0].action || late[0].objective || 'Untitled').slice(0, 60)}" is overdue.` : `${late.length} actions are overdue.`, view: 'action-plan', label: 'Open the action plan' });
     return out;
 }

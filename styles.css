@@ -1010,7 +1010,8 @@ div.fixed.inset-0 .bg-white .text-slate-400, #auth-screen .text-slate-400 { colo
 #content-area :is(span, p, strong, label, div).text-emerald-600 { color: #047857; }
 #content-area :is(span, p, strong, label, div).text-amber-500,
 #content-area :is(span, p, strong, label, div).text-amber-600 { color: #b45309; }
-#content-area :is(span, p, div).text-slate-300:not([class*="bg-slate-"]) { color: #5b6b80; }
+/* (Not p: the trainee's name on the dark project cards is a slate-300 p.) */
+#content-area :is(span, div).text-slate-300:not([class*="bg-slate-"]) { color: #5b6b80; }
 #content-area button.bg-amber-500.text-white { background-color: #b45309; }
 #content-area .text-slate-400 { color: #5b6b80; }
 .measure-edit button { min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; }

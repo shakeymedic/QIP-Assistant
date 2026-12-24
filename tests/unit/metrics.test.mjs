@@ -219,3 +219,20 @@ test('slide text shrinks to fit, and is only ever cut at a word', () => {
     assert.equal(pages.flatMap(p => p.rows).length, 30);
     pages.forEach(p => assert.ok(p.heights.reduce((a, b) => a + b, 0) <= 4.001));
 });
+
+test('a review request waits until the supervisor next replies, whatever their clock says', async () => {
+    const { reviewRequest, isoAfter } = await import('../../project-metrics.js');
+    const at = '2026-12-24T10:00:00.000Z';
+    const p = (assessment, r = { at, note: 'n' }) => reviewRequest({ reviewRequest: r, assessment });
+    assert.equal(reviewRequest({}), null);
+    assert.equal(p({}, { at: '', note: '' }), null);
+    assert.equal(p({}, 'odd'), null);
+    assert.equal(p({}).waiting, true);
+    assert.equal(p({ lastSupervisorActivityAt: '2026-12-24T09:59:00.000Z' }).waiting, true);
+    assert.equal(p({ lastSupervisorActivityAt: '2026-12-24T10:01:00.000Z' }).waiting, false);
+    assert.equal(p({ signedOff: true }).waiting, false);
+    // A reply from a device whose clock is behind still counts as later.
+    const future = new Date(Date.now() + 600000).toISOString();
+    assert.ok(isoAfter(future) > future);
+    assert.ok(isoAfter('') <= new Date().toISOString());
+});

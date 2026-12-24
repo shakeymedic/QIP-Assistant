@@ -440,3 +440,18 @@ test('a profile holds only the known fields, and a QIP Lead cannot list everyone
   await assertFails(getDocs(collection(lead(), 'qipUsers')));
   await assertSucceeds(getDocs(collection(admin(), 'qipUsers')));
 });
+
+test('a trainee can ask for a review and withdraw it; a supervisor can read it but not write it', async () => {
+  await seed(PROJECT, { ...project, assessment: { traineeSeenAt: 'x', signedOff: false, signedOffBy: '', supervisorComments: '' } });
+  await seed('supervisorInvites/sup@nhs.net/invites/trainee_p1', invite('sup@nhs.net'));
+  const ask = (db, at) => setDoc(doc(db, PROJECT), { reviewRequest: { at, note: 'Is my aim specific enough?' } }, { merge: true });
+  await assertSucceeds(ask(trainee(), '2026-12-24T10:00:00.000Z'));
+  await assertSucceeds(getDoc(doc(sup(), PROJECT)));
+  await assertSucceeds(ask(trainee(), ''));
+  await assertFails(ask(sup(), '2026-12-24T11:00:00.000Z'));
+  await assertFails(ask(stranger(), '2026-12-24T11:00:00.000Z'));
+  await assertFails(ask(nobody(), '2026-12-24T11:00:00.000Z'));
+  // Asking is no way to touch the sign-off, and the reply still saves.
+  await assertFails(setDoc(doc(trainee(), PROJECT), { reviewRequest: { at: 'x', note: '' }, assessment: { signedOff: true } }, { merge: true }));
+  await assertSucceeds(setDoc(doc(sup(), PROJECT), { assessment: { supervisorComments: 'Yes', lastSupervisorActivityAt: '2026-12-24T12:00:00.000Z' } }, { merge: true }));
+});

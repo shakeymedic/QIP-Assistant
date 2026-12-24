@@ -37,7 +37,7 @@ import { SUPERVISOR_INVITES, LEAD_INVITES, readInvites, writeInvite, deleteInvit
 
 import { renderSurveys, addSurvey, deleteSurvey, importSurveyCSV, updateSurveySummary, updateSurveyTitle, aiAnalyseSurvey } from "./surveys.js";
 import { renderLearn } from "./learn.js";
-import { computeReadiness, allMeasurePoints, lastActivityDate, todayLocalIso, normaliseDateInput, parseNumericInput, formatUkDate, chooseBaseline, median, runChartSignals } from "./project-metrics.js";
+import { computeReadiness, allMeasurePoints, lastActivityDate, todayLocalIso, normaliseDateInput, parseNumericInput, formatUkDate, chooseBaseline, median, runChartSignals, reviewRequest, isoAfter } from "./project-metrics.js";
 import "./measures.js"; // multi-measure management (self-registers window.addMeasure etc.)
 import "./export-center.js"; // unified Export Center (self-registers window.openExportCenter etc.)
 
@@ -235,6 +235,7 @@ function summariseProject(d) {
     d = d || {};
     const readiness = computeReadiness(d);
     const last = lastActivityDate(d);
+    const asked = reviewRequest(d);
     return {
         _progress: readiness.percent,
         _readinessMet: readiness.metCount,
@@ -246,7 +247,9 @@ function summariseProject(d) {
         _lastActivity: last ? last.toISOString() : '',
         _signedOff: !!d.assessment?.signedOff,
         _signedOffBy: d.assessment?.signedOffBy || '',
-        _signedOffDate: d.assessment?.signedOffDate || ''
+        _signedOffDate: d.assessment?.signedOffDate || '',
+        _reviewAskedAt: asked && asked.waiting ? asked.at : '',
+        _reviewNote: asked && asked.waiting ? asked.note : ''
     };
 }
 
@@ -1609,6 +1612,7 @@ window.importProjectFromFile = async function(input) {
     // project, so they are not copied: re-add supervisors/leads in Settings.
     delete json.supervisors;
     delete json.qipLeads;
+    delete json.reviewRequest;
     delete json.sharing; // a new project's share link always starts switched off
     if (json.assessment && typeof json.assessment === 'object') {
         SUPERVISOR_ASSESSMENT_FIELDS.forEach(k => delete json.assessment[k]);
@@ -2348,6 +2352,31 @@ window.saveSupervisorAssessment = async function() {
     }
 };
 
+// The trainee asks their supervisor to review the project, or takes the request
+// back (note === null). Returns true once it is saved.
+window.saveReviewRequest = async function(note) {
+    const d = state.projectData;
+    if (!d || state.isReadOnly || state.isSupervisorViewing) return false;
+    if (!state.isDemoMode && navigator.onLine === false) {
+        showToast('You are offline, so nothing was sent. Try again when you are connected.', 'error');
+        return false;
+    }
+    const before = d.reviewRequest;
+    const request = note === null
+        ? { at: '', note: '' }
+        : { at: isoAfter(d.assessment?.lastSupervisorActivityAt), note: String(note).trim().slice(0, 500) };
+    d.reviewRequest = request;
+    if (note !== null && d.meta) d.meta.updated = request.at;
+    await window.saveData(true); // Undo leaves it alone (see ACCESS_FIELDS)
+    if (state.isDemoMode) return true;
+    // saveData has already said what went wrong if it was not saved.
+    if (state._serverBase && state._serverBase.reviewRequest === JSON.stringify(request)) return true;
+    if (state.projectData) {
+        if (before === undefined) delete state.projectData.reviewRequest; else state.projectData.reviewRequest = before;
+    }
+    return false;
+};
+
 // Quick-add data point from dashboard widget
 window.quickAddDataPoint = async function(confirmed) {
     if (!state.projectData || state.isReadOnly) return;
@@ -2403,7 +2432,8 @@ function withoutSupervisorFields(data) {
 // share link) is a setting, not part of the work: Undo, Redo and restoring a
 // file keep it as it is now. Otherwise Undo could quietly switch a share link
 // back on or move the project back into a department.
-const ACCESS_FIELDS = ['supervisors', 'qipLeads', 'visibility', 'department', 'departmentName', 'sharing'];
+// The request for a supervisor's review is kept in the same way.
+const ACCESS_FIELDS = ['supervisors', 'qipLeads', 'visibility', 'department', 'departmentName', 'sharing', 'reviewRequest'];
 function keepAccessFields(from, to) {
     if (!to) return to;
     ACCESS_FIELDS.forEach(k => {
@@ -5355,18 +5385,19 @@ async function checkSupervisorStatus() {
         state._supRefreshedAt = new Date().toISOString();
 
         const pending = enriched.filter(p => !p._unavailable && !p._signedOff).length;
+        const asked = enriched.filter(p => p._reviewAskedAt).length;
         const badgeText = document.getElementById('supervisor-badge-text');
         if (badge) badge.classList.remove('hidden');
         if (badgeText) {
             badgeText.textContent = enriched.length > 0
-                ? `You are supervising ${enriched.length} QIP project${enriched.length !== 1 ? 's' : ''}` + (pending ? `, ${pending} not yet signed off` : ', all signed off')
+                ? `You are supervising ${enriched.length} QIP project${enriched.length !== 1 ? 's' : ''}` + (asked ? `, ${asked} waiting for your review` : pending ? `, ${pending} not yet signed off` : ', all signed off')
                 : 'Clinical Supervisor — no projects have been shared with you yet'
                     + ((state.currentUser && !state.isDemoMode && !state.currentUser.emailVerified) ? ' (confirm your email address to see shared projects)' : '');
         }
         if (navBtn) navBtn.classList.remove('hidden');
         if (supHomeBtn) supHomeBtn.classList.remove('hidden');
         const supHomeLbl = document.getElementById('sidebar-supervisor-home-label');
-        if (supHomeLbl) supHomeLbl.textContent = enriched.length > 0 ? `Supervisor Overview (${enriched.length})` : 'Supervisor Overview';
+        if (supHomeLbl) supHomeLbl.textContent = asked ? `Supervisor Overview (${asked} to review)` : enriched.length > 0 ? `Supervisor Overview (${enriched.length})` : 'Supervisor Overview';
         if (typeof lucide !== 'undefined') lucide.createIcons();
         rerenderOverviewIfShowing('supervisor');
         startInSupervisorView();

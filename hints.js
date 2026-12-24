@@ -324,7 +324,7 @@ export const HINTS = {
     // ── Sign-off ────────────────────────────────────────────────────────────
     'slo 11 supervisor review & sign-off': {
         title: 'SLO 11 sign-off',
-        what: 'Your supervisor reviews your EM QIAT and signs off SLO 11 here before ARCP. Add your supervisor by email in Settings → Project access so they can see the project.'
+        what: 'Your supervisor reviews your EM QIAT and signs off SLO 11 here before ARCP. Add your supervisor by email so they can see the project, then press "Ask for a review" when you want them to look at it.'
     },
     'departmental qip lead visibility': { title: 'QIP Lead visibility', what: 'Departmental QIP Leads can see every QIP in the department by default. You can hide this project from that blanket view; people you add individually can still see it.' },
 

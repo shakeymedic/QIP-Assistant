@@ -668,6 +668,7 @@ export function getDemoCohort() {
             chartSettings: { mode: 'run', title: '% of patients 65+ with a 4AT', yAxisLabel: '%', target: 70, showAnnotations: true } }],
         gantt: [{ id: 'g1', name: 'Baseline data', start: '2026-08-03', end: '2026-09-13', type: 'data', owner: 'SO', milestone: false }]
     };
+    delirium.reviewRequest = { at: '2026-10-06T16:20:00Z', note: 'Could you look at my first PDSA cycle before I plan the second?' };
     delirium.pdsa = delirium.changeIdeas.flatMap(ci => ci.pdsaCycles);
 
     const analgesia = {
