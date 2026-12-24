@@ -416,7 +416,7 @@ function renderDriverVisual(container, enableInteraction = false) {
 
         if (!col.readonly && !state.isReadOnly) {
             const addBtn = document.createElement('button');
-            addBtn.setAttribute('aria-label', `Add ${col.title}`);
+            addBtn.setAttribute('aria-label', `Add ${col.title.replace("s", "")}`);
             addBtn.className = "w-full py-3 border-2 border-dashed border-slate-200 rounded-lg text-slate-400 hover:border-rcem-purple hover:text-rcem-purple hover:bg-slate-50 font-bold text-xs transition-colors flex items-center justify-center gap-2 mt-auto";
             addBtn.innerHTML = `<i data-lucide="plus" class="w-3 h-3"></i> Add ${col.title.replace('s', '')}`; 
             addBtn.onclick = () => window.addDriver(col.type);

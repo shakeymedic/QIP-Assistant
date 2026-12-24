@@ -280,7 +280,7 @@ function tabRCEM() {
                 '<ul class="text-xs text-emerald-700 space-y-1">' +
                 '<li>• Key Capability 1: be able to provide clinical leadership on effective Quality Improvement work</li>' +
                 '<li>• Key Capability 2: be able to support and develop a culture of departmental safety and good clinical governance</li>' +
-                '<li class="text-emerald-600">These are the two Higher SLO 11 key capabilities as worded on the EM QIAT form. By the end of Higher training you need evidence to at least a satisfactory standard for both.</li>' +
+                '<li class="text-emerald-700">These are the two Higher SLO 11 key capabilities as worded on the EM QIAT form. By the end of Higher training you need evidence to at least a satisfactory standard for both.</li>' +
                 '</ul>'
             ) +
             infoBox('amber',
@@ -301,7 +301,7 @@ function tabRCEM() {
     var arcp =
         card(
             sectionHead('layers', 'The standard RCEM describes for each stage', 'blue') +
-            '<div class="overflow-x-auto">' +
+            '<div class="overflow-x-auto" tabindex="0" role="region" aria-label="Table: scrolls sideways on a small screen">' +
             '<table class="w-full text-xs border-collapse">' +
             '<thead><tr class="bg-slate-50">' +
             '<th class="text-left p-2.5 border border-slate-200 font-bold text-slate-700">By the end of</th>' +
