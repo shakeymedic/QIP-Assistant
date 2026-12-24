@@ -390,6 +390,16 @@ function scan() {
         btn.setAttribute('aria-label', 'Help: ' + (resolve(key).title || key));
         btn.setAttribute('aria-expanded', 'false');
         btn.textContent = '?';
+        // A button inside a <summary> is a control inside a control, and a near
+        // miss opens the fold. Sit it beside the fold's title instead.
+        const fold = el.tagName === 'SUMMARY' ? el.parentElement : null;
+        if (fold && fold.tagName === 'DETAILS') {
+            const wrap = document.createElement('div');
+            wrap.className = 'qip-hint-fold';
+            fold.replaceWith(wrap);
+            wrap.append(fold, btn);
+            return;
+        }
         el.appendChild(btn);
     });
 }

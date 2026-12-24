@@ -753,7 +753,7 @@ body.readonly-mode .readonly-hide { display: none !important; }
 .pdf-export .raci-table { min-width: 0; width: 100%; table-layout: fixed; }
 .pdf-export .raci-table th > div, .pdf-export .raci-table th > div > div { width: auto; max-width: 100%; }
 .pdf-export .raci-table thead th:first-child { width: 28%; }
-.pdf-export .raci-table thead th div { font-size: 9px; overflow-wrap: break-word; }
+.pdf-export .raci-table thead th div, .pdf-export .raci-table .pdf-repeated-head th div { font-size: 9px; overflow-wrap: break-word; }
 .pdf-export .raci-table th.sticky { position: static; }
 .pdf-export .shadow-sm, .pdf-export .shadow { box-shadow: none; }
 /* A tiny letter-spacing makes html2canvas place each character where the
@@ -1051,3 +1051,9 @@ button.bg-teal-600.text-white:hover { background-color: #115e59; }
     .compact-on-phone th, .compact-on-phone td { padding: 10px 6px; }
     .compact-on-phone th:first-child, .compact-on-phone td:first-child { padding-left: 12px; font-family: inherit; }
 }
+
+/* ── Report tables and small targets (v3.65.1) ──────────────────────────── */
+.pdf-export .pdf-repeated-head > * { background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+/* The "?" for a fold sits beside its title, not inside it. */
+.qip-hint-fold { position: relative; }
+.qip-hint-fold > .qip-hint-btn { position: absolute; top: 24px; right: 24px; width: 24px !important; height: 24px; margin: 0; font-size: 12px; }

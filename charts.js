@@ -383,7 +383,7 @@ function renderDriverVisual(container, enableInteraction = false) {
                         aiBtn = `
                             <button aria-label="Generate Change Idea" onclick="window.runChangeGen('${col.type}', ${itemIdx})" 
                                     title="Generate Change Ideas from this driver" 
-                                    class="absolute -top-2 -right-2 bg-white text-emerald-600 border border-emerald-200 rounded-full p-1.5 shadow-sm opacity-0 group-hover:opacity-100 hover:scale-110 hover:bg-emerald-50 transition-all z-20">
+                                    class="absolute -bottom-2 -right-2 bg-white text-emerald-600 border border-emerald-200 rounded-full p-1.5 shadow-sm opacity-0 group-hover:opacity-100 hover:scale-110 hover:bg-emerald-50 transition-all z-20">
                                 <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i>
                             </button>`;
                     }
@@ -394,7 +394,7 @@ function renderDriverVisual(container, enableInteraction = false) {
                             oninput="this.style.height = ''; this.style.height = this.scrollHeight + 'px'"
                             onchange="window.updateDriver('${col.type}', ${itemIdx}, this.value)">${escapeHtml(item)}</textarea>
                         <button aria-label="Remove Driver" onclick="window.removeDriver('${col.type}', ${itemIdx})" 
-                                class="absolute top-1 right-1 text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-full hover:bg-white/50">
+                                class="absolute top-1 right-1 text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-full hover:bg-white/50">
                             <i data-lucide="x" class="w-3 h-3"></i>
                         </button>
                         ${aiBtn}
