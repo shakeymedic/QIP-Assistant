@@ -34,6 +34,9 @@ const FIELDS = [
     { key: 'reason', label: 'Anything the administrator should know', max: 1000, multiline: true, placeholder: 'For example, which trainees you supervise or why you need the department-wide view' }
 ];
 
+// The required fields come first; the rest sit in a closed "optional" section.
+const FIRST_OPTIONAL = FIELDS.findIndex(f => !f.required);
+
 export function requestId(uid, role) {
     return `${uid}_${role}`;
 }
@@ -94,7 +97,7 @@ function ensureModal() {
     if (modal) return modal;
     modal = document.createElement('div');
     modal.id = 'role-request-modal';
-    modal.className = 'hidden fixed inset-0 bg-black/60 z-[10001] items-center justify-center p-4 overflow-y-auto';
+    modal.className = 'hidden fixed inset-0 bg-black/60 z-[10001] items-start justify-center p-4 overflow-y-auto';
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
     modal.setAttribute('aria-labelledby', 'role-request-title');
@@ -105,13 +108,15 @@ function ensureModal() {
                 <p id="role-request-intro" class="text-sm text-slate-600 mt-1"></p>
             </div>
             <form id="role-request-form" class="p-6 space-y-3" novalidate onsubmit="event.preventDefault(); window.submitRoleRequest();">
-                ${FIELDS.map(f => `
+                ${FIELDS.map((f, i) => `
+                ${i === FIRST_OPTIONAL ? '<details class="border border-slate-200 rounded-lg p-3"><summary class="text-sm font-medium text-slate-700 cursor-pointer">Add more details (optional)</summary><div class="space-y-3 mt-3">' : ''}
                 <div>
                     <label for="rr-${f.key}" class="block text-sm font-medium text-slate-700 mb-1">${escapeHtml(f.label)}${f.required ? ' <span class="text-red-600">*</span>' : ''}</label>
                     ${f.multiline
                         ? `<textarea id="rr-${f.key}" maxlength="${f.max}" rows="3" class="w-full p-2 border border-slate-300 rounded-lg text-sm" placeholder="${escapeHtml(f.placeholder || '')}"></textarea>`
                         : `<input id="rr-${f.key}" type="${f.type || 'text'}" maxlength="${f.max}" ${f.required ? 'required' : ''} ${f.autocomplete ? `autocomplete="${f.autocomplete}"` : ''} class="w-full p-2 border border-slate-300 rounded-lg text-sm" placeholder="${escapeHtml(f.placeholder || '')}">`}
                 </div>`).join('')}
+                </div></details>
                 <p class="text-xs text-slate-500">Your details go to the QIP Assist administrator only, to check your request. See the <a href="privacy.html" target="_blank" rel="noopener" class="underline">privacy notice</a>.</p>
                 <p id="role-request-error" class="hidden text-sm text-red-600" role="alert"></p>
                 <div class="flex justify-end gap-2 pt-2">
@@ -134,7 +139,7 @@ export async function openRoleRequestForm(db, user, roles, onDone) {
     const names = roles.map(r => ROLE_NAMES[r]).join(' and ');
     document.getElementById('role-request-intro').textContent =
         `You've asked for the ${names} role. Please send the administrator your details so they know who you are` +
-        (roles.includes('qip_lead') ? ' and can approve the department-wide view.' : '.');
+        (roles.includes('qip_lead') ? ' and can approve the department-wide view.' : '. You can already review and sign off any project a trainee shares with you, so this can wait.');
     const earlier = await getMyRoleRequest(db, user.uid, roles[0]);
     FIELDS.forEach(f => {
         const el = document.getElementById(`rr-${f.key}`);

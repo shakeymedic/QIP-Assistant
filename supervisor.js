@@ -1,8 +1,9 @@
 // supervisor.js
 import { state } from "./state.js";
 import { showToast, escapeHtml } from "./utils.js";
-import { renderQIPLeadPanel, STALLED_DAYS, activityLabel, isStalled, stageLabel, readinessColour, matchesSearch, sortProjects, refreshedLabel } from "./qip-lead.js";
+import { renderQIPLeadPanel, STALLED_DAYS, UNAVAILABLE_NOTE, activityLabel, isStalled, stageLabel, readinessColour, matchesSearch, sortProjects, refreshedLabel } from "./qip-lead.js";
 import { renderEMQIATForm } from "./emqiat.js";
+import { assessEmqiat } from "./emqiat-shared.js";
 import { db } from "./config.js";
 import { logProjectAccessEvent } from "./audit-log.js";
 import { computeReadiness, allMeasurePoints, lastActivityDate } from "./project-metrics.js";
@@ -13,7 +14,7 @@ let supLast = { container: null, projects: [], opts: {} };
 
 const SUP_FILTERS = [
     { key: 'all', label: 'All', test: () => true },
-    { key: 'pending', label: 'Awaiting sign-off', test: p => !p._signedOff && !p._unavailable },
+    { key: 'pending', label: 'Not signed off', test: p => !p._signedOff && !p._unavailable },
     { key: 'signed', label: 'Signed off', test: p => !!p._signedOff },
     { key: 'attention', label: 'Stalled', test: p => isStalled(p) }
 ];
@@ -34,7 +35,9 @@ function supCardHtml(proj) {
         ? `<span class="inline-flex items-center gap-1 bg-red-100 text-red-700 text-[11px] font-bold px-2 py-0.5 rounded-full"><i data-lucide="alert-circle" class="w-3 h-3"></i> Unavailable</span>`
         : proj._signedOff
             ? `<span class="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 text-[11px] font-bold px-2 py-0.5 rounded-full" title="${escapeHtml(proj._signedOffBy ? 'Signed off by ' + proj._signedOffBy + (proj._signedOffDate ? ' on ' + proj._signedOffDate : '') : '')}"><i data-lucide="check-circle" class="w-3 h-3"></i> Signed off${proj._signedOffDate ? ' ' + escapeHtml(proj._signedOffDate) : ''}</span>`
-            : `<span class="inline-flex items-center gap-1 bg-amber-100 text-amber-700 text-[11px] font-bold px-2 py-0.5 rounded-full"><i data-lucide="clock" class="w-3 h-3"></i> Awaiting sign-off</span>`;
+            : stalled
+                ? `<span class="inline-flex items-center gap-1 bg-amber-100 text-amber-800 text-[11px] font-bold px-2 py-0.5 rounded-full" title="No activity for ${STALLED_DAYS}+ days"><i data-lucide="clock-alert" class="w-3 h-3"></i> Stalled</span>`
+                : `<span class="inline-flex items-center gap-1 bg-indigo-100 text-indigo-700 text-[11px] font-bold px-2 py-0.5 rounded-full"><i data-lucide="activity" class="w-3 h-3"></i> In progress</span>`;
     return `
     <div class="bg-white rounded-2xl border ${stalled ? 'border-amber-200' : 'border-slate-200'} shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col">
         <div class="bg-gradient-to-r from-slate-700 to-slate-800 px-5 py-4">
@@ -62,6 +65,7 @@ function supCardHtml(proj) {
                 <div class="bg-slate-50 rounded-lg p-2"><div class="font-bold text-slate-800">${proj._pdsaCount || 0}</div><div class="text-[10px] text-slate-400">PDSA cycles</div></div>
                 <div class="bg-slate-50 rounded-lg p-2"><div class="font-bold text-slate-800">${proj._teamCount || 0}</div><div class="text-[10px] text-slate-400">Team</div></div>
             </div>
+            ${proj._unavailable ? `<p class="text-xs text-slate-600 mb-3">${UNAVAILABLE_NOTE}</p>` : ''}
             <div class="grid grid-cols-2 gap-2 mt-auto">
                 <button onclick="window.viewSupervisedProjectReadOnly(${proj._idx})" ${proj._unavailable ? 'disabled' : ''}
                     class="w-full bg-slate-100 text-slate-700 py-2 rounded-lg text-xs font-bold hover:bg-slate-200 transition-colors flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed">
@@ -120,7 +124,7 @@ export function renderSupervisorOverview(container, supervisedProjects, opts = {
                         <div class="flex items-center gap-4">
                             <img src="./logo.png" alt="" class="h-12">
                             <div>
-                                <div class="text-xs font-bold uppercase tracking-widest text-teal-200 mb-1">Clinical Supervisor Portal</div>
+                                <div class="text-xs font-bold uppercase tracking-widest text-teal-200 mb-1">Clinical Supervisor</div>
                                 <h1 class="text-2xl font-bold">Supervisor Overview</h1>
                                 <p class="text-teal-100 text-sm mt-1">${total ? `You are supervising ${total} QIP project${total !== 1 ? 's' : ''}` : 'No trainees have shared a QIP with you yet.'}</p>
                             </div>
@@ -135,7 +139,7 @@ export function renderSupervisorOverview(container, supervisedProjects, opts = {
                     ${total ? `
                     <div class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 role-stats">
                         ${stat(total, 'Total projects', 'all')}
-                        ${stat(pendingCount, 'Awaiting sign-off', 'pending')}
+                        ${stat(pendingCount, 'Not signed off', 'pending')}
                         ${stat(signedOffCount, 'Signed off', 'signed')}
                         ${stat(stalledCount, `Stalled ${STALLED_DAYS}+ days`, 'attention')}
                     </div>` : ''}
@@ -153,7 +157,7 @@ export function renderSupervisorOverview(container, supervisedProjects, opts = {
                         ${SUP_FILTERS.map(f => `<button onclick="window.supSetFilter('${f.key}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${supView.filter === f.key ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${f.label}</button>`).join('')}
                     </div>
                     <select onchange="window.supSetSort(this.value)" aria-label="Sort projects" class="border border-slate-200 rounded-lg text-sm px-2 py-2 bg-white">
-                        ${[['pending', 'Awaiting sign-off first'], ['recent', 'Most recently active'], ['readiness-desc', 'Readiness: high to low'], ['title', 'Title A–Z'], ['trainee', 'Trainee A–Z']]
+                        ${[['pending', 'Not signed off first'], ['recent', 'Most recently active'], ['readiness-desc', 'Readiness: high to low'], ['title', 'Title A–Z'], ['trainee', 'Trainee A–Z']]
                             .map(([k, l]) => `<option value="${k}" ${supView.sort === k ? 'selected' : ''}>${l}</option>`).join('')}
                     </select>
                 </div>
@@ -178,6 +182,13 @@ window.supSetSearch = function(v) { supView.q = v || ''; renderSupCards(); };
 window.supSetFilter = function(f) { supView.filter = f; rerenderSup(); };
 window.supSetSort = function(s) { supView.sort = s; renderSupCards(); };
 window.supResetFilters = function() { supView.q = ''; supView.filter = 'all'; rerenderSup(); };
+
+// After a revoke the record keeps who withdrew the sign-off (their account
+// email) and when, with signedOff false and no signer's name.
+function withdrawnLine(a) {
+    if (!a || a.signedOff || !a.signedOffDate || !a.signedOffByEmail) return '';
+    return `Sign-off withdrawn by ${escapeHtml(a.signedOffByEmail)} on ${escapeHtml(a.signedOffDate)}.`;
+}
 
 // ─── SLO 11 tab ──────────────────────────────────────────────────────────────
 // Three audiences share this tab:
@@ -262,35 +273,42 @@ export function renderSupervisorDashboard() {
             <span>Your supervisor has left new comments or updated the sign-off status on this project since you last checked.</span>
         </div>` : '';
 
+    const withdrawn = withdrawnLine(assessment);
     const signedOffLine = assessment.signedOff
         ? `Signed off by ${escapeHtml(assessment.signedOffBy || 'supervisor')}${assessment.signedOffGmc ? ' (GMC ' + escapeHtml(assessment.signedOffGmc) + ')' : ''}${assessment.signedOffDate ? ' on ' + escapeHtml(assessment.signedOffDate) : ''}`
         : '';
 
     let reviewSection;
     if (isSupervisor) {
-        const signerIdentity = state.currentUser
-            ? escapeHtml(state.currentUser.displayName || state.currentUser.email || 'Unknown account')
-            : 'Not signed in';
+        const accountEmail = state.currentUser ? escapeHtml(state.currentUser.email || 'this account') : 'Not signed in';
         reviewSection = `
             <div class="mb-6 p-4 bg-blue-50 border border-blue-200 rounded" data-readonly-allow>
-                <h3 class="font-bold text-blue-800 mb-3">Supervisor Review</h3>
+                <h3 class="font-bold text-blue-800 mb-3">Your review</h3>
                 <label for="sup-comments" class="sr-only">Supervisor comments</label>
                 <textarea id="sup-comments" class="w-full border border-slate-300 rounded p-3 mb-3 text-sm md:text-base" rows="4" oninput="window.keepSupervisorDraft(this.value)" placeholder="Supervisor comments regarding progress against the 2025 curriculum requirements...">${escapeHtml(supervisorCommentDraft() ?? assessment.supervisorComments)}</textarea>
                 ${supervisorCommentDraft() != null && supervisorCommentDraft() !== (assessment.supervisorComments || '') ? '<p class="text-xs text-amber-700 font-medium -mt-2 mb-3">These comments are not saved yet. Press Save Comments to keep them.</p>' : ''}
                 <button onclick="window.saveSupervisorComments()" class="bg-blue-600 text-white px-4 py-2 rounded font-bold hover:bg-blue-700 w-full md:w-auto mb-6">Save Comments</button>
 
                 <div class="border-t border-blue-200 pt-6">
+                    ${withdrawn ? `<p class="text-sm text-slate-700 mb-3">${withdrawn}</p>` : ''}
                     ${assessment.signedOff ?
                         `<div class="bg-emerald-100 text-emerald-800 p-4 rounded flex flex-col md:flex-row items-start md:items-center gap-3 font-bold">
                             <i data-lucide="check-circle" class="w-6 h-6 shrink-0"></i>
                             <span>${signedOffLine}</span>
                             <button onclick="window.revokeSignOff()" class="mt-2 md:mt-0 md:ml-auto text-sm bg-red-100 text-red-700 px-3 py-1 rounded hover:bg-red-200 w-full md:w-auto">Revoke Sign-off</button>
                         </div>` :
-                        `<div class="mb-2 text-xs text-slate-500">Signing in as <strong class="text-slate-700">${signerIdentity}</strong> — the sign-off is tied to this logged-in account, not free text, and is logged for audit.</div>
-                         <div class="flex flex-col md:flex-row gap-2">
-                             <input type="text" id="sup-gmc" inputmode="numeric" maxlength="7" class="w-full md:w-2/3 border border-slate-300 rounded p-2 text-sm md:text-base" placeholder="GMC number (optional but recommended)">
-                             <button onclick="window.signOffProject()" class="bg-emerald-600 text-white px-4 py-2 rounded font-bold hover:bg-emerald-700 w-full md:w-1/3">Record Sign-off</button>
-                         </div>`
+                        `<div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-2">
+                             <div>
+                                 <label for="sup-name" class="block text-sm font-medium text-slate-700 mb-1">Your name, as it will appear on the sign-off</label>
+                                 <input type="text" id="sup-name" maxlength="200" autocomplete="name" value="${escapeHtml(state.currentUser?.displayName || '')}" class="w-full border border-slate-300 rounded p-2 text-sm md:text-base" placeholder="Dr Jane Smith">
+                             </div>
+                             <div>
+                                 <label for="sup-gmc" class="block text-sm font-medium text-slate-700 mb-1">GMC number <span class="font-normal text-slate-500">(optional)</span></label>
+                                 <input type="text" id="sup-gmc" inputmode="numeric" maxlength="7" class="w-full border border-slate-300 rounded p-2 text-sm md:text-base" placeholder="7 digits">
+                             </div>
+                         </div>
+                         <p class="mb-3 text-xs text-slate-600">Signed in as <strong class="text-slate-700">${accountEmail}</strong>. The sign-off is recorded against this account and logged for audit.</p>
+                         <button onclick="window.signOffProject()" class="bg-emerald-600 text-white px-4 py-2 rounded font-bold hover:bg-emerald-700 w-full md:w-auto">Record Sign-off</button>`
                     }
                 </div>
             </div>`;
@@ -298,12 +316,15 @@ export function renderSupervisorDashboard() {
         const comments = assessment.supervisorComments
             ? `<div class="bg-white border border-slate-200 rounded p-3 text-sm text-slate-700 whitespace-pre-line">${escapeHtml(assessment.supervisorComments)}</div>`
             : `<p class="text-sm text-slate-400 italic">No supervisor comments yet.</p>`;
+        const supervisors = (projectData.supervisors || []).map(x => String((x && x.email) || x || '')).filter(Boolean);
         const status = assessment.signedOff
             ? `<div class="bg-emerald-100 text-emerald-800 p-4 rounded flex items-center gap-3 font-bold"><i data-lucide="check-circle" class="w-6 h-6 shrink-0"></i><span>${signedOffLine}</span></div>`
             : `<div class="bg-amber-50 border border-amber-200 text-amber-800 p-4 rounded text-sm flex items-start gap-3">
                     <i data-lucide="clock" class="w-5 h-5 shrink-0 mt-0.5"></i>
-                    <div><strong>Not yet signed off.</strong> ${isOwner
-                        ? 'Your supervisor signs off from their own account. Add their email in the <strong>Your supervisors</strong> box below, then they can review this form and sign off.'
+                    <div class="min-w-0 break-words"><strong>Not yet signed off.</strong> ${withdrawn ? withdrawn + ' ' : ''}${isOwner
+                        ? (supervisors.length
+                            ? `Waiting for <strong>${supervisors.map(escapeHtml).join(', ')}</strong> to review it. They sign in to QIP Assist with that email to comment and sign off. No email is sent, so let them know when you are ready.`
+                            : 'Your supervisor signs off from their own account. Add their email in the <strong>Your supervisors</strong> box below, then they can review this form and sign off.')
                         : 'Only the trainee\'s named Clinical or Educational Supervisor can sign off this project.'}</div>
                </div>`;
         reviewSection = `
@@ -315,12 +336,16 @@ export function renderSupervisorDashboard() {
             </div>`;
     }
 
-    container.innerHTML = reviewingBanner + traineeActivityBanner + (isSupervisor ? supervisorAtAGlance(projectData) : '') + `
+    container.innerHTML = reviewingBanner + traineeActivityBanner + (isSupervisor ? supervisorAtAGlance(projectData) : '') + (isOwner ? signOffIndex(projectData, signedOffLine) : '') + `
         <div id="emqiat-form-container"></div>
 
         <div id="slo11-signoff" class="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-slate-200 mb-6 scroll-mt-24">
             <h2 class="text-xl md:text-2xl font-bold text-slate-800 mb-1">SLO 11 Supervisor Review &amp; Sign-off</h2>
-            <p class="text-slate-600 mb-6 text-sm md:text-base">Your Educational or Clinical Supervisor reviews the EM QIAT above and signs off here before your ARCP.</p>
+            <p class="text-slate-600 mb-6 text-sm md:text-base">${isSupervisor
+                ? 'Read the EM QIAT above, leave any comments, then sign off here when you are satisfied. The formal record is the EM QIAT on Kaizen.'
+                : isOwner
+                    ? 'Your Educational or Clinical Supervisor reviews the EM QIAT above and signs off here before your ARCP.'
+                    : 'The trainee\'s Educational or Clinical Supervisor reviews the EM QIAT above and signs off here.'}</p>
             ${reviewSection}
         </div>
 
@@ -339,6 +364,23 @@ export function renderSupervisorDashboard() {
     if (isOwner && typeof window.renderQIPLeadPanelFn === 'function') {
         window.renderQIPLeadPanelFn();
     }
+}
+
+// Where things stand, and a way down this long page, for the trainee.
+function signOffIndex(data, signedOffLine) {
+    const check = assessEmqiat(data);
+    const supervisors = (data.supervisors || []).length;
+    const status = signedOffLine || `Not signed off yet. ${supervisors ? `${supervisors} supervisor${supervisors > 1 ? 's' : ''} added.` : 'No supervisor added.'} EM QIAT: ${check.strong} of ${check.total} answers strong.`;
+    const links = [['pdp', '1. Development plan'], ['qiEducationInvolvement', '2. QI education'], ['involvedInProject', '3. Your project'], ['qiJourney', '4. Learning'], ['curriculum', 'Curriculum']];
+    const cls = 'text-sm font-semibold px-3 py-2 rounded-lg border border-slate-200 bg-white text-indigo-700 hover:border-rcem-purple';
+    return `
+        <nav aria-label="On this page" class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-5">
+            <p id="signoff-status" class="text-sm font-bold ${signedOffLine ? 'text-emerald-800' : 'text-slate-800'} mb-3">${status}</p>
+            <div class="flex flex-wrap gap-2 keep-row">
+                ${links.map(([key, label]) => `<button type="button" onclick="window.jumpToEmqiat('${key}')" class="${cls}">${label}</button>`).join('')}
+                <button type="button" onclick="document.getElementById('slo11-signoff')?.scrollIntoView({ behavior: 'smooth', block: 'start' })" class="${cls}">Supervisor and sign-off</button>
+            </div>
+        </nav>`;
 }
 
 // "Your supervisors" box on the trainee's own SLO 11 Sign-off page: the same
@@ -435,6 +477,13 @@ window.signOffProject = () => {
         showToast('A GMC number is 7 digits — please check it or leave it blank.', 'error');
         return;
     }
+    const nameEl = document.getElementById('sup-name');
+    const identity = (nameEl ? nameEl.value : state.currentUser.displayName || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!/\p{L}{2}/u.test(identity) || identity.includes('@')) {
+        showToast('Please enter your full name. It appears on the sign-off.', 'error');
+        nameEl?.focus();
+        return;
+    }
     // Keep any comments typed but not yet saved.
     const typed = document.getElementById('sup-comments');
     if (typed && typed.value.length > 20000) {
@@ -443,9 +492,8 @@ window.signOffProject = () => {
     }
     const before = assessmentCopy();
     if (typed) { state.projectData.assessment.supervisorComments = typed.value; window.keepSupervisorDraft(typed.value); }
-    const identity = state.currentUser.displayName || state.currentUser.email || 'Unknown account';
     window.showConfirmDialog(
-        `Confirm sign-off as "${identity}"${gmc ? ' (GMC ' + gmc + ')' : ''}? This records your sign-off in QIP Assist. The formal record is the EM QIAT on Kaizen. It can be revoked, and it is logged against your account.`,
+        `Signing off as ${identity}${gmc ? ' (GMC ' + gmc + ')' : ''}. This records your sign-off in QIP Assist. The formal record is the EM QIAT on Kaizen. It can be revoked, and it is logged against your account.`,
         async () => {
             const a = state.projectData.assessment;
             a.signedOff = true;
@@ -465,7 +513,9 @@ window.signOffProject = () => {
                 action: 'signed_off'
             });
             clearSupervisorDraft();
+            if (window.rememberAccountName) window.rememberAccountName(identity);
             renderSupervisorDashboard();
+            if (state.isDemoMode) return; // the demo has already said nothing is saved
             showToast('Sign-off recorded in QIP Assist. The formal record is the EM QIAT on Kaizen.', 'success');
         },
         'Confirm Sign-off',
@@ -476,16 +526,18 @@ window.signOffProject = () => {
 window.revokeSignOff = () => {
     if (!requireSupervisor()) return;
     window.showConfirmDialog(
-        'Revoke this supervisor sign-off? The project will return to unsigned status.',
+        'Revoke this supervisor sign-off? The project goes back to unsigned, and the trainee will see your email address and today\'s date as the person who withdrew it.',
         async () => {
             const before = assessmentCopy();
             const a = state.projectData.assessment;
             a.signedOff = false;
+            // No name, so nothing can read this as a sign-off; the account and
+            // date say who withdrew it and when (see withdrawnLine).
             a.signedOffBy = '';
-            a.signedOffByUid = '';
-            a.signedOffByEmail = '';
+            a.signedOffByUid = state.currentUser?.uid || '';
+            a.signedOffByEmail = state.currentUser?.email || '';
             a.signedOffGmc = '';
-            a.signedOffDate = '';
+            a.signedOffDate = new Date().toLocaleDateString('en-GB');
             if (!(await persistAssessment(before))) { renderSupervisorDashboard(); return; }
             if (state.currentUser) {
                 logProjectAccessEvent(db, {
@@ -499,6 +551,7 @@ window.revokeSignOff = () => {
                 });
             }
             renderSupervisorDashboard();
+            if (state.isDemoMode) return;
             showToast('Sign-off revoked.', 'info');
         },
         'Revoke',

@@ -10,7 +10,7 @@ import { formatUkDate } from "./project-metrics.js";
 
 export const QUADRANTS = {
     manage: { label: 'Manage Closely', dot: '#dc2626', chip: 'bg-red-100 text-red-700', card: 'bg-red-600' },
-    satisfy: { label: 'Keep Satisfied', dot: '#d97706', chip: 'bg-amber-100 text-amber-700', card: 'bg-amber-600' },
+    satisfy: { label: 'Keep Satisfied', dot: '#d97706', chip: 'bg-amber-100 text-amber-700', card: 'bg-amber-700' },
     inform: { label: 'Keep Informed', dot: '#2563eb', chip: 'bg-blue-100 text-blue-700', card: 'bg-blue-600' },
     monitor: { label: 'Monitor', dot: '#64748b', chip: 'bg-slate-100 text-slate-600', card: 'bg-slate-500' }
 };
@@ -213,13 +213,20 @@ export function ganttSummaryHTML(gantt) {
         if (p >= 0) ticks.push({ p, label: d.toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }) });
         d.setMonth(d.getMonth() + 1);
     }
-    const every = Math.ceil(ticks.length / 12);
+    // Month labels: only where there is room, measured after the ones at the
+    // edges have been nudged inwards.
+    let lastLabel = -Infinity;
+    ticks.forEach(t => {
+        const at = Math.min(95, Math.max(4, t.p));
+        t.at = at - lastLabel >= 11 ? at : null;
+        if (t.at !== null) lastLabel = at;
+    });
     return `
         <div class="border border-slate-200 rounded-xl overflow-hidden bg-white">
             <div class="grid" style="grid-template-columns: minmax(140px, 32%) 1fr">
                 <div class="bg-slate-50 border-b border-slate-200 px-3 py-2 text-[11px] font-bold text-slate-500 uppercase">Task</div>
                 <div class="bg-slate-50 border-b border-slate-200 relative h-8">
-                    ${ticks.filter((_, i) => i % every === 0).map(t => `<span class="absolute top-2 text-[10px] text-slate-500 -translate-x-1/2 whitespace-nowrap" style="left:${Math.min(96, Math.max(3, t.p))}%">${t.label}</span>`).join('')}
+                    ${ticks.filter(t => t.at !== null).map(t => `<span class="absolute top-2 text-[10px] text-slate-500 -translate-x-1/2 whitespace-nowrap" style="left:${t.at}%">${t.label}</span>`).join('')}
                 </div>
                 ${tasks.map(t => {
                     const l = pct(t.start), w = Math.max(pct(t.end) - l, 0.8);

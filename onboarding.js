@@ -31,7 +31,27 @@ function ensureShapes() {
     return d;
 }
 
-export function startOnboarding(step = 1) {
+// What the wizard still has nothing for, as [step, name].
+function wizardGaps(d) {
+    const c = d.checklist || {};
+    const has = v => !!String(v || '').trim();
+    return [
+        [2, 'the problem', has(c.problem_desc)],
+        [3, 'a consultant sponsor and registration', (d.teamMembers || []).some(m => /sponsor/i.test(m.role || '')) && has(c.hraChecklist?.q3)],
+        [4, 'your aim', has(c.aim)],
+        [5, 'your measures', has(c.outcome_measure) && has(c.process_measure) && has(c.balance_measure)],
+        [6, 'causes and change ideas', (d.drivers?.primary || []).length > 0]
+    ].filter(x => !x[2]);
+}
+
+// With no step given, carries on at the first step with nothing in it.
+export function startOnboarding(step) {
+    if (!state.projectData) { window.createNewProject?.(); return; }
+    if (!step) {
+        const gaps = wizardGaps(ensureShapes());
+        const started = state.projectData.meta?.projectKind || state.projectData.meta?.trainingStage || gaps.length < 5;
+        step = started && gaps.length ? gaps[0][0] : 1;
+    }
     currentStep = Math.min(Math.max(1, step), totalSteps);
     const modal = document.getElementById('onboarding-modal');
     if (modal) {
@@ -410,7 +430,14 @@ function finishOnboarding() {
         modal.classList.add('hidden');
         modal.classList.remove('flex');
     }
-    showToast('Setup complete. Next: register the project and start your baseline.', 'success');
+    const gaps = wizardGaps(ensureShapes() || {});
+    if (gaps.length === 5) {
+        showToast('Nothing filled in yet, and that is fine. Carry on with the set-up from the Dashboard when you are ready.', 'info');
+        if (window.router) window.router('dashboard');
+        return;
+    }
+    if (gaps.length) showToast(`Saved. Still to add: ${gaps.map(g => g[1]).join(', ')}. You can carry on from the Dashboard.`, 'info');
+    else showToast('Setup complete. Next: register the project and start your baseline.', 'success');
     if (window.router) window.router('checklist');
     if (window.renderChecklist) window.renderChecklist();
 }

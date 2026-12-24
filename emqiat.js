@@ -263,7 +263,7 @@ export function renderEMQIATForm(container, opts = {}) {
                 ${ta('sharingResults', { placeholder: 'Each place you presented or shared it: what, to whom, when — departmental, governance, regional/national, poster.' })}
                 <div class="mb-2 bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900">
                     <div class="text-sm mb-1">${questionHeading(P.poster)}</div>
-                    File upload on risr/advance. ${!readOnly ? 'Use Export → poster or presentation in this app, save as PDF, and attach it here.' : ''}
+                    File upload on risr/advance. ${!readOnly ? 'Make one from Export Centre: “A3 poster / summary” (save it as a PDF) or “Presentation”, then attach it here.' : ''}
                 </div>
             </div>
 
@@ -349,7 +349,7 @@ export function refreshEmqiatChecks() {
     const listed = res.items.filter(i => !i.optional).sort((a, b) => order[a.status] - order[b.status]);
     const openState = panel.querySelector('details')?.open;
     panel.innerHTML = `
-        <details class="rounded-xl border ${pct === 100 ? 'border-emerald-200 bg-emerald-50/60' : 'border-indigo-200 bg-indigo-50/50'}" ${openState === undefined ? (pct < 100 ? 'open' : '') : (openState ? 'open' : '')}>
+        <details class="rounded-xl border ${pct === 100 ? 'border-emerald-200 bg-emerald-50/60' : 'border-indigo-200 bg-indigo-50/50'}" ${openState ? 'open' : ''}>
             <summary class="cursor-pointer list-none p-4 flex items-center gap-4">
                 <div class="relative w-14 h-14 flex-shrink-0">
                     <svg viewBox="0 0 36 36" class="w-14 h-14 -rotate-90"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#e2e8f0" stroke-width="3.5"></circle><circle cx="18" cy="18" r="15.9" fill="none" stroke="${pct === 100 ? '#10b981' : '#4f46e5'}" stroke-width="3.5" stroke-dasharray="${pct} 100" stroke-linecap="round"></circle></svg>
@@ -357,7 +357,7 @@ export function refreshEmqiatChecks() {
                 </div>
                 <div class="flex-1">
                     <div class="font-bold text-slate-800">Excellence check — ${res.strong} of ${res.total} sections strong</div>
-                    <div class="text-xs text-slate-600 mt-0.5">${pct === 100 ? 'Every section has what an assessor looks for. Read it through once more in your own voice before you submit.' : 'Work down the list: each item says exactly what the answer still needs.'}</div>
+                    <div class="text-xs text-slate-600 mt-0.5">${pct === 100 ? 'Every section has what an assessor looks for. Read it through once more in your own voice before you submit.' : 'Open this to see what each answer still needs.'}</div>
                 </div>
                 <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
             </summary>

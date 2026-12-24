@@ -45,10 +45,20 @@ function getTrainingStageContext() {
     return "";
 }
 
+// One plain sentence for whatever went wrong. The details go to the console.
+function plainAIError(error) {
+    const m = String(error?.message || '');
+    if (/failed to fetch|networkerror|load failed/i.test(m)) return "Couldn't reach Google's AI service. Check your connection; some hospital networks block it.";
+    if (/api key|permission|unauthenticated|401|403/i.test(m)) return 'Google did not accept your AI key. Check it in Settings.';
+    if (/quota|rate|429|exhausted/i.test(m)) return "You have reached Google's limit for your AI key. Wait a while, then try again.";
+    if (/overloaded|unavailable|503|500/i.test(m)) return "Google's AI service is busy. Try again in a few minutes.";
+    return "The AI help didn't return a usable answer. Nothing was changed. Try again.";
+}
+
 export async function callAI(userPrompt, jsonMode = false, schema = null) {
     const key = state.aiKey || safeStorage.get('rcem_qip_ai_key');
     if (!key) {
-        showToast("AI API Key missing. Go to Settings.", "error");
+        showToast("AI help is optional and isn't set up. To use it, add a free Google Gemini key in Settings.", "info");
         return null;
     }
 
@@ -109,14 +119,14 @@ export async function callAI(userPrompt, jsonMode = false, schema = null) {
                 continue;
             }
             console.error("AI Call Failed:", error);
-            showToast(`AI Error: ${error.message}`, "error");
+            showToast(plainAIError(error), "error");
             return null;
         }
     }
 
     // All models failed
     console.error("All Gemini models failed:", lastError);
-    showToast(`AI Error: No available model. Check your API key or try again later.`, "error");
+    showToast("Google's AI service has no model available for this key at the moment. Try again later.", "error");
     return null;
 }
 

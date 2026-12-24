@@ -1,6 +1,7 @@
 // qip-lead.js  — Departmental QIP Lead functionality
 import { state } from './state.js';
 import { showToast, escapeHtml } from './utils.js';
+import { formatUkDate } from './project-metrics.js';
 import { LEAD_INVITES, readInvites, writeInvite, deleteInvite } from './invites.js';
 
 // ─── Projects this person has been added to as QIP Lead ──────────────────────
@@ -87,11 +88,18 @@ export function renderQIPLeadPanel(container, db, ownerUid, projectId) {
                 <i data-lucide="link" class="w-4 h-4 text-slate-500"></i>
                 Share link
             </h3>
-            <p class="text-xs text-slate-500 mb-3">The share link is off until you switch it on here. While it is on, anyone who has the link can read the whole project without signing in. That includes the email addresses of your supervisors and QIP Leads and, once the project is signed off, your supervisor's name, email address and GMC number. Switching it off stops every copy of the link working straight away; your supervisors and QIP Leads keep their access. Each time the link is opened it is logged below.</p>
+            <p class="text-xs text-slate-500 mb-3">The share link is off until you switch it on here. While it is on, anyone who has the link can read the whole project without signing in. That includes your name, the email addresses of your supervisors and QIP Leads and, once the project is signed off, your supervisor's name, email address and GMC number. Switching it off stops every copy of the link working straight away; your supervisors and QIP Leads keep their access. Each time the link is opened it is logged below.</p>
             <label class="flex items-center gap-2 cursor-pointer text-sm">
                 <input id="share-link-toggle" type="checkbox" ${linkOn ? 'checked' : ''} onchange="window.setShareLinkOn(this.checked)">
                 <span class="text-slate-700">Let anyone with the share link view this project</span>
             </label>
+            <div id="share-link-box" class="${linkOn ? '' : 'hidden'} mt-3">
+                <label for="share-link-url" class="block text-xs font-medium text-slate-600 mb-1">Share link</label>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <input id="share-link-url" type="text" readonly onfocus="this.select()" value="${escapeHtml(window.shareLinkUrl ? window.shareLinkUrl() : '')}" class="flex-1 min-w-0 border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-700 bg-slate-50">
+                    <button type="button" onclick="window.shareProject()" class="bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-1"><i data-lucide="copy" class="w-4 h-4"></i> Copy share link</button>
+                </div>
+            </div>
             <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mt-4 mb-2">Who has opened this project</h4>
             <div id="project-access-views" class="text-xs text-slate-500">Loading…</div>
         </div>
@@ -135,6 +143,7 @@ export function renderQIPLeadPanel(container, db, ownerUid, projectId) {
 
 // ─── Shared overview helpers (also used by supervisor.js) ─────────────────────
 export const STALLED_DAYS = 60;
+export const UNAVAILABLE_NOTE = 'This project can no longer be opened. The trainee has deleted it or removed your access, or you may be offline.';
 
 export function daysSince(iso) {
     if (!iso) return null;
@@ -212,16 +221,19 @@ export function csvDownload(filename, rows) {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+// Every project falls in exactly one of these groups (or none, if it can't be
+// opened, which has its own), so the tiles add up to the total.
 // ─── Render QIP Lead Dashboard (shown instead of project list) ────────────────
 const leadView = { q: '', filter: 'all', sort: 'recent' };
 let leadLast = { container: null, projects: [], opts: {} };
 
 const LEAD_FILTERS = [
     { key: 'all', label: 'All', test: () => true },
-    { key: 'attention', label: 'Needs attention', test: p => isStalled(p) },
-    { key: 'progress', label: 'In progress', test: p => !p._signedOff && !p._unavailable && (p._progress || 0) < 75 },
-    { key: 'ready', label: 'Near ready (75%+)', test: p => !p._signedOff && (p._progress || 0) >= 75 },
-    { key: 'signed', label: 'Signed off', test: p => !!p._signedOff }
+    { key: 'attention', label: 'Stalled', test: p => isStalled(p) },
+    { key: 'progress', label: 'In progress', test: p => !p._signedOff && !p._unavailable && !isStalled(p) && (p._progress || 0) < 75 },
+    { key: 'ready', label: 'Near ready (75%+)', test: p => !p._signedOff && !p._unavailable && !isStalled(p) && (p._progress || 0) >= 75 },
+    { key: 'signed', label: 'Signed off', test: p => !!p._signedOff && !p._unavailable },
+    { key: 'unavailable', label: 'Unavailable', test: p => !!p._unavailable }
 ];
 
 function leadVisible() {
@@ -277,8 +289,9 @@ function leadCardHtml(proj) {
             <div class="bg-indigo-50 rounded-lg px-3 py-2 mb-3 text-xs">
                 <span class="font-bold text-indigo-700">Latest PDSA:</span>
                 <span class="text-slate-600 ml-1">${escapeHtml(lastPdsa.title || 'Untitled')}</span>
-                ${(lastPdsa.startDate || lastPdsa.start) ? `<span class="text-slate-400 ml-2">${escapeHtml(lastPdsa.startDate || lastPdsa.start)}</span>` : ''}
+                ${(lastPdsa.startDate || lastPdsa.start) ? `<span class="text-slate-400 ml-2">${escapeHtml(formatUkDate(lastPdsa.startDate || lastPdsa.start))}</span>` : ''}
             </div>` : ''}
+            ${proj._unavailable ? `<p class="text-xs text-slate-600 mb-3">${UNAVAILABLE_NOTE}</p>` : ''}
             <div class="mt-auto">
                 <button onclick="window.viewLeadProject(${proj._idx})" ${proj._unavailable ? 'disabled' : ''}
                     class="w-full bg-indigo-600 text-white py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
@@ -337,8 +350,9 @@ export function renderQIPLeadDashboard(container, leadProjects, opts = {}) {
     const count = key => all.filter(LEAD_FILTERS.find(f => f.key === key).test).length;
     const active = count('progress');
     const ready = count('ready');
-    const signed = all.filter(p => p._signedOff).length;
-    const stalled = all.filter(isStalled).length;
+    const signed = count('signed');
+    const stalled = count('attention');
+    const unavailable = count('unavailable');
     const stat = (n, label, filter, extra = '') => `
         <button onclick="window.qipLeadSetFilter('${filter}')" class="bg-white/10 hover:bg-white/20 rounded-xl p-3 text-center transition-colors ${leadView.filter === filter ? 'ring-2 ring-white/70' : ''} ${extra}">
             <div class="text-2xl font-bold">${n}</div>
@@ -353,8 +367,8 @@ export function renderQIPLeadDashboard(container, leadProjects, opts = {}) {
                         <div class="flex items-center gap-4">
                             <img src="./logo.png" alt="" class="h-12">
                             <div>
-                                <div class="text-xs font-bold uppercase tracking-widest text-indigo-300 mb-1">Departmental QIP Lead Portal</div>
-                                <h1 class="text-2xl font-bold">QIP Supervision Dashboard</h1>
+                                <div class="text-xs font-bold uppercase tracking-widest text-indigo-300 mb-1">Departmental QIP Lead</div>
+                                <h1 class="text-2xl font-bold">QIP Lead Overview</h1>
                                 <p class="text-indigo-200 text-sm mt-1">${total} QIP project${total !== 1 ? 's' : ''} ${opts.hasRole && !opts.deptDenied && opts.department ? 'in ' + escapeHtml(opts.departmentName || 'your department') : 'shared with you'}</p>
                             </div>
                         </div>
@@ -374,6 +388,7 @@ export function renderQIPLeadDashboard(container, leadProjects, opts = {}) {
                         ${stat(active, 'In progress', 'progress')}
                         ${stat(ready, 'Near ready (75%+)', 'ready')}
                         ${stat(signed, 'Signed off', 'signed')}
+                        ${unavailable ? stat(unavailable, 'Unavailable', 'unavailable') : ''}
                     </div>
                 </div>
 
@@ -392,7 +407,7 @@ export function renderQIPLeadDashboard(container, leadProjects, opts = {}) {
                         </div>
                     </div>
                 </div>` : ''}
-                ${opts.hasRole && !opts.deptDenied && !opts.department ? `
+                ${opts.hasRole && !opts.deptDenied && !opts.department && !state.isDemoMode ? `
                 <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-4 text-sm text-amber-900 flex items-start gap-3" role="status">
                     <i data-lucide="building-2" class="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5"></i>
                     <div class="min-w-0">
@@ -408,14 +423,15 @@ export function renderQIPLeadDashboard(container, leadProjects, opts = {}) {
                             class="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300">
                     </div>
                     <div class="flex flex-wrap gap-1.5 role-filters" role="group" aria-label="Filter projects">
-                        ${LEAD_FILTERS.map(f => `<button onclick="window.qipLeadSetFilter('${f.key}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${leadView.filter === f.key ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${f.label}</button>`).join('')}
+                        ${LEAD_FILTERS.filter(f => f.key !== 'unavailable' || unavailable).map(f => `<button onclick="window.qipLeadSetFilter('${f.key}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${leadView.filter === f.key ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${f.label}</button>`).join('')}
                     </div>
                     <select onchange="window.qipLeadSetSort(this.value)" aria-label="Sort projects" class="border border-slate-200 rounded-lg text-sm px-2 py-2 bg-white">
                         ${[['recent', 'Most recently active'], ['readiness-desc', 'Readiness: high to low'], ['readiness-asc', 'Readiness: low to high'], ['title', 'Title A–Z'], ['trainee', 'Trainee A–Z']]
                             .map(([k, l]) => `<option value="${k}" ${leadView.sort === k ? 'selected' : ''}>${l}</option>`).join('')}
                     </select>
                 </div>
-                <p id="lead-visible-count" class="text-xs text-slate-400 mb-2"></p>
+                <p id="lead-visible-count" class="text-xs text-slate-500 mb-1"></p>
+                <p class="text-xs text-slate-500 mb-2">You see these projects read-only. Each time you open one it is logged, and the trainee can see that you did.</p>
 
                 <div id="lead-cards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
 
@@ -453,8 +469,8 @@ window.qipLeadExportCSV = function() {
         p._teamCount || 0,
         p._lastActivity ? p._lastActivity.slice(0, 10) : '',
         p._unavailable ? 'Unavailable' : p._signedOff ? 'Signed off' : isStalled(p) ? 'Stalled' : 'In progress',
-        p._signedOffBy || '',
-        p._signedOffDate || ''
+        p._signedOff ? p._signedOffBy || '' : '',
+        p._signedOff ? p._signedOffDate || '' : ''
     ]);
     csvDownload(`qip_department_overview_${new Date().toISOString().slice(0, 10)}.csv`, [header, ...body]);
     showToast(`Exported ${rows.length} project${rows.length !== 1 ? 's' : ''}`, 'success');

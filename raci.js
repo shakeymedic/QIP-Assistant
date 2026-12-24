@@ -279,7 +279,7 @@ export function raciTableHTML(d, { edit = false, checks = null, compact = false 
 
     return `
         <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
-            <table class="w-full border-collapse min-w-max">
+            <table class="raci-table w-full border-collapse min-w-max">
                 <caption class="sr-only">RACI chart: tasks against people. R Responsible, A Accountable, C Consulted, I Informed.</caption>
                 <thead class="bg-slate-50 border-b border-slate-200">${head}</thead>
                 <tbody class="divide-y divide-slate-100">${rows}</tbody>

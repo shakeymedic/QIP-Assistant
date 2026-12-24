@@ -11,7 +11,6 @@
 // marked as a draft; failing that, a marked reminder of what to write.
 
 import { state } from "./state.js";
-import { getProjectExportGaps } from "./utils.js";
 import {
     deriveStageLabel, deriveOverview, deriveSharingResults, deriveReflections, deriveNextYearPdp,
     hasAnyProjectData, derivePdpFromJournal, deriveEducationInvolvementFromJournal, deriveEndOfTrainingFromJournal,
@@ -38,18 +37,8 @@ function nl2br(value) {
     return esc(value).replace(/\n/g, '<br>');
 }
 
+// What is missing is listed in the Export Centre and marked in the export itself.
 export function exportToKaizen() {
-    const data = state.projectData || window.projectData || {};
-    const gaps = getProjectExportGaps(data);
-    if (gaps.length > 0 && window.showConfirmDialog) {
-        window.showConfirmDialog(
-            'This project is missing some information that would normally appear in the QIAT export — ' + gaps.join(' ') + ' You can still export now and fill those sections in on the live form yourself, or go back and add them first.',
-            () => runKaizenExport(),
-            'Export Anyway',
-            'Some sections look incomplete'
-        );
-        return;
-    }
     runKaizenExport();
 }
 

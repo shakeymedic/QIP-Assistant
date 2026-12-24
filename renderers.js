@@ -9,14 +9,14 @@ import {
 import { runFullAIAssessment, runSectionAI } from "./ai-review.js";
 import { renderGreenCalculator, calculateCarbonSavings } from "./green-calculator.js";
 import { renderSurveys } from "./surveys.js";
-import { primaryChartData, computeReadiness, baselineMedian, formatUkDate, withUnit, chooseBaseline, todayLocalIso } from "./project-metrics.js";
+import { primaryChartData, computeReadiness, baselineMedian, formatUkDate, withUnit, chooseBaseline, todayLocalIso, pdsaDecision, medianChange } from "./project-metrics.js";
 import { renderDataTable, refreshEntryForm } from "./data-entry.js";
 import { renderEMQIATForm, emqiatPlainText } from "./emqiat.js";
 import { assessEmqiat } from "./emqiat-shared.js";
 import { QI, DATA_STORY } from "./qi-constants.js";
 import { STARTER_PROJECTS, applyStarterProject, starterCardHtml, OP_DEF_TEMPLATES } from "./idea-bank.js";
 import { coachAim, coachHtml } from "./aim-coach.js";
-import { nextStep } from "./next-step.js";
+import { nextStep, attentionItems } from "./next-step.js";
 import { renderRaci, raciTableHTML, ensureRaci } from "./raci.js";
 import { stakeholderQuadrant, layoutStakeholders, fishboneSVG, fishboneProblem, ganttSummaryHTML, processFlowHTML } from "./diagrams.js";
 
@@ -104,24 +104,12 @@ export function updateNavigationUI(currentView) {
     // FRCEM domain progress chip
     const chip = document.getElementById('frcem-progress-chip');
     if (chip && state.projectData) {
-        const d2 = state.projectData;
-        const c2 = d2.checklist || {};
-        const domains = [
-            !!(c2.problem_desc && c2.problem_evidence),
-            !!(c2.aim),
-            !!(d2.drivers && (d2.drivers.primary?.length > 0 || d2.drivers.changes?.length > 0)),
-            !!(d2.pdsa && d2.pdsa.length > 0),
-            !!(primaryChartData(d2).length >= QI.BASELINE_MIN),
-            !!(c2.learning_points),
-            !!(c2.sustainability || c2.spreadPlan?.whoAdopts),
-            !!(c2.ethics)
-        ];
-        const score = domains.filter(Boolean).length;
-        const pct = Math.round((score / 8) * 100);
+        // The same count as Project readiness on the Dashboard.
+        const { metCount: score, total, percent: pct } = computeReadiness(state.projectData);
         const chipColor = pct >= 75 ? 'bg-emerald-500' : pct >= 40 ? 'bg-amber-500' : 'bg-red-500';
-        chip.innerHTML = `<button type="button" onclick="window.router('supervisor')" title="Project sections: ${score} of 8 key parts filled in. This checks the sections exist, not how good they are. Click to open the EM QIAT check." aria-label="Project sections filled in: ${score} of 8. Open the EM QIAT check" class="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 transition-colors">
+        chip.innerHTML = `<button type="button" onclick="window.router('supervisor')" title="${score} of ${total} project elements in place. This checks they exist, not how good they are. Click to open the EM QIAT check." aria-label="${score} of ${total} in place: project elements. Open the EM QIAT check" class="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 transition-colors">
             <div class="flex-1 bg-white/15 rounded-full h-1.5"><div class="${chipColor} h-1.5 rounded-full transition-all" style="width:${pct}%"></div></div>
-            <span class="text-[11px] font-semibold text-slate-300 whitespace-nowrap">${score}/8 sections</span>
+            <span class="text-[11px] font-semibold text-slate-300 whitespace-nowrap">${score} of ${total} in place</span>
         </button>`;
     } else if (chip) {
         chip.innerHTML = '';
@@ -140,14 +128,11 @@ export function renderDashboard() {
     if(headerTitle) headerTitle.textContent = d.meta?.title || 'Untitled Project';
 
     const checks = d.checklist || {};
-    const fields = ['problem_desc', 'problem_context', 'problem_evidence', 'aim', 'outcome_measure', 'process_measure', 'balance_measure', 'ethics', 'lit_review', 'learning_points', 'sustainability', 'results_analysis'];
-    const filled = fields.filter(f => checks[f] && checks[f].trim()).length;
-    const progress = Math.round((filled / fields.length) * 100);
-    
+    const { metCount, total, percent: progress } = computeReadiness(d);
     const progressEl = document.getElementById('stat-progress');
     if(progressEl) {
         progressEl.innerHTML = `
-            <div class="text-2xl font-bold text-slate-800">${progress}%</div>
+            <div class="text-2xl font-bold text-slate-800">${metCount}<span class="text-base font-medium text-slate-500"> of ${total}</span></div>
             <div class="w-full bg-slate-200 rounded-full h-1.5 mt-1">
                 <div class="bg-emerald-500 h-1.5 rounded-full transition-all" style="width: ${progress}%"></div>
             </div>
@@ -173,25 +158,14 @@ export function renderDashboard() {
 
     const aimBadge = document.getElementById('aim-quality-badge');
     if(aimBadge && checks.aim) {
-        const aim = checks.aim.toLowerCase();
-        const hasSpecific = aim.includes('%') || aim.includes('reduce') || aim.includes('increase') || aim.includes('improve');
-        const hasMeasurable = aim.includes('%') || /\d/.test(aim);
-        const hasTimebound = aim.includes('month') || aim.includes('week') || aim.includes('by ') || aim.includes('within');
-        
-        let quality = 0;
-        if(hasSpecific) quality++;
-        if(hasMeasurable) quality++;
-        if(hasTimebound) quality++;
-        
-        const badges = {
-            0: { text: 'Needs work', color: 'bg-red-100 text-red-700' },
-            1: { text: 'Basic', color: 'bg-amber-100 text-amber-700' },
-            2: { text: 'Good', color: 'bg-blue-100 text-blue-700' },
-            3: { text: 'SMART ✓', color: 'bg-emerald-100 text-emerald-700' }
-        };
-        
-        const b = badges[quality];
-        aimBadge.innerHTML = `<span class="px-2 py-0.5 rounded-full text-xs font-bold ${b.color}" title="A rough keyword check (does it mention a %, a number, and a timeframe?) — not a real assessment. Use your own judgement, or ask your supervisor.">${b.text} <i data-lucide="info" class="w-2.5 h-2.5 inline opacity-60"></i></span>`;
+        // The same checks as the aim coach on Define & Measure, so the two agree.
+        const notes = coachAim(checks.aim, { rotationEnd: d.meta?.rotationEnd, arcpDate: d.meta?.arcpDate, baselineCount: window.baselinePointCount() });
+        const warns = notes.filter(x => x.level === 'warn' && !(d.assessment?.signedOff && /already passed/.test(x.text))).length;
+        const draft = /\[[^\]]+\]/.test(checks.aim);
+        const b = draft ? { text: 'Draft: replace the parts in [brackets]', color: 'bg-amber-100 text-amber-800' }
+            : warns ? { text: `${warns} thing${warns === 1 ? '' : 's'} to check`, color: 'bg-amber-100 text-amber-800' }
+            : { text: 'SMART ✓', color: 'bg-emerald-100 text-emerald-800' };
+        aimBadge.innerHTML = `<button type="button" onclick="window.goToField('checklist', 'check-aim')" class="px-2 py-0.5 rounded-full text-xs font-bold ${b.color}" title="From the aim coach's wording checks. Use your own judgement, or ask your supervisor.">${b.text}</button>`;
     } else if (aimBadge) {
         aimBadge.innerHTML = '';
     }
@@ -237,19 +211,22 @@ function updatePortfolioReadiness() {
     // so all key elements being present is not enough on its own.
     const qiat = assessEmqiat(state.projectData || {});
     const qiatAllStrong = qiat.strong === qiat.total;
-    const headline = percent < 100 ? 'Work in progress'
-        : (qiatAllStrong ? 'Ready for submission' : 'Key elements in place: now strengthen your EM QIAT answers');
+    const missing = criteria.filter(cr => !cr.met && cr.label !== 'Supervisor Signed Off').length;
+    const headline = missing ? `${missing} project element${missing === 1 ? '' : 's'} still to add`
+        : !qiatAllStrong ? 'Key elements in place: now strengthen your EM QIAT answers'
+        : percent < 100 ? 'Ready: the one step left is your supervisor\'s sign-off'
+        : 'Ready for submission';
 
     const container = document.getElementById('readiness-content');
     if (container) {
         container.innerHTML = `
             <div class="flex items-center gap-4 mb-4">
-                <div class="w-16 h-16 rounded-full flex-shrink-0 flex items-center justify-center font-black text-xl ${percent === 100 && qiatAllStrong ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}">
-                    ${percent}%
+                <div class="w-16 h-16 rounded-full flex-shrink-0 flex items-center justify-center font-black text-lg whitespace-nowrap ${percent === 100 && qiatAllStrong ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">
+                    ${metCount}/${criteria.length}
                 </div>
                 <div>
                     <div class="text-sm font-bold text-slate-800">${headline}</div>
-                    <div class="text-xs text-slate-500">${metCount} of ${criteria.length} key project elements in place${isHigher ? ' for Higher training' : ''}. ${qiat.started ? `EM QIAT: ${qiat.strong} of ${qiat.total} sections strong.` : 'EM QIAT form not started yet.'}</div>
+                    <div class="text-xs text-slate-500">${metCount} of ${criteria.length} project elements in place${isHigher ? ' for Higher training' : ''}. ${qiat.started ? `EM QIAT: ${qiat.strong} of ${qiat.total} sections strong.` : 'EM QIAT form not started yet.'}</div>
                 </div>
             </div>
             <div class="space-y-2">
@@ -340,7 +317,14 @@ function renderQICoachBanner() {
     const banner = document.getElementById('qi-coach-banner');
     if (!banner) return;
     const d = state.projectData;
+    // The coach and these notes speak to the project's owner, not a reviewer or visitor.
+    if (state.isReadOnly || state.isSupervisorViewing) { banner.innerHTML = ''; return; }
+    const a = d.assessment || {};
+    const unseen = !!(a.lastSupervisorActivityAt && a.lastSupervisorActivityAt > (a.traineeSeenAt || ''));
+    const noSupervisor = !a.signedOff && !(d.supervisors || []).length;
+    const attention = attentionItems(d);
     const ns = nextStep(d);
+    const wizardHelps = ns.stage >= 2 && ns.stage <= 4;
     const tones = {
         amber: 'bg-gradient-to-r from-amber-50 to-amber-100 border-amber-200',
         blue: 'bg-gradient-to-r from-sky-50 to-blue-100 border-blue-200',
@@ -350,6 +334,14 @@ function renderQICoachBanner() {
     };
     const go = ns.action.view === 'wizard' ? 'window.startOnboarding()' : `window.router('${ns.action.view}')`;
     banner.innerHTML = `
+        ${unseen ? `
+        <div class="bg-teal-50 border border-teal-200 rounded-xl p-4 mb-4 flex items-start gap-3" role="status">
+            <i data-lucide="message-square" class="w-5 h-5 text-teal-700 flex-shrink-0 mt-0.5"></i>
+            <div class="min-w-0">
+                <p class="text-sm font-bold text-slate-800">${a.signedOff ? 'Your supervisor has signed this project off or updated their comments' : 'Your supervisor has left comments or changed the sign-off'}</p>
+                <button type="button" onclick="window.goToField('supervisor', 'slo11-signoff')" class="mt-1 text-sm text-teal-800 font-bold underline">Read them</button>
+            </div>
+        </div>` : ''}
         <div class="${tones[ns.tone] || tones.amber} border rounded-xl p-4 flex items-start gap-4">
             <div class="flex-shrink-0 w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center">
                 <i data-lucide="${ns.icon}" class="w-5 h-5 text-rcem-purple"></i>
@@ -359,8 +351,16 @@ function renderQICoachBanner() {
                 <p class="text-sm font-bold text-slate-800">${ns.title}</p>
                 <p class="text-sm text-slate-700 mt-0.5">${ns.text}</p>
                 <button type="button" onclick="${go}" class="mt-2 text-xs bg-rcem-purple text-white px-3 py-1.5 rounded-lg font-medium hover:bg-indigo-800 inline-flex items-center gap-1">${escapeHtml(ns.action.label)} <i data-lucide="arrow-right" class="w-3 h-3"></i></button>
+                ${wizardHelps ? '<button type="button" onclick="window.startOnboarding()" class="mt-2 ml-2 text-xs text-rcem-purple font-bold underline">Or carry on with the set-up wizard</button>' : ''}
             </div>
         </div>
+        ${attention.length ? `
+        <div class="bg-white border border-amber-300 rounded-xl p-4 mt-4">
+            <p class="text-sm font-bold text-slate-800 flex items-center gap-2"><i data-lucide="bell" class="w-4 h-4 text-amber-600"></i> Needs attention</p>
+            <ul class="mt-1 space-y-1 text-sm text-slate-700">${attention.map(x => `<li>${escapeHtml(x.text)} <button type="button" onclick="window.router('${x.view}')" class="text-rcem-purple font-bold underline">${x.label}</button></li>`).join('')}</ul>
+        </div>` : ''}
+        ${noSupervisor ? `
+        <p class="text-sm text-slate-600 mt-2 px-1"><i data-lucide="user-plus" class="w-4 h-4 inline text-teal-700"></i> No supervisor added yet. <button type="button" onclick="window.goToField('supervisor', 'slo11-supervisor-email')" class="text-teal-800 font-bold underline">Add your supervisor</button> so they can comment and sign off.</p>` : ''}
     `;
 }
 
@@ -630,7 +630,7 @@ export function renderChecklist() {
                 <i data-lucide="clipboard-check" class="text-rcem-purple"></i>
                 Define & Measure
             </h1>
-            <p class="text-slate-500 mt-2">Complete these sections to build a solid QIP foundation</p>
+            <p class="text-slate-600 mt-2">Start with sections 1 to 4. The later ones stay folded until you reach them. <span class="whitespace-nowrap">* needed for the EM QIAT</span></p>
         </header>
 
         <!-- Section jump bar: this page is long on a phone, so each section is one tap away -->
@@ -642,10 +642,10 @@ export function renderChecklist() {
         </nav>
         
         <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
-            <h2 id="cs-header-1" onclick="window.toggleChecklistSection(1)" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4 cursor-pointer select-none">
+            <h2 id="cs-header-1" onclick="window.toggleChecklistSection(1)" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4 cursor-pointer select-none"><button type="button" class="fold-btn" aria-expanded="true">
                 <span class="w-8 h-8 rounded-full bg-red-100 text-red-600 flex items-center justify-center text-sm font-bold">1</span>
                 Problem Definition
-                ${csDot(!!c.problem_desc)}
+                ${csDot(!!c.problem_desc)}</button>
                 <button onclick="window.showExample('problem');event.stopPropagation();" class="ml-auto text-xs text-indigo-600 border border-indigo-200 bg-indigo-50 px-2 py-1 rounded hover:bg-indigo-100 flex items-center gap-1">
                     <i data-lucide="eye" class="w-3 h-3"></i> See Example
                 </button>
@@ -668,7 +668,7 @@ export function renderChecklist() {
                     <label class="block text-sm font-medium text-slate-700 mb-1">Department Context &amp; Setting</label>
                     <textarea id="check-context" onchange="window.saveChecklistField('problem_context', this.value)" 
                         class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[80px] focus:ring-2 focus:ring-rcem-purple focus:border-transparent"
-                        placeholder="Department setting, patient volume, governance framework (NatSSIPs/LOCSSIPs), PPI considerations.">${escapeHtml(c.problem_context || '')}</textarea>
+                        placeholder="Department setting, patient volume, governance framework (NatSSIPs/LOCSSIPs), and how patients and the public are involved (PPI).">${escapeHtml(c.problem_context || '')}</textarea>
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-slate-700 mb-1">Baseline Evidence &amp; Data</label>
@@ -680,12 +680,12 @@ export function renderChecklist() {
                 <!-- SWOT / PEST collapsible panel -->
                 <div class="border border-slate-200 rounded-lg overflow-hidden mt-2">
                     <button onclick="window.toggleSWOTPESTPanel()" class="w-full flex items-center justify-between px-4 py-3 bg-slate-50 hover:bg-slate-100 text-sm font-semibold text-slate-700 transition-all">
-                        <span class="flex items-center gap-2" data-hint="swot"><i data-lucide="layout-grid" class="w-4 h-4 text-indigo-500"></i> SWOT / PEST Analysis</span>
+                        <span class="flex items-center gap-2"><i data-lucide="layout-grid" class="w-4 h-4 text-indigo-500"></i> SWOT / PEST analysis (optional): strengths, weaknesses and outside pressures</span>
                         <i id="swot-chevron" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform" style="${swotOpen ? 'transform: rotate(180deg)' : ''}"></i>
                     </button>
                     <div id="swot-pest-body" class="${swotOpen ? '' : 'hidden'} p-4">
                         <!-- Mode toggle -->
-                        <div class="flex gap-2 mb-4">
+                        <div class="flex gap-2 mb-4 items-center" data-hint="swot">
                             <button onclick="window.setSWOTMode('swot')" class="px-3 py-1 rounded text-xs font-bold border transition-all ${swotMode==='swot' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-300 hover:border-indigo-400'}">SWOT</button>
                             <button onclick="window.setSWOTMode('pest')" class="px-3 py-1 rounded text-xs font-bold border transition-all ${swotMode==='pest' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-300 hover:border-indigo-400'}">PEST</button>
                         </div>
@@ -711,10 +711,10 @@ export function renderChecklist() {
         </section>
         
         <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
-            <h2 id="cs-header-2" onclick="window.toggleChecklistSection(2)" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4 cursor-pointer select-none">
+            <h2 id="cs-header-2" onclick="window.toggleChecklistSection(2)" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4 cursor-pointer select-none"><button type="button" class="fold-btn" aria-expanded="true">
                 <span class="w-8 h-8 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center text-sm font-bold">2</span>
                 SMART Aim
-                ${csDot(!!c.aim)}
+                ${csDot(!!c.aim)}</button>
                 <button onclick="window.showExample('aim');event.stopPropagation();" class="ml-auto text-xs text-indigo-600 border border-indigo-200 bg-indigo-50 px-2 py-1 rounded hover:bg-indigo-100 flex items-center gap-1">
                     <i data-lucide="eye" class="w-3 h-3"></i> See Example
                 </button>
@@ -739,7 +739,7 @@ export function renderChecklist() {
                         <button onclick="window.openSmartAimBuilder()" class="text-xs bg-white border border-slate-300 text-slate-700 px-3 py-1.5 rounded-full flex items-center gap-1 hover:bg-slate-50 transition-all">
                             <i data-lucide="edit-3" class="w-3 h-3"></i> Interactive Builder
                         </button>
-                        <button id="btn-ai-aim" onclick="window.aiRefineAim()" class="text-xs bg-gradient-to-r from-purple-500 to-indigo-500 text-white px-3 py-1.5 rounded-full flex items-center gap-1 hover:shadow-md transition-all">
+                        <button id="btn-ai-aim" onclick="window.aiRefineAim()" class="ai-optional text-xs bg-gradient-to-r from-purple-500 to-indigo-500 text-white px-3 py-1.5 rounded-full flex items-center gap-1 hover:shadow-md transition-all">
                             <i data-lucide="sparkles" class="w-3 h-3"></i> AI Critique & Refine
                         </button>
                     </div>
@@ -768,10 +768,10 @@ export function renderChecklist() {
         </section>
         
         <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
-            <h2 id="cs-header-3" onclick="window.toggleChecklistSection(3)" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4 cursor-pointer select-none">
+            <h2 id="cs-header-3" onclick="window.toggleChecklistSection(3)" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4 cursor-pointer select-none"><button type="button" class="fold-btn" aria-expanded="true">
                 <span class="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-sm font-bold">3</span>
                 Family of Measures
-                ${csDot(!!(c.outcome_measure && c.process_measure && c.balance_measure))}
+                ${csDot(!!(c.outcome_measure && c.process_measure && c.balance_measure))}</button>
                 <a onclick="event.stopPropagation();" href="https://www.ihi.org/library/model-for-improvement/establishing-measures" target="_blank" rel="noopener" class="ml-auto text-xs text-slate-500 border border-slate-200 bg-slate-50 px-2 py-1 rounded hover:bg-slate-100 flex items-center gap-1">
                     <i data-lucide="external-link" class="w-3 h-3"></i> Measures guide
                 </a>
@@ -811,10 +811,10 @@ export function renderChecklist() {
         </section>
         
         <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
-            <h2 id="cs-header-4" onclick="window.toggleChecklistSection(4)" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4 cursor-pointer select-none">
+            <h2 id="cs-header-4" onclick="window.toggleChecklistSection(4)" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4 cursor-pointer select-none"><button type="button" class="fold-btn" aria-expanded="true">
                 <span class="w-8 h-8 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center text-sm font-bold">4</span>
                 Ethics & Governance
-                ${csDot(!!(c.ethics || Object.values(c.hraChecklist||{}).some(v=>v)))}
+                ${csDot(!!(c.ethics || Object.values(c.hraChecklist||{}).some(v=>v)))}</button>
                 <button onclick="window.open('https://www.hra-decisiontools.org.uk/research/',\'_blank\');event.stopPropagation();" class="ml-auto text-xs text-indigo-600 border border-indigo-200 bg-indigo-50 px-2 py-1 rounded hover:bg-indigo-100 flex items-center gap-1">
                     <i data-lucide="external-link" class="w-3 h-3"></i> HRA Decision Tool
                 </button>
@@ -878,10 +878,10 @@ export function renderChecklist() {
         </section>
         
         <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
-            <h2 id="cs-header-5" onclick="window.toggleChecklistSection(5)" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4 cursor-pointer select-none">
+            <h2 id="cs-header-5" onclick="window.toggleChecklistSection(5)" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4 cursor-pointer select-none"><button type="button" class="fold-btn" aria-expanded="true">
                 <span class="w-8 h-8 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-sm font-bold">5</span>
                 Literature Review
-                ${csDot(!!(c.lit_review || (d.referencesList && d.referencesList.length > 0)))}
+                ${csDot(!!(c.lit_review || (d.referencesList && d.referencesList.length > 0)))}</button>
                 <i data-lucide="chevron-down" id="cs-chevron-5" class="w-4 h-4 text-slate-400 flex-shrink-0 ml-auto"></i>
             </h2>
             <!-- Structured reference list -->
@@ -926,10 +926,10 @@ export function renderChecklist() {
         </section>
         
         <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
-            <h2 id="cs-header-6" onclick="window.toggleChecklistSection(6)" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4 cursor-pointer select-none">
+            <h2 id="cs-header-6" onclick="window.toggleChecklistSection(6)" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4 cursor-pointer select-none"><button type="button" class="fold-btn" aria-expanded="true">
                 <span class="w-8 h-8 rounded-full bg-sky-100 text-sky-600 flex items-center justify-center text-sm font-bold">6</span>
                 Results & Analysis
-                ${csDot(!!c.results_analysis)}
+                ${csDot(!!c.results_analysis)}</button>
                 <i data-lucide="chevron-down" id="cs-chevron-6" class="w-4 h-4 text-slate-400 flex-shrink-0 ml-auto"></i>
             </h2>
             <div>
@@ -941,10 +941,10 @@ export function renderChecklist() {
         </section>
         
         <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
-            <h2 id="cs-header-7" onclick="window.toggleChecklistSection(7)" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4 cursor-pointer select-none">
+            <h2 id="cs-header-7" onclick="window.toggleChecklistSection(7)" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4 cursor-pointer select-none"><button type="button" class="fold-btn" aria-expanded="true">
                 <span class="w-8 h-8 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-sm font-bold">7</span>
                 Learning & Sustainability
-                ${csDot(!!(c.learning_points && c.sustainability))}
+                ${csDot(!!(c.learning_points && c.sustainability))}</button>
                 <button onclick="window.openHandoverNote();event.stopPropagation();" class="ml-auto text-xs text-teal-700 border border-teal-200 bg-teal-50 px-2 py-1 rounded hover:bg-teal-100 flex items-center gap-1" title="A one-page note for your successor and sponsor: aim, measures, data plan, what was tested, who owns what next">
                     <i data-lucide="file-output" class="w-3 h-3"></i> Handover note
                 </button>
@@ -1003,14 +1003,14 @@ export function renderChecklist() {
 
         <!-- Section 8: FMEA Risk Table -->
         <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
-            <h2 id="fmea-section" onclick="this.nextElementSibling.classList.toggle('hidden')" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-1 cursor-pointer select-none">
+            <h2 id="fmea-section" onclick="const shut = this.nextElementSibling.classList.toggle('hidden'); this.querySelector('.fold-btn').setAttribute('aria-expanded', String(!shut));" class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-1 cursor-pointer select-none"><button type="button" class="fold-btn" aria-expanded="${fmea.length > 0}">
                 <span class="w-8 h-8 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center text-sm font-bold">8</span>
-                Failure Mode &amp; Effect Analysis (FMEA)
-                ${csDot(fmea.length > 0)}
+                What could go wrong: failure mode and effect analysis (FMEA, optional)
+                ${csDot(fmea.length > 0)}</button>
                 <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 flex-shrink-0 ml-auto"></i>
             </h2>
-            <div>
-                <p class="text-xs text-slate-500 mb-3">Proactively identify where your QI process could fail, assess risk (Likelihood × Severity × Detectability = RPN), and plan mitigations. Scores run 1 to 5, so the maximum RPN is 125; in this app RPN ≥ 50 = High risk (red), ≥ 20 = Medium (amber), &lt; 20 = Low (green).</p>
+            <div class="${fmea.length ? '' : 'hidden'}">
+                <p class="text-xs text-slate-500 mb-3">Proactively identify where your QI process could fail, assess risk (Likelihood × Severity × Detectability = risk priority number, RPN), and plan mitigations. Scores run 1 to 5, so the maximum RPN is 125; in this app RPN ≥ 50 = High risk (red), ≥ 20 = Medium (amber), &lt; 20 = Low (green).</p>
                 <div class="overflow-x-auto">
                     <table class="w-full text-xs border-collapse" id="fmea-table">
                         <thead>
@@ -1023,7 +1023,7 @@ export function renderChecklist() {
                                 <th class="border border-slate-200 px-2 py-2 text-center font-semibold text-slate-600 w-10" title="Detectability 1-5">D</th>
                                 <th class="border border-slate-200 px-2 py-2 text-center font-semibold text-slate-600 w-14">RPN</th>
                                 <th class="border border-slate-200 px-2 py-2 text-left font-semibold text-slate-600">Mitigation</th>
-                                <th class="border border-slate-200 px-2 py-2 w-8"></th>
+                                <th class="border border-slate-200 px-2 py-2 w-8"><span class="sr-only">Remove</span></th>
                             </tr>
                         </thead>
                         <tbody id="fmea-body">
@@ -1054,6 +1054,7 @@ export function renderChecklist() {
     `;
     
     if (typeof lucide !== 'undefined') lucide.createIcons();
+    applyChecklistFolds(d, c);
 }
 
 export function saveSmartAim() {
@@ -1068,6 +1069,7 @@ export function saveSmartAim() {
 // 4. DATA VIEW
 // ==========================================
 
+window.renderSignalPanel = renderSignalPanel;
 function renderSignalPanel() {
     const panel = document.getElementById('signal-panel');
     if (!panel) return;
@@ -1161,14 +1163,14 @@ export function renderMeasureTabs() {
         return `
             <div class="group flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all ${base}" onclick="window.switchMeasure(${jsArg(m.id)})">
                 ${roleDot}
-                <span>${escapeHtml(m.name)}</span>
+                <button type="button" class="inline-flex items-center gap-1 font-bold text-left" aria-pressed="${isActive}"><span>${escapeHtml(m.name)}</span>
                 ${typeAbbr}
-                <span class="opacity-70 font-normal">(${count})</span>
+                <span class="font-normal">(${count})</span></button>
                 ${editControls}
             </div>
         `;
     }).join('') + (readOnly ? '' : `
-        <button aria-label="Add new measure" onclick="window.addMeasure()" class="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">
+        <button onclick="window.addMeasure()" class="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">
             <i data-lucide="plus" class="w-3 h-3"></i> Add Measure
         </button>
     `);
@@ -1331,7 +1333,9 @@ export function renderResultsView() {
     container.innerHTML = measures.map(m => {
         const stats = _resultsBeforeAfterStats(m.chartData);
         const sparkline = _resultsSparklineSVG(m.chartData);
-        const pctDisplay = stats.pctChange === null ? '—' : `${stats.pctChange > 0 ? '+' : ''}${stats.pctChange.toFixed(0)}%`;
+        const unit = m.unit || (m.measureType === 'proportion' ? '%' : '');
+        const pctDisplay = medianChange(stats.beforeMedian, stats.afterMedian, unit) || '—';
+        const med = v => (v === null ? '—' : escapeHtml(withUnit(v, unit)));
         // Whether a rise is good depends on the measure, so infer the wanted
         // direction from where the target sits relative to the baseline median.
         // With no target there's no way to tell, so stay neutral.
@@ -1352,7 +1356,7 @@ export function renderResultsView() {
                         </h3>
                         ${m.unit ? `<p class="text-xs text-slate-400 mt-0.5">Unit: ${escapeHtml(m.unit)}</p>` : ''}
                     </div>
-                    <button aria-label="Open ${escapeHtml(m.name || 'measure')} on Data page" onclick="window.switchMeasure(${jsArg(m.id)}); window.router('data');" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium whitespace-nowrap">
+                    <button aria-label="View chart: ${escapeHtml(m.name || 'measure')}" onclick="window.switchMeasure(${jsArg(m.id)}); window.router('data');" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium whitespace-nowrap">
                         View chart &rarr;
                     </button>
                 </div>
@@ -1361,15 +1365,15 @@ export function renderResultsView() {
                 <div class="grid grid-cols-3 gap-2 text-center">
                     <div class="bg-slate-50 rounded-lg p-2">
                         <div class="text-[10px] uppercase text-slate-400 font-bold">Median Before</div>
-                        <div class="text-sm font-bold text-slate-700">${stats.beforeMedian === null ? '—' : stats.beforeMedian}</div>
+                        <div class="text-sm font-bold text-slate-700">${med(stats.beforeMedian)}</div>
                     </div>
                     <div class="bg-slate-50 rounded-lg p-2">
                         <div class="text-[10px] uppercase text-slate-400 font-bold">Median After</div>
-                        <div class="text-sm font-bold text-slate-700">${stats.singlePhase ? 'N/A (single phase)' : (stats.afterMedian === null ? '—' : stats.afterMedian)}</div>
+                        <div class="text-sm font-bold text-slate-700">${stats.singlePhase ? 'Only one phase' : med(stats.afterMedian)}</div>
                     </div>
                     <div class="bg-slate-50 rounded-lg p-2">
-                        <div class="text-[10px] uppercase text-slate-400 font-bold">% Change</div>
-                        <div class="text-sm font-bold ${pctColor}" title="${pctTitle}">${stats.singlePhase ? '—' : pctDisplay}</div>
+                        <div class="text-[10px] uppercase text-slate-400 font-bold">Change</div>
+                        <div class="text-sm font-bold ${pctColor}" title="${pctTitle}">${stats.singlePhase ? '—' : escapeHtml(pctDisplay)}</div>
                     </div>
                 </div>
                 <p class="text-[11px] text-slate-400 mt-2 text-center">N = ${stats.n} data point${stats.n === 1 ? '' : 's'}${stats.singlePhase ? ' · tag a second Phase/Cycle to compare Before vs After' : ''}</p>
@@ -1397,9 +1401,9 @@ export function renderTeam() {
         teamContainer.innerHTML = `
             <header class="flex justify-between items-center mb-6">
                 <div>
-                    <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
-                        <i data-lucide="users-2" class="text-pink-500"></i> QI Team
-                    </h2>
+                    <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                        <i data-lucide="users-2" class="text-pink-500"></i> Team &amp; Leadership
+                    </h1>
                     <p class="text-slate-500 text-sm">Define roles and responsibilities</p>
                 </div>
                 <button onclick="window.openMemberModal()" class="bg-rcem-purple text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-indigo-700 transition-colors">
@@ -1474,7 +1478,7 @@ export function renderTeam() {
                                 <tr class="text-xs text-slate-500 uppercase">
                                     <th class="px-4 py-3 text-left">Date</th>
                                     <th class="px-4 py-3 text-left">Note / Activity</th>
-                                    <th class="px-4 py-3"></th>
+                                    <th class="px-4 py-3"><span class="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
@@ -1795,7 +1799,7 @@ export function renderAllPDSACycles() {
                                 <th class="px-4 py-3 text-left">Start Date</th>
                                 <th class="px-4 py-3 text-left">Owner</th>
                                 <th class="px-4 py-3 text-left">Status</th>
-                                <th class="px-4 py-3"></th>
+                                <th class="px-4 py-3"><span class="sr-only">Actions</span></th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
@@ -1988,17 +1992,16 @@ export function renderPDSA() {
                             </div>` : cycles.map((p, cycleIdx) => {
                                 const cStatusCls = { planning:'bg-slate-200 text-slate-600', doing:'bg-blue-100 text-blue-700', studying:'bg-amber-100 text-amber-700', acting:'bg-orange-100 text-orange-700', complete:'bg-emerald-100 text-emerald-700' };
                                 const sCls = cStatusCls[p.status] || 'bg-slate-100 text-slate-500';
-                                const actLower = (p.act || '').toLowerCase();
-                                const autoDec  = actLower.includes('adopt') ? 'adopted' : actLower.includes('adapt') ? 'adapted' : actLower.includes('abandon') ? 'abandoned' : p.actDecision || '';
+                                const autoDec  = pdsaDecision(p);
                                 const decColors = { adopted:'bg-emerald-100 text-emerald-700', adapted:'bg-blue-100 text-blue-700', abandoned:'bg-red-100 text-red-700', ongoing:'bg-amber-100 text-amber-700', '':'bg-slate-100 text-slate-500' };
                                 const dCls = decColors[autoDec] || decColors[''];
                                 const pfx = `ci-${ideaIdx}-${cycleIdx}`;
                                 return `
                                 <div class="border-t border-slate-100">
                                     <!-- Cycle mini-header (always visible) -->
-                                    <div class="px-5 py-3 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 cursor-pointer hover:bg-slate-50 transition-colors" onclick="document.getElementById('cycle-body-${pfx}').classList.toggle('hidden'); this.querySelector('.cycle-chevron').classList.toggle('rotate-180')">
+                                    <div class="px-5 py-3 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 cursor-pointer hover:bg-slate-50 transition-colors" onclick="document.getElementById('cycle-body-${pfx}').classList.toggle('hidden'); this.querySelector('.cycle-chevron').classList.toggle('rotate-180'); this.querySelector('.cycle-toggle').setAttribute('aria-expanded', String(!document.getElementById('cycle-body-${pfx}').classList.contains('hidden')))">
                                         <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold flex-shrink-0">${cycleIdx + 1}</span>
-                                        <span class="flex-1 min-w-[8rem] font-medium text-sm text-slate-700 break-words">${escapeHtml(p.title || 'Cycle ' + (cycleIdx + 1))}</span>
+                                        <button type="button" class="cycle-toggle flex-1 min-w-[8rem] text-left font-medium text-sm text-slate-700 break-words" aria-expanded="false">${escapeHtml(p.title || 'Cycle ' + (cycleIdx + 1))}</button>
                                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${sCls}">${escapeHtml(p.status || 'planning')}</span>
                                         ${p.startDate || p.start ? `<span class="text-xs text-slate-400">${formatDate(p.startDate || p.start)}</span>` : ''}
                                         ${autoDec ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${dCls}">${escapeHtml(autoDec)}</span>` : ''}
@@ -2177,7 +2180,7 @@ export function addPDSA() {
     // Add to first active idea or create a default one
     let targetIdea = d.changeIdeas.find(ci => ci.status === 'active' || ci.status === 'planning');
     if (!targetIdea) {
-        targetIdea = { id: 'ci-' + Date.now(), title: 'Change Idea 1', description: '', driverLink: '', status: 'active', pdsaCycles: [] };
+        targetIdea = { id: 'ci-' + Date.now(), title, description: '', driverLink: '', status: 'active', pdsaCycles: [] };
         d.changeIdeas.push(targetIdea);
     }
     targetIdea.pdsaCycles.push({ title, startDate: '', start: '', owner: '', status: 'planning', plan: '', desc: '', prediction: '', do: '', study: '', act: '', actDecision: '' });
@@ -2360,15 +2363,15 @@ export function renderStakeholders() {
                          id="stake-${i}">
                         <div class="${bgColor} text-white px-2 py-1.5 rounded-lg shadow-md hover:shadow-lg hover:z-30 transition-all text-[11px] font-medium max-w-[112px] text-center leading-tight">
                             <div class="font-bold truncate">${escapeHtml(s.name || 'Unknown')}</div>
-                            ${s.role ? `<div class="text-[9px] opacity-80 mt-0.5 truncate">${escapeHtml(s.role)}</div>` : ''}
-                            ${s.organisation ? `<div class="text-[9px] opacity-70 mt-0.5 truncate">${escapeHtml(s.organisation)}</div>` : ''}
+                            ${s.role ? `<div class="text-[10px] mt-0.5 truncate">${escapeHtml(s.role)}</div>` : ''}
+                            ${s.organisation ? `<div class="text-[10px] mt-0.5 truncate">${escapeHtml(s.organisation)}</div>` : ''}
                         </div>
                         <button onclick="event.stopPropagation(); window.editStakeholder(${i})"
-                                class="absolute -top-2 -left-2 w-5 h-5 bg-indigo-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center hover:bg-indigo-600" title="Edit">
+                                class="absolute -top-2 -left-2 w-5 h-5 bg-indigo-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center hover:bg-indigo-600" title="Edit" aria-label="Edit ${escapeHtml(s.name || 'stakeholder')}">
                             <i data-lucide="pencil" class="w-2.5 h-2.5 pointer-events-none"></i>
                         </button>
                         <button onclick="event.stopPropagation(); window.removeStake(${i})" 
-                                class="absolute -top-2 -right-2 w-5 h-5 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-xs hover:bg-red-600" title="Remove">
+                                class="absolute -top-2 -right-2 w-5 h-5 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-xs hover:bg-red-600" title="Remove" aria-label="Remove ${escapeHtml(s.name || 'stakeholder')}">
                             ×
                         </button>
                     </div>
@@ -2378,7 +2381,7 @@ export function renderStakeholders() {
             
             <div class="mt-6 flex flex-wrap justify-center gap-4 text-xs">
                 <div class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-red-600"></span> Manage Closely</div>
-                <div class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-600"></span> Keep Satisfied</div>
+                <div class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-700"></span> Keep Satisfied</div>
                 <div class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-blue-600"></span> Keep Informed</div>
                 <div class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-slate-500"></span> Monitor</div>
             </div>
@@ -2580,7 +2583,7 @@ export function toggleStakeView() {
                                 <th class="px-4 py-3 text-left">Power</th>
                                 <th class="px-4 py-3 text-left">Interest</th>
                                 <th class="px-4 py-3 text-left">Strategy</th>
-                                <th class="px-4 py-3"></th>
+                                <th class="px-4 py-3"><span class="sr-only">Actions</span></th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
@@ -2711,9 +2714,9 @@ export function renderCharter() {
     container.innerHTML = `
         <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
             <div>
-                <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
                     <i data-lucide="file-signature" class="text-rcem-purple"></i> Project Charter
-                </h2>
+                </h1>
                 <p class="text-slate-500 text-sm mt-1">Define the purpose, scope, benefits, resources and governance for your QIP.</p>
             </div>
             <button onclick="window.printCharter()" class="bg-rcem-purple text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-indigo-700 transition-colors">
@@ -2755,7 +2758,7 @@ export function renderCharter() {
                     <button onclick="window.addCharterBenefit()" class="bg-emerald-500 text-white px-3 py-1.5 rounded text-sm flex items-center gap-1 hover:bg-emerald-600"><i data-lucide="plus" class="w-4 h-4"></i> Add benefit</button>
                 </div>
                 ${c.benefits.length ? `
-                    <div class="overflow-x-auto border border-slate-200 rounded-lg"><table class="w-full text-sm"><thead class="bg-slate-50 text-xs text-slate-500 uppercase"><tr><th class="px-3 py-2 text-left">Benefit</th><th class="px-3 py-2 text-left">Measure</th><th class="px-3 py-2 text-left">Stakeholder</th><th class="px-2 py-2"></th></tr></thead><tbody class="divide-y divide-slate-100">${c.benefits.map((row, index) => `<tr><td class="p-1"><input value="${escapeHtml(row.benefit || '')}" onchange="window.updateCharterBenefit(${index}, 'benefit', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="Expected benefit"></td><td class="p-1"><input value="${escapeHtml(row.measure || '')}" onchange="window.updateCharterBenefit(${index}, 'measure', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="How it will be measured"></td><td class="p-1"><input value="${escapeHtml(row.stakeholder || '')}" onchange="window.updateCharterBenefit(${index}, 'stakeholder', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="Who benefits"></td><td class="p-1 text-center"><button onclick="window.removeCharterBenefit(${index})" class="text-slate-300 hover:text-red-500 p-1" title="Remove benefit"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td></tr>`).join('')}</tbody></table></div>
+                    <div class="overflow-x-auto border border-slate-200 rounded-lg"><table class="w-full text-sm"><thead class="bg-slate-50 text-xs text-slate-500 uppercase"><tr><th class="px-3 py-2 text-left">Benefit</th><th class="px-3 py-2 text-left">Measure</th><th class="px-3 py-2 text-left">Stakeholder</th><th class="px-2 py-2"><span class="sr-only">Actions</span></th></tr></thead><tbody class="divide-y divide-slate-100">${c.benefits.map((row, index) => `<tr><td class="p-1"><input value="${escapeHtml(row.benefit || '')}" onchange="window.updateCharterBenefit(${index}, 'benefit', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="Expected benefit"></td><td class="p-1"><input value="${escapeHtml(row.measure || '')}" onchange="window.updateCharterBenefit(${index}, 'measure', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="How it will be measured"></td><td class="p-1"><input value="${escapeHtml(row.stakeholder || '')}" onchange="window.updateCharterBenefit(${index}, 'stakeholder', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="Who benefits"></td><td class="p-1 text-center"><button onclick="window.removeCharterBenefit(${index})" class="text-slate-300 hover:text-red-500 p-1" title="Remove benefit"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td></tr>`).join('')}</tbody></table></div>
                 ` : '<p class="text-sm text-slate-500 italic">No benefits added yet.</p>'}
             </section>
 
@@ -2765,7 +2768,7 @@ export function renderCharter() {
                     <button onclick="window.addCharterCost()" class="bg-amber-500 text-white px-3 py-1.5 rounded text-sm flex items-center gap-1 hover:bg-amber-600"><i data-lucide="plus" class="w-4 h-4"></i> Add cost</button>
                 </div>
                 ${c.costs.length ? `
-                    <div class="overflow-x-auto border border-slate-200 rounded-lg"><table class="w-full text-sm"><thead class="bg-slate-50 text-xs text-slate-500 uppercase"><tr><th class="px-3 py-2 text-left">Description</th><th class="px-3 py-2 text-left">Estimated cost</th><th class="px-3 py-2 text-left">Stakeholder</th><th class="px-2 py-2"></th></tr></thead><tbody class="divide-y divide-slate-100">${c.costs.map((row, index) => `<tr><td class="p-1"><input value="${escapeHtml(row.description || '')}" onchange="window.updateCharterCost(${index}, 'description', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="Item / resource"></td><td class="p-1"><input value="${escapeHtml(row.estimatedCost || '')}" onchange="window.updateCharterCost(${index}, 'estimatedCost', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="e.g. £250"></td><td class="p-1"><input value="${escapeHtml(row.stakeholder || '')}" onchange="window.updateCharterCost(${index}, 'stakeholder', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="Budget holder"></td><td class="p-1 text-center"><button onclick="window.removeCharterCost(${index})" class="text-slate-300 hover:text-red-500 p-1" title="Remove cost"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td></tr>`).join('')}</tbody></table></div>
+                    <div class="overflow-x-auto border border-slate-200 rounded-lg"><table class="w-full text-sm"><thead class="bg-slate-50 text-xs text-slate-500 uppercase"><tr><th class="px-3 py-2 text-left">Description</th><th class="px-3 py-2 text-left">Estimated cost</th><th class="px-3 py-2 text-left">Stakeholder</th><th class="px-2 py-2"><span class="sr-only">Actions</span></th></tr></thead><tbody class="divide-y divide-slate-100">${c.costs.map((row, index) => `<tr><td class="p-1"><input value="${escapeHtml(row.description || '')}" onchange="window.updateCharterCost(${index}, 'description', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="Item / resource"></td><td class="p-1"><input value="${escapeHtml(row.estimatedCost || '')}" onchange="window.updateCharterCost(${index}, 'estimatedCost', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="e.g. £250"></td><td class="p-1"><input value="${escapeHtml(row.stakeholder || '')}" onchange="window.updateCharterCost(${index}, 'stakeholder', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="Budget holder"></td><td class="p-1 text-center"><button onclick="window.removeCharterCost(${index})" class="text-slate-300 hover:text-red-500 p-1" title="Remove cost"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td></tr>`).join('')}</tbody></table></div>
                 ` : '<p class="text-sm text-slate-500 italic">No costs added yet.</p>'}
             </section>
 
@@ -2807,7 +2810,12 @@ export function updateCharterField(field, value) {
 }
 export function addCharterBenefit() { const c = ensureCharter(state.projectData); c.benefits.push({ benefit: '', measure: '', stakeholder: '' }); saveCharter(); renderCharter(); }
 export function updateCharterBenefit(index, field, value) { const row = ensureCharter(state.projectData).benefits[index]; if (row) { row[field] = value; saveCharter(); } }
-export function removeCharterBenefit(index) { ensureCharter(state.projectData).benefits.splice(index, 1); saveCharter(); renderCharter(); }
+export function removeCharterBenefit(index) {
+    const remove = () => { ensureCharter(state.projectData).benefits.splice(index, 1); saveCharter(); renderCharter(); };
+    const row = ensureCharter(state.projectData).benefits[index] || {};
+    if (!(row.benefit || row.measure || row.stakeholder)) { remove(); return; }   // an empty row needs no question
+    window.showConfirmDialog(`Remove this benefit?\n\n${row.benefit || row.measure || row.stakeholder}`, remove, 'Remove', 'Remove benefit');
+}
 export function addCharterCost() { const c = ensureCharter(state.projectData); c.costs.push({ description: '', estimatedCost: '', stakeholder: '' }); saveCharter(); renderCharter(); }
 export function updateCharterCost(index, field, value) { const row = ensureCharter(state.projectData).costs[index]; if (row) { row[field] = value; saveCharter(); } }
 export function removeCharterCost(index) { ensureCharter(state.projectData).costs.splice(index, 1); saveCharter(); renderCharter(); }
@@ -2841,14 +2849,14 @@ export function renderActionPlan() {
 
     container.innerHTML = `
         <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-            <div><h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2"><i data-lucide="list-todo" class="text-cyan-500"></i> Action Plan</h2><p class="text-slate-500 text-sm mt-1">Turn objectives and change ideas into visible, owned actions.</p></div>
+            <div><h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2"><i data-lucide="list-todo" class="text-cyan-500"></i> Action Plan</h1><p class="text-slate-500 text-sm mt-1">Turn objectives and change ideas into visible, owned actions.</p></div>
             <div class="flex gap-2 flex-wrap">
                 <button onclick="window.addActionsFromChangeIdeas()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-2 rounded-lg flex items-center gap-2 hover:bg-indigo-100 transition-colors text-sm" title="One action per change idea that does not have one yet"><i data-lucide="wand-2" class="w-4 h-4"></i> From change ideas</button>
                 <button onclick="window.addActionPlanRow()" class="bg-rcem-purple text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-indigo-700 transition-colors"><i data-lucide="plus" class="w-4 h-4"></i> Add action</button>
             </div>
         </header>
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-            ${d.actionPlan.length ? `<div class="overflow-x-auto"><table class="w-full min-w-[1120px] text-sm stack-on-phone"><thead class="bg-slate-50"><tr class="text-xs text-slate-500 uppercase"><th class="px-3 py-3 text-left w-[18%]">Objective</th><th class="px-3 py-3 text-left w-[23%]">Action</th><th class="px-3 py-3 text-left w-[13%]">By Whom</th><th class="px-3 py-3 text-left w-[12%]">By When</th><th class="px-3 py-3 text-left w-[20%]">Possible Issues</th><th class="px-3 py-3 text-left w-[12%]">Status</th><th class="px-2 py-3"></th></tr></thead><tbody class="divide-y divide-slate-100">${d.actionPlan.map((row, index) => `<tr class="align-top hover:bg-slate-50"><td data-label="Objective" class="p-1.5"><textarea aria-label="Objective" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'objective', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm min-h-[72px]" placeholder="Objective">${escapeHtml(row.objective || '')}</textarea></td><td data-label="Action" class="p-1.5"><textarea aria-label="Action" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'action', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm min-h-[50px]" placeholder="Action">${escapeHtml(row.action || '')}</textarea>${changeIdeas.length ? `<select aria-label="Linked change idea" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'changeIdeaId', this.value || null)" class="w-full mt-1.5 p-1.5 border border-slate-200 rounded text-xs text-slate-600"><option value="">Link a change idea (optional)</option>${changeIdeas.map(idea => `<option value="${escapeHtml(idea.id || '')}" ${row.changeIdeaId === idea.id ? 'selected' : ''}>${escapeHtml(idea.title || 'Untitled change idea')}</option>`).join('')}</select>` : ''}</td><td data-label="By whom" class="p-1.5"><input aria-label="By whom" value="${escapeHtml(row.byWhom || '')}" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'byWhom', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="Owner"></td><td data-label="By when" class="p-1.5"><input type="date" aria-label="By when" value="${escapeHtml(row.byWhen || '')}" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'byWhen', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm"></td><td data-label="Possible issues" class="p-1.5"><textarea aria-label="Possible issues" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'possibleIssues', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm min-h-[72px]" placeholder="Risks, blockers, dependencies">${escapeHtml(row.possibleIssues || '')}</textarea></td><td data-label="Status" class="p-1.5"><select aria-label="Status" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'status', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm">${statusOptions.map(([value, label]) => `<option value="${value}" ${row.status === value ? 'selected' : ''}>${label}</option>`).join('')}</select></td><td class="p-1.5 text-center"><button onclick="window.deleteActionPlanRow(${jsArg(row.id)})" class="text-slate-300 hover:text-red-500 p-2" title="Delete action"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td></tr>`).join('')}</tbody></table></div>` : `<div class="p-12 text-center"><i data-lucide="list-checks" class="w-14 h-14 text-slate-300 mx-auto mb-3"></i><h3 class="font-bold text-slate-700 mb-1">No actions yet</h3><p class="text-sm text-slate-500 mb-4">Add an action to record what will be done, by whom and by when.</p><button onclick="window.addActionPlanRow()" class="bg-rcem-purple text-white px-4 py-2 rounded-lg text-sm font-medium">Add first action</button></div>`}
+            ${d.actionPlan.length ? `<div class="overflow-x-auto"><table class="w-full min-w-[1120px] text-sm stack-on-phone"><thead class="bg-slate-50"><tr class="text-xs text-slate-500 uppercase"><th class="px-3 py-3 text-left w-[18%]">Objective</th><th class="px-3 py-3 text-left w-[23%]">Action</th><th class="px-3 py-3 text-left w-[13%]">By Whom</th><th class="px-3 py-3 text-left w-[12%]">By When</th><th class="px-3 py-3 text-left w-[20%]">Possible Issues</th><th class="px-3 py-3 text-left w-[12%]">Status</th><th class="px-2 py-3"><span class="sr-only">Actions</span></th></tr></thead><tbody class="divide-y divide-slate-100">${d.actionPlan.map((row, index) => `<tr class="align-top hover:bg-slate-50"><td data-label="Objective" class="p-1.5"><textarea aria-label="Objective" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'objective', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm min-h-[72px]" placeholder="Objective">${escapeHtml(row.objective || '')}</textarea></td><td data-label="Action" class="p-1.5"><textarea aria-label="Action" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'action', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm min-h-[50px]" placeholder="Action">${escapeHtml(row.action || '')}</textarea>${changeIdeas.length ? `<select aria-label="Linked change idea" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'changeIdeaId', this.value || null)" class="w-full mt-1.5 p-1.5 border border-slate-200 rounded text-xs text-slate-600"><option value="">Link a change idea (optional)</option>${changeIdeas.map(idea => `<option value="${escapeHtml(idea.id || '')}" ${row.changeIdeaId === idea.id ? 'selected' : ''}>${escapeHtml(idea.title || 'Untitled change idea')}</option>`).join('')}</select>` : ''}</td><td data-label="By whom" class="p-1.5"><input aria-label="By whom" value="${escapeHtml(row.byWhom || '')}" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'byWhom', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm" placeholder="Owner"></td><td data-label="By when" class="p-1.5"><input type="date" aria-label="By when" value="${escapeHtml(row.byWhen || '')}" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'byWhen', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm"></td><td data-label="Possible issues" class="p-1.5"><textarea aria-label="Possible issues" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'possibleIssues', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm min-h-[72px]" placeholder="Risks, blockers, dependencies">${escapeHtml(row.possibleIssues || '')}</textarea></td><td data-label="Status" class="p-1.5"><select aria-label="Status" onchange="window.updateActionPlanRow(${jsArg(row.id)}, 'status', this.value)" class="w-full p-2 border border-slate-200 rounded text-sm">${statusOptions.map(([value, label]) => `<option value="${value}" ${row.status === value ? 'selected' : ''}>${label}</option>`).join('')}</select></td><td class="p-1.5 text-center"><button onclick="window.deleteActionPlanRow(${jsArg(row.id)})" class="text-slate-300 hover:text-red-500 p-2" title="Delete action"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td></tr>`).join('')}</tbody></table></div>` : `<div class="p-12 text-center"><i data-lucide="list-checks" class="w-14 h-14 text-slate-300 mx-auto mb-3"></i><h3 class="font-bold text-slate-700 mb-1">No actions yet</h3><p class="text-sm text-slate-500 mb-4">Add an action to record what will be done, by whom and by when.</p><button onclick="window.addActionPlanRow()" class="bg-rcem-purple text-white px-4 py-2 rounded-lg text-sm font-medium">Add first action</button></div>`}
         </div>
     `;
     if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -2986,14 +2994,14 @@ export function renderGantt() {
     }
     
     const typeColors = {
-        'plan': 'bg-blue-500',
-        'data': 'bg-emerald-500',
-        'pdsa': 'bg-amber-500',
-        'do': 'bg-amber-500',
-        'review': 'bg-purple-500',
-        'study': 'bg-purple-500',
-        'sustain': 'bg-emerald-600',
-        'act': 'bg-emerald-600'
+        'plan': 'bg-blue-700',
+        'data': 'bg-emerald-700',
+        'pdsa': 'bg-amber-700',
+        'do': 'bg-amber-700',
+        'review': 'bg-purple-700',
+        'study': 'bg-purple-700',
+        'sustain': 'bg-emerald-800',
+        'act': 'bg-emerald-800'
     };
     
     container.innerHTML = `
@@ -3166,7 +3174,7 @@ export function renderFullProject() {
                 <div class="mt-4 flex flex-wrap gap-4 text-sm">
                     ${team.length > 0 ? `<span><i data-lucide="user" class="w-4 h-4 inline mr-1"></i> ${escapeHtml(team[0].name)}</span>` : ''}
                     <span><i data-lucide="calendar" class="w-4 h-4 inline mr-1"></i> ${new Date().toLocaleDateString('en-GB')}</span>
-                    <span><i data-lucide="activity" class="w-4 h-4 inline mr-1"></i> ${fullViewMeasures(d).reduce((n, m) => n + m.chartData.length, 0)} data points</span>
+                    <span><i data-lucide="activity" class="w-4 h-4 inline mr-1"></i> ${(() => { const ms = fullViewMeasures(d); return `${ms.reduce((n, m) => n + m.chartData.length, 0)} data points${ms.length > 1 ? ` across ${ms.length} measures` : ''}`; })()}</span>
                     <span><i data-lucide="refresh-cw" class="w-4 h-4 inline mr-1"></i> ${pdsa.length} PDSA cycles</span>
                 </div>
             </header>
@@ -3594,6 +3602,8 @@ export function renderPublish(mode = 'abstract') {
 
 // Helper: empty state placeholder for QIAT text fields 
 function wc(t) { return t ? t.split(/\s+/).filter(w => w.length > 0).length : 0; }
+const ABSTRACT_DRAFT_NOTE = 'Still a draft: replace the parts in [square brackets] before you submit it.';
+const ABSTRACT_IDS = ['abs-bg', 'abs-methods', 'abs-results', 'abs-conc'];
 function renderAbstractForm(d) {
     const c = d.checklist || {};
     const pdsa = d.pdsa || [];
@@ -3621,7 +3631,7 @@ function renderAbstractForm(d) {
                     <h2 class="text-xl font-bold text-slate-800">Conference abstract</h2>
                     <p class="text-slate-500 text-sm">Background, methods, results and conclusions in 250 words. Check the word limit and headings of the conference you are submitting to.</p>
                 </div>
-                <button onclick="window.copyReport('abstract')" class="bg-rcem-purple text-white px-4 py-2 rounded-lg flex items-center gap-2">
+                <button onclick="window.copyReport('abstract')" class="bg-rcem-purple text-white px-4 py-2 rounded-lg flex items-center gap-2 whitespace-nowrap flex-shrink-0">
                     <i data-lucide="copy" class="w-4 h-4"></i> Copy All
                 </button>
             </div>
@@ -3635,6 +3645,8 @@ function renderAbstractForm(d) {
                 <span class="text-sm text-slate-500">Total word count: <span id="abstract-word-count" class="${totalWC > wordLimit ? 'text-red-500 font-bold' : 'text-emerald-500 font-bold'}">${totalWC}</span> / ${wordLimit}</span>
                 <span id="abstract-limit-badge">${totalWC > wordLimit ? '<span class="text-xs text-red-500">⚠️ Over limit</span>' : '<span class="text-xs text-emerald-500">✓ Within limit</span>'}</span>
             </div>
+
+            <p id="abstract-draft-note" class="${/\[/.test(sections.map(s => s.val).join('')) ? '' : 'hidden'} mb-4 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">${ABSTRACT_DRAFT_NOTE}</p>
 
             <div class="space-y-4">
                 ${sections.map(s => {
@@ -3683,7 +3695,7 @@ function renderReportForm(d) {
                         <i data-lucide="presentation" class="w-4 h-4"></i> PowerPoint
                     </button>
                     <button onclick="window.printPosterOnly()" class="bg-slate-200 text-slate-700 px-4 py-2 rounded-lg flex items-center gap-2">
-                        <i data-lucide="printer" class="w-4 h-4"></i> Print
+                        <i data-lucide="download" class="w-4 h-4"></i> Report PDF
                     </button>
                 </div>
             </div>
@@ -3729,7 +3741,7 @@ export function copyReport(type) {
         content = emqiatPlainText(state.projectData);
     } else if (type === 'abstract') {
         // Try new structured abstract (4 sections) first, fall back to old single textarea
-        const secIds = ['abs-bg', 'abs-methods', 'abs-results', 'abs-conc'];
+        const secIds = ABSTRACT_IDS;
         const secLabels = ['Background', 'Methods', 'Results', 'Conclusions'];
         const hasStructured = document.getElementById('abs-bg');
         if (hasStructured) {
@@ -3738,6 +3750,8 @@ export function copyReport(type) {
                 const text = el?.tagName === 'TEXTAREA' ? el.value : (el?.innerText || '');
                 return text.trim() ? `${secLabels[i]}:\n${text.trim()}` : '';
             }).filter(Boolean).join('\n\n');
+            const title = (state.projectData?.meta?.title || '').trim();
+            if (title) content = `${title}\n\n${content}`;
         } else {
             const absEl = document.getElementById('abstract-content');
             content = (absEl?.tagName === 'TEXTAREA' ? absEl.value : absEl?.innerText) || '';
@@ -3747,9 +3761,10 @@ export function copyReport(type) {
     }
     
     navigator.clipboard.writeText(content).then(() => {
-        showToast('Copied to clipboard!', 'success');
+        if (type === 'abstract' && content.includes('[')) showToast('Copied, but it still has [square brackets] to fill in', 'warning');
+        else showToast('Copied', 'success');
     }).catch(() => {
-        showToast('Failed to copy', 'error');
+        showToast('Could not copy. Select the text and copy it yourself.', 'error');
     });
 }
 
@@ -4078,7 +4093,7 @@ export function startTour(_retried) {
                 { element: '#nav-pdsa',          popover: { title: '🔄 PDSA Cycles',          description: 'Log each Plan-Do-Study-Act cycle with predictions, outcomes and learning. Cycles annotate directly on your run chart.' }},
                 { element: '#nav-gantt',         popover: { title: '📅 Timeline',          description: 'Set milestones and deadlines. Drag to adjust, export for reports.' }},
                 { element: '#nav-supervisor',    popover: { title: '🏆 SLO 11 Sign-off',  description: 'Check SLO11 sign-off criteria. See exactly what evidence is complete and what still needs work.' }},
-                { element: '#nav-publish',       popover: { title: '🚀 Publication',     description: 'Export a full portfolio-ready PowerPoint, RCEM abstract, A3 one-page summary or EM QIAT portfolio PDF for risr/advance.' }}
+                { element: '#nav-publish',       popover: { title: '🚀 Publication',     description: 'Make a PowerPoint, a conference abstract, an A3 poster / summary or a copy of your EM QIAT PDF for risr/advance.' }}
             ]
         });
         driverObj.drive();
@@ -4134,7 +4149,30 @@ window.jumpToChecklistSection = function(n) {
     } else header.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 
+// The later sections (evidence, results, learning) are folded while empty, so a
+// new project is not ten phone screens long. What the person opens or folds
+// themselves is kept while the page redraws.
+let _csFolds = { project: null, folded: {} };
+function csFolds() {
+    if (_csFolds.project !== state.currentProjectId) _csFolds = { project: state.currentProjectId, folded: {} };
+    return _csFolds.folded;
+}
+function applyChecklistFolds(d, c) {
+    const empty = {
+        5: !(c.lit_review || (d.referencesList || []).length),
+        6: !c.results_analysis && primaryChartData(d).length < QI.BASELINE_MIN,
+        7: !(c.learning_points || c.sustainability || Object.values(c.spreadPlan || {}).some(Boolean))
+    };
+    const folds = csFolds();
+    for (let n = 1; n <= 7; n++) if (folds[n] ?? (empty[n] && !state.isReadOnly)) foldChecklistSection(n);
+}
 window.toggleChecklistSection = function(n) {
+    foldChecklistSection(n);
+    const header = document.getElementById('cs-header-' + n);
+    const section = header?.closest('section');
+    if (section) csFolds()[n] = Array.from(section.children).some(ch => ch !== header && ch.style.display === 'none');
+};
+function foldChecklistSection(n) {
     const header = document.getElementById('cs-header-' + n);
     const icon = document.getElementById('cs-chevron-' + n);
     if (!header) return;
@@ -4149,6 +4187,7 @@ window.toggleChecklistSection = function(n) {
             if (hidden) anyHidden = true;
         }
     });
+    header.querySelector('.fold-btn')?.setAttribute('aria-expanded', String(!Array.from(section.children).some(c => c !== header && c.style.display === 'none')));
     // Update chevron direction
     if (icon) {
         const collapsed = Array.from(section.children).some(c => c !== header && c.style.display === 'none');
@@ -4316,10 +4355,10 @@ window.onAbstractSectionInput = function(field, sectionId, value) {
         wcSpan.textContent = n + 'w';
         wcSpan.className = 'text-xs font-mono ' + (n > 80 ? 'text-amber-600' : 'text-slate-400');
     }
-    // Recalculate total
-    const c = state.projectData.checklist;
-    const sections = ['abstract_background', 'abstract_methods', 'abstract_results', 'abstract_conclusions'];
-    const total = sections.reduce((sum, f) => sum + ((c[f] || '').split(/\s+/).filter(w => w.length > 0).length), 0);
+    // Recalculate from what is on screen, including parts still showing a draft
+    const all = ABSTRACT_IDS.map(id => document.getElementById(id)?.value || '');
+    const total = all.reduce((sum, t) => sum + wc(t), 0);
+    document.getElementById('abstract-draft-note')?.classList.toggle('hidden', !all.join('').includes('['));
     const limit = 250;
     const wcEl = document.getElementById('abstract-word-count');
     const badgeEl = document.getElementById('abstract-limit-badge');
@@ -4366,10 +4405,12 @@ window.deleteReference = function(idx) {
     if (!state.projectData || state.isReadOnly) return;
     const list = state.projectData.checklist?.referencesList;
     if (!list) return;
-    list.splice(idx, 1);
-    if (window.saveData) window.saveData();
-    renderChecklist();
-    showToast('Reference removed', 'info');
+    window.showConfirmDialog(`Remove this reference?\n\n${list[idx]?.title || 'Untitled'}`, () => {
+        list.splice(idx, 1);
+        if (window.saveData) window.saveData();
+        renderChecklist();
+        showToast('Reference removed', 'info');
+    }, 'Remove', 'Remove reference');
 };
 
 // ==========================================

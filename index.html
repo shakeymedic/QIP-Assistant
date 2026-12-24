@@ -65,26 +65,29 @@
         </div>
     </div>
 
-    <div id="auth-screen" class="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-rcem-purple to-indigo-900 p-4">
+    <div id="auth-screen" role="main" class="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-rcem-purple to-indigo-900 p-4">
         <div class="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
             <div class="text-center mb-8">
                 <img src="./logo.png" alt="EM Evidence logo" class="h-16 mx-auto mb-4">
                 <h1 class="text-2xl font-bold text-slate-800">QIP Assist</h1>
-                <p class="text-slate-500 text-sm mt-1">Quality improvement projects for emergency medicine, by EM Evidence</p>
+                <p class="text-slate-500 text-sm mt-1">Plan, measure and write up your quality improvement project for the RCEM EM QIAT, step by step. Free to use, by EM Evidence.</p>
             </div>
             
             <div id="auth-error" class="hidden bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm"></div>
             
             <form id="auth-form" class="space-y-4">
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Email</label>
+                    <label for="email" class="block text-sm font-medium text-slate-700 mb-1">Email</label>
                     <input type="email" id="email" required 
                         class="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rcem-purple focus:border-transparent transition-all"
                         placeholder="your.email@nhs.net">
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Password</label>
-                    <input type="password" id="password" required minlength="6"
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="password" class="block text-sm font-medium text-slate-700">Password</label>
+                        <button type="button" data-shows="password" onclick="window.togglePassword(this)" aria-pressed="false" class="text-sm text-rcem-purple font-medium underline">Show password</button>
+                    </div>
+                    <input type="password" id="password" autocomplete="current-password" required minlength="6"
                         class="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rcem-purple focus:border-transparent transition-all"
                         placeholder="••••••••">
                 </div>
@@ -95,10 +98,10 @@
             </form>
             
             <div class="mt-4 flex items-center justify-between gap-2">
-                <button id="btn-register" class="text-sm text-rcem-purple hover:underline font-medium">
+                <button id="btn-register" class="border border-rcem-purple text-rcem-purple hover:bg-indigo-50 rounded-lg px-4 py-2.5 text-sm font-bold">
                     Create new account
                 </button>
-                <button id="btn-forgot-password" class="text-sm text-slate-400 hover:text-rcem-purple hover:underline">
+                <button id="btn-forgot-password" class="text-sm text-slate-600 underline py-2.5 hover:text-rcem-purple hover:underline">
                     Forgot password?
                 </button>
             </div>
@@ -145,7 +148,7 @@
                 <div class="text-center pt-8 px-8 pb-4">
                     <img src="./logo.png" alt="Emergency Medicine Evidence Logo" class="h-14 mx-auto mb-3">
                     <h1 class="text-2xl font-bold text-slate-800">Create Your Account</h1>
-                    <p class="text-slate-500 text-sm mt-1">Gold Standard Quality Improvement Tool</p>
+                    <p class="text-slate-500 text-sm mt-1">Free to use. Quality improvement projects for emergency medicine.</p>
                 </div>
 
                 <!-- Progress dots -->
@@ -163,7 +166,7 @@
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
 
                         <!-- Trainee -->
-                        <div id="role-card-trainee" onclick="window.toggleRegRole('trainee')"
+                        <div id="role-card-trainee" role="checkbox" aria-checked="false" tabindex="0" onclick="window.toggleRegRole('trainee')"
                              class="role-card relative border-2 border-slate-200 rounded-xl p-5 cursor-pointer transition-all hover:border-rcem-purple hover:shadow-md select-none">
                             <div class="role-check-indicator absolute top-3 right-3 w-5 h-5 rounded-full border-2 border-slate-300 flex items-center justify-center transition-all"></div>
                             <div class="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center mb-3">
@@ -175,7 +178,7 @@
                         </div>
 
                         <!-- Clinical Supervisor -->
-                        <div id="role-card-supervisor" onclick="window.toggleRegRole('supervisor')"
+                        <div id="role-card-supervisor" role="checkbox" aria-checked="false" tabindex="0" onclick="window.toggleRegRole('supervisor')"
                              class="role-card relative border-2 border-slate-200 rounded-xl p-5 cursor-pointer transition-all hover:border-rcem-purple hover:shadow-md select-none">
                             <div class="role-check-indicator absolute top-3 right-3 w-5 h-5 rounded-full border-2 border-slate-300 flex items-center justify-center transition-all"></div>
                             <div class="w-10 h-10 bg-emerald-100 rounded-lg flex items-center justify-center mb-3">
@@ -187,7 +190,7 @@
                         </div>
 
                         <!-- QIP Lead -->
-                        <div id="role-card-qip_lead" onclick="window.toggleRegRole('qip_lead')"
+                        <div id="role-card-qip_lead" role="checkbox" aria-checked="false" tabindex="0" onclick="window.toggleRegRole('qip_lead')"
                              class="role-card relative border-2 border-slate-200 rounded-xl p-5 cursor-pointer transition-all hover:border-rcem-purple hover:shadow-md select-none">
                             <div class="role-check-indicator absolute top-3 right-3 w-5 h-5 rounded-full border-2 border-slate-300 flex items-center justify-center transition-all"></div>
                             <div class="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center mb-3">
@@ -250,20 +253,23 @@
 
                     <form id="reg-form" class="space-y-4" onsubmit="return false;">
                         <div>
-                            <label class="block text-sm font-medium text-slate-700 mb-1">Your Name <span class="text-slate-400 font-normal">(optional)</span></label>
+                            <label for="reg-name" class="block text-sm font-medium text-slate-700 mb-1">Your name <span class="text-slate-500 font-normal">(shown to your supervisor or trainees)</span></label>
                             <input type="text" id="reg-name"
                                    class="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rcem-purple focus:border-transparent transition-all"
                                    placeholder="Dr. Jane Smith">
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-slate-700 mb-1">Email Address</label>
+                            <label for="reg-email" class="block text-sm font-medium text-slate-700 mb-1">Email address</label>
                             <input type="email" id="reg-email" required
                                    class="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rcem-purple focus:border-transparent transition-all"
                                    placeholder="your.email@nhs.net">
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-slate-700 mb-1">Password <span class="text-slate-400 font-normal">(min. 8 characters)</span></label>
-                            <input type="password" id="reg-password" required minlength="8"
+                            <div class="flex items-center justify-between mb-1">
+                                <label for="reg-password" class="block text-sm font-medium text-slate-700">Password <span class="text-slate-500 font-normal">(at least 8 characters)</span></label>
+                                <button type="button" data-shows="reg-password" onclick="window.togglePassword(this)" aria-pressed="false" class="text-sm text-rcem-purple font-medium underline">Show</button>
+                            </div>
+                            <input type="password" id="reg-password" autocomplete="new-password" required minlength="8"
                                    class="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rcem-purple focus:border-transparent transition-all"
                                    placeholder="Choose a secure password">
                         </div>
@@ -284,6 +290,7 @@
     </div>
 
     <div id="app-container" class="hidden flex flex-col h-screen">
+        <a href="#content-area" id="skip-link" onclick="event.preventDefault(); const c = document.getElementById('content-area'); c.focus(); c.scrollIntoView();">Skip to the page</a>
         
         <div class="lg:hidden bg-slate-900 text-white p-3 flex justify-between items-center z-30 no-print">
             <span class="font-bold">QIP Assist</span>
@@ -406,9 +413,9 @@
                                 <i data-lucide="shield-check" class="nav-icon w-4 h-4 flex-shrink-0"></i><span class="truncate">Supervisor Overview</span>
                             </button>
                             <button type="button" aria-label="Go to SLO 11 Sign-off" onclick="window.router('supervisor')" class="nav-btn w-full flex items-center gap-3 px-3 py-[5px] rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors" id="nav-supervisor">
-                                <i data-lucide="check-square" class="nav-icon w-4 h-4 flex-shrink-0"></i><span class="truncate">SLO 11 Sign-off</span><span id="nav-supervisor-badge" class="hidden ml-auto w-2 h-2 rounded-full bg-amber-400 flex-shrink-0" title="New supervisor activity"></span>
+                                <i data-lucide="check-square" class="nav-icon w-4 h-4 flex-shrink-0"></i><span class="truncate">SLO 11 Sign-off</span><span id="nav-supervisor-badge" class="hidden ml-auto bg-amber-400 text-slate-900 text-[10px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0" title="Your supervisor has left new comments or changed the sign-off">New</span>
                             </button>
-                            <button type="button" aria-label="Open PDP and QI Journey Log" onclick="window.showEMQIATModal()" class="w-full flex items-center gap-3 px-3 py-[5px] rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors" id="nav-emqiat" title="Your PDP goals, QI education log and training-wide QI journey (the QIAT form itself is under SLO 11 Sign-off)">
+                            <button type="button" onclick="window.showEMQIATModal()" class="w-full flex items-center gap-3 px-3 py-[5px] rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors" id="nav-emqiat" title="Your PDP goals, QI education log and training-wide QI journey (the QIAT form itself is under SLO 11 Sign-off)">
                                 <i data-lucide="notebook-pen" class="nav-icon w-4 h-4 flex-shrink-0"></i><span class="truncate">PDP &amp; QI Journey Log</span>
                             </button>
                             <button type="button" aria-label="Go to Publication" onclick="window.router('publish')" class="nav-btn w-full flex items-center gap-3 px-3 py-[5px] rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors" id="nav-publish">
@@ -514,7 +521,7 @@
                     </div>
                 </div>
 
-                <div class="flex-1 overflow-y-auto p-6" id="content-area">
+                <div class="flex-1 overflow-y-auto p-6" id="content-area" tabindex="0" role="region" aria-label="Page">
                     
                     <div id="view-projects" class="view-section max-w-6xl mx-auto">
                         <!-- project-list-inner: hidden when QIP Lead dashboard is shown -->
@@ -540,6 +547,7 @@
                                 <button type="button" onclick="window.showSupervisorOverview()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-white hover:text-rcem-purple transition-colors"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i>Supervisor view</button>
                                 <button type="button" onclick="window.showQIPLeadDashboard()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-white hover:text-rcem-purple transition-colors"><i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>QIP Lead view</button>
                             </div>
+                            <div id="projects-verify-email"></div>
                             <!-- Supervisor badge — shown when user has supervised projects -->
                             <!-- Supervisor access banner — shown when user is a Clinical Supervisor -->
                             <div id="supervisor-badge" class="hidden mb-6 bg-teal-600 rounded-2xl p-5 flex items-center justify-between shadow-sm">
@@ -580,10 +588,10 @@
                     <div id="view-intro" class="view-section hidden max-w-5xl mx-auto">
                         <div class="bg-gradient-to-r from-rcem-purple to-indigo-600 rounded-2xl p-6 mb-6 text-white relative">
                             <img src="./logo.png" alt="EM Evidence logo" class="absolute top-6 right-6 w-20 h-auto opacity-90">
-                            <h2 class="text-2xl font-bold pr-28">Your first QIP in eight steps</h2>
+                            <h1 class="text-2xl font-bold pr-28">Your first QIP in eight steps</h1>
                             <p class="text-indigo-100 text-sm mt-2 pr-28 max-w-2xl">Never done a quality improvement project? This page is the whole method on one screen: what each step is for, how much is enough, and what a weak and a strong version look like. Each step links to the page in the app that does it.</p>
                             <div class="mt-4 flex flex-wrap gap-2">
-                                <button type="button" onclick="window.startOnboarding && window.startOnboarding()" class="text-xs font-bold bg-white text-rcem-purple px-3 py-1.5 rounded-lg hover:bg-indigo-50">Start the setup wizard</button>
+                                <button type="button" onclick="window.startOnboarding()" class="text-xs font-bold bg-white text-rcem-purple px-3 py-1.5 rounded-lg hover:bg-indigo-50">Start the setup wizard</button>
                                 <button type="button" onclick="window.router('learn')" class="text-xs font-bold bg-white/15 text-white px-3 py-1.5 rounded-lg hover:bg-white/25">Go deeper in the Learning Hub</button>
                             </div>
                         </div>
@@ -771,7 +779,7 @@
                             <div class="lg:col-span-2 space-y-6">
                                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mobile-keep">
                                     <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-emerald-500">
-                                        <div class="text-slate-400 text-xs uppercase font-bold mb-1">Checklist</div>
+                                        <div class="text-slate-400 text-xs uppercase font-bold mb-1">Project elements</div>
                                         <div id="stat-progress"></div>
                                     </div>
                                     <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-blue-500">
@@ -796,7 +804,7 @@
                                 </div>
                                 <div id="portfolio-readiness-indicator" class="bg-white rounded-xl shadow-sm p-6">
                                     <h3 class="font-bold text-slate-800 mb-4 flex items-center gap-2">
-                                        <i data-lucide="check-square" class="w-4 h-4 text-rcem-purple"></i> Portfolio Readiness
+                                        <i data-lucide="check-square" class="w-4 h-4 text-rcem-purple"></i> Project readiness
                                     </h3>
                                     <div id="readiness-content" class="text-sm text-slate-600">
                                         Update your project details to see your portfolio readiness score.
@@ -904,16 +912,16 @@
                     <div id="view-data" class="view-section hidden max-w-6xl mx-auto mobile-keep">
                         <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
                             <div>
-                                <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
-                                    <i data-lucide="bar-chart-2" class="text-blue-500"></i> Data & SPC Charts
-                                </h2>
+                                <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                                    <i data-lucide="bar-chart-2" class="text-blue-500"></i> Data & SPC
+                                </h1>
                                 <p class="text-slate-500 text-sm mt-1">Track your measurements over time.</p>
                             </div>
                             <div class="flex gap-2 readonly-hide">
                                 <button aria-label="Download CSV Template" onclick="window.downloadCSVTemplate()" class="bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 px-3 py-1.5 rounded-lg text-sm flex items-center gap-1.5" title="A spreadsheet with the right columns to fill in">
                                     <i data-lucide="download" class="w-4 h-4"></i> Template
                                 </button>
-                                <button aria-label="Paste or import data" onclick="window.setDataEntryTab('paste'); document.getElementById('paste-data')?.focus()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5">
+                                <button onclick="window.setDataEntryTab('paste'); document.getElementById('paste-data')?.focus()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5">
                                     <i data-lucide="clipboard-paste" class="w-4 h-4"></i> Paste / Import
                                 </button>
                             </div>
@@ -990,7 +998,7 @@
                                             <label for="chart-note" class="block text-xs font-bold text-slate-500 uppercase mb-1">Note <span class="font-normal normal-case text-slate-400">(optional)</span></label>
                                             <input type="text" id="chart-note" onkeydown="window.onDataEntryKey(event)" class="w-full p-2 border border-slate-300 rounded-lg text-sm" placeholder="Any context — no patient identifiers" autocomplete="off">
                                         </div>
-                                        <button aria-label="Add Data Point" onclick="window.addDataPoint()" class="w-full bg-rcem-purple text-white py-2 rounded-lg font-bold hover:bg-indigo-800 transition-colors">
+                                        <button onclick="window.addDataPoint()" class="w-full bg-rcem-purple text-white py-2 rounded-lg font-bold hover:bg-indigo-800 transition-colors">
                                             Add point
                                         </button>
                                         <p class="text-[11px] text-slate-400 text-center">Press Enter to add — the date and phase stay filled in for the next one.</p>
@@ -1039,7 +1047,7 @@
                                         <button type="button" onclick="window.insertInterpretationTemplate('unusual')" class="px-2 py-0.5 rounded border border-red-200 bg-red-50 hover:bg-red-100 text-red-800">Unusual point</button>
                                     </div>
                                     <textarea id="results-text" class="w-full p-2 border rounded text-sm" rows="5" placeholder="What does the chart show? The templates above write a first draft from your data; replace everything in square brackets." onchange="window.saveResults(this.value)"></textarea>
-                                    <button aria-label="Analyse Chart with AI" onclick="window.aiAnalyseChart()" id="btn-ai-chart" class="w-full mt-2 border border-purple-200 text-purple-700 py-2 rounded-lg font-bold hover:bg-purple-50 transition-colors flex items-center justify-center gap-2">
+                                    <button aria-label="Analyse Chart with AI" onclick="window.aiAnalyseChart()" id="btn-ai-chart" class="ai-optional w-full mt-2 border border-purple-200 text-purple-700 py-2 rounded-lg font-bold hover:bg-purple-50 transition-colors flex items-center justify-center gap-2">
                                         <i data-lucide="sparkles" class="w-4 h-4"></i> AI Analyse
                                     </button>
                                 </div>
@@ -1056,9 +1064,9 @@
 
                     <div id="view-results" class="view-section hidden max-w-6xl mx-auto">
                         <header class="mb-6">
-                            <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                            <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
                                 <i data-lucide="clipboard-pen-line" class="text-rose-500"></i> Results & Measurements
-                            </h2>
+                            </h1>
                             <p class="text-slate-500 text-sm mt-1">A clean, per-measure summary of what your data shows — pulled together from the Data & SPC page.</p>
                         </header>
 
@@ -1068,14 +1076,14 @@
                                     <i data-lucide="book-marked" class="w-4 h-4 text-indigo-500"></i> Operational Definition
                                 </h3>
                                 <p id="results-view-opdef" class="text-sm text-slate-600 whitespace-pre-line leading-relaxed"></p>
-                                <button aria-label="Edit Operational Definition on Data page" onclick="window.router('data')" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium mt-3">Edit on Data & SPC page &rarr;</button>
+                                <button onclick="window.router('data')" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium mt-3">Edit on Data & SPC page &rarr;</button>
                             </div>
                             <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
                                 <h3 class="font-bold text-slate-800 mb-2 flex items-center gap-2 text-sm">
                                     <i data-lucide="file-text" class="w-4 h-4 text-blue-500"></i> Results Interpretation
                                 </h3>
                                 <p id="results-view-narrative" class="text-sm text-slate-600 whitespace-pre-line leading-relaxed"></p>
-                                <button aria-label="Edit Results Interpretation on Data page" onclick="window.router('data')" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium mt-3">Edit on Data & SPC page &rarr;</button>
+                                <button onclick="window.router('data')" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium mt-3">Edit on Data & SPC page &rarr;</button>
                             </div>
                         </div>
 
@@ -1085,9 +1093,9 @@
 
                     <div id="view-pdsa" class="view-section hidden max-w-6xl mx-auto">
                         <header class="mb-6">
-                            <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                            <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
                                 <i data-lucide="refresh-cw" class="text-amber-500"></i> PDSA Cycles
-                            </h2>
+                            </h1>
                             <p class="text-slate-500 text-sm mt-1">Plan, Do, Study, Act. Test your changes.</p>
                         </header>
                         <div id="pdsa-container"></div>
@@ -1097,7 +1105,7 @@
 
                     <div id="view-stakeholders" class="view-section hidden max-w-6xl mx-auto h-full flex flex-col">
                         <div class="flex justify-end mb-3">
-                            <button aria-label="Export Stakeholder Map as PNG" onclick="window.exportStakeholderPNG()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded font-medium flex items-center gap-1 text-sm hover:bg-indigo-100 transition-all" title="Download stakeholder map as PNG">
+                            <button onclick="window.exportStakeholderPNG()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded font-medium flex items-center gap-1 text-sm hover:bg-indigo-100 transition-all" title="Download stakeholder map as PNG">
                                 <i data-lucide="image-down" class="w-4 h-4"></i> Export PNG
                             </button>
                         </div>
@@ -1113,21 +1121,21 @@
                     <div id="view-gantt" class="view-section hidden max-w-5xl mx-auto">
                         <header class="flex justify-between items-center mb-6">
                             <div>
-                                <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
-                                    <i data-lucide="calendar-clock" class="text-rcem-purple"></i> Timeline (Gantt)
-                                </h2>
+                                <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                                    <i data-lucide="calendar-clock" class="text-rcem-purple"></i> Timeline
+                                </h1>
                             </div>
                             <div class="flex gap-2 items-center">
-                                <button aria-label="Export Gantt as PNG" onclick="window.exportGanttPNG()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded font-medium flex items-center gap-1 text-sm hover:bg-indigo-100 transition-all" title="Download Gantt as PNG image">
+                                <button onclick="window.exportGanttPNG()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded font-medium flex items-center gap-1 text-sm hover:bg-indigo-100 transition-all" title="Download Gantt as PNG image">
                                     <i data-lucide="image-down" class="w-4 h-4"></i> Export PNG
                                 </button>
-                                <button aria-label="Export Gantt as PDF" onclick="window.exportGanttPDF()" class="bg-red-50 text-red-700 border border-red-200 px-3 py-1.5 rounded font-medium flex items-center gap-1 text-sm hover:bg-red-100 transition-all" title="Download Gantt as A3 landscape PDF">
+                                <button onclick="window.exportGanttPDF()" class="bg-red-50 text-red-700 border border-red-200 px-3 py-1.5 rounded font-medium flex items-center gap-1 text-sm hover:bg-red-100 transition-all" title="Download Gantt as A3 landscape PDF">
                                     <i data-lucide="file-down" class="w-4 h-4"></i> Export PDF
                                 </button>
                                 <button aria-label="Draft a timeline from the rotation end date" onclick="window.draftTimeline()" class="bg-rcem-purple text-white px-3 py-1.5 rounded font-medium flex items-center gap-1 text-sm hover:bg-indigo-800 transition-all" title="Lay out registration, baseline, PDSA cycles, review and handover between two dates">
                                     <i data-lucide="wand-2" class="w-4 h-4"></i> Draft a timeline
                                 </button>
-                                <button aria-label="Add Gantt Task" onclick="window.openGanttModal()" class="bg-slate-200 text-slate-800 px-3 py-1.5 rounded font-medium flex items-center gap-2">
+                                <button onclick="window.openGanttModal()" class="bg-slate-200 text-slate-800 px-3 py-1.5 rounded font-medium flex items-center gap-2">
                                     <i data-lucide="plus" class="w-4 h-4"></i> Add Task
                                 </button>
                             </div>
@@ -1170,7 +1178,7 @@
                         <header class="mb-6">
                             <div class="flex items-center gap-3 mb-1">
                                 <i data-lucide="sparkles" class="w-7 h-7 text-purple-500"></i>
-                                <h2 class="text-2xl font-bold text-slate-800">AI Review Centre</h2>
+                                <h1 class="text-2xl font-bold text-slate-800">AI Review Centre</h1>
                             </div>
                             <p class="text-slate-500 text-sm">Powered by Google Gemini. Analyses every section of your QIP and provides examiner-level feedback and recommendations.</p>
                             <p class="text-amber-700 text-xs mt-2 flex items-center gap-1.5"><i data-lucide="shield-alert" class="w-3.5 h-3.5"></i> Your project text is sent to Google's servers to run this — don't include patient names, dates of birth, or NHS numbers anywhere in your project before using it.</p>
@@ -1549,14 +1557,14 @@
             </div>
             <div class="space-y-4 overflow-y-auto flex-1 px-6 pb-2">
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Google AI (Gemini) API Key</label>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">AI help (optional): Google Gemini key</label>
                     <div class="flex gap-2">
                         <input type="password" id="settings-ai-key" class="flex-1 p-2 border rounded text-sm font-mono" placeholder="AIza...">
                         <button aria-label="Toggle Password Visibility" onclick="window.toggleKeyVis()" class="text-slate-400 hover:text-slate-700 p-2" title="Show/Hide">
                             <i data-lucide="eye" class="w-4 h-4"></i>
                         </button>
                     </div>
-                    <p class="text-xs text-slate-400 mt-1">Get a free key at <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-rcem-purple hover:underline">Google AI Studio</a></p>
+                    <p class="text-xs text-slate-600 mt-1">Everything else works without this. Get a free key at <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-rcem-purple hover:underline">Google AI Studio</a></p>
                     <div class="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg p-2.5 mt-2">
                         <i data-lucide="shield-alert" class="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5"></i>
                         <p class="text-xs text-amber-800"><strong>Do not include patient-identifiable details</strong> (names, dates of birth, NHS numbers) in any text you send to AI features — problem statements, evidence, PDSA notes, etc. This key sends that text directly to Google's servers from your browser, outside NHS systems.</p>
@@ -1663,53 +1671,61 @@
                 </button>
             </div>
             <div class="p-5 space-y-3">
-                <button aria-label="Export Full Report as PDF" onclick="window.printPosterOnly(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
+                <p id="export-missing" class="hidden text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3"></p>
+                <button onclick="window.printPosterOnly(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
                     <div class="bg-red-100 text-red-600 p-2 rounded-lg shrink-0"><i data-lucide="file-text" class="w-5 h-5"></i></div>
                     <div>
-                        <div class="font-bold text-slate-800 text-sm">Full Report — PDF</div>
-                        <div class="text-xs text-slate-500 mt-0.5">Every section written out in full — problem, aim, drivers, PDSA cycles, data analysis, learning points. Ready to submit as your written report.</div>
+                        <div class="font-bold text-slate-800 text-sm">Full report (downloads a PDF)</div>
+                        <div class="text-xs text-slate-500 mt-0.5">Every section written out in full: problem, aim, drivers, PDSA cycles, charts and learning. Use it as your written report.</div>
                     </div>
                 </button>
-                <button aria-label="Export QIAT Portfolio as PDF" onclick="window.exportToKaizen(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
+                <button onclick="window.exportToKaizen(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
                     <div class="bg-purple-100 text-purple-600 p-2 rounded-lg shrink-0"><i data-lucide="clipboard-check" class="w-5 h-5"></i></div>
                     <div>
-                        <div class="font-bold text-slate-800 text-sm">EM QIAT (2025 Update) — PDF</div>
-                        <div class="text-xs text-slate-500 mt-0.5">The authoritative, field-for-field EM QIAT export — the same content your supervisor reviews on the SLO 11 Sign-off page. Use this one for your portfolio.</div>
+                        <div class="font-bold text-slate-800 text-sm">EM QIAT form (opens to copy or print)</div>
+                        <div class="text-xs text-slate-500 mt-0.5">Your answers under the same questions as the form on Kaizen, each with a Copy button. The same content your supervisor sees on SLO 11 Sign-off.</div>
                     </div>
                 </button>
-                <button aria-label="Export A3 Summary as PDF" onclick="window.exportToA3(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
+                <button onclick="window.exportToA3(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
                     <div class="bg-cyan-100 text-cyan-600 p-2 rounded-lg shrink-0"><i data-lucide="panel-top" class="w-5 h-5"></i></div>
                     <div>
-                        <div class="font-bold text-slate-800 text-sm">A3 One-Page Summary — PDF</div>
-                        <div class="text-xs text-slate-500 mt-0.5">Print a concise A3 problem-solving summary with your actions, team, causes, results and next steps.</div>
+                        <div class="font-bold text-slate-800 text-sm">A3 poster / summary (opens to print)</div>
+                        <div class="text-xs text-slate-500 mt-0.5">One page with the authors, aim, run chart, what you tested and what happens next. Print it, or save it as a PDF for the EM QIAT poster upload.</div>
                     </div>
                 </button>
-                <button aria-label="Export Presentation as PowerPoint" onclick="window.exportPPTX(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
+                <button onclick="window.exportPPTX(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
                     <div class="bg-amber-100 text-amber-600 p-2 rounded-lg shrink-0"><i data-lucide="presentation" class="w-5 h-5"></i></div>
                     <div>
-                        <div class="font-bold text-slate-800 text-sm">Presentation — PowerPoint</div>
-                        <div class="text-xs text-slate-500 mt-0.5">Branded slide deck covering background, aim, measures, PDSA cycles, and results — ready for QI meetings or department presentations.</div>
+                        <div class="font-bold text-slate-800 text-sm">Presentation (downloads a PowerPoint)</div>
+                        <div class="text-xs text-slate-500 mt-0.5">Slides for a QI meeting: background, aim, measures, PDSA cycles and a chart for each measure.</div>
                     </div>
                 </button>
-                <button aria-label="Export All Data as CSV" onclick="window.exportAllDataCSV(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
+                <button onclick="window.closeExportCenter(); window.router('publish'); window.switchPublishMode('abstract');" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
+                    <div class="bg-sky-100 text-sky-600 p-2 rounded-lg shrink-0"><i data-lucide="newspaper" class="w-5 h-5"></i></div>
+                    <div>
+                        <div class="font-bold text-slate-800 text-sm">Conference abstract (opens to edit and copy)</div>
+                        <div class="text-xs text-slate-500 mt-0.5">Background, methods, results and conclusions with a word count, ready to paste into a submission form.</div>
+                    </div>
+                </button>
+                <button onclick="window.exportAllDataCSV(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
                     <div class="bg-emerald-100 text-emerald-600 p-2 rounded-lg shrink-0"><i data-lucide="table" class="w-5 h-5"></i></div>
                     <div>
-                        <div class="font-bold text-slate-800 text-sm">All Data Points — CSV</div>
-                        <div class="text-xs text-slate-500 mt-0.5">Every data point from every measure you're tracking (e.g. Time to Kit AND Knowledge Assessment), in one spreadsheet-ready file.</div>
+                        <div class="font-bold text-slate-800 text-sm">All data points (downloads a spreadsheet)</div>
+                        <div class="text-xs text-slate-500 mt-0.5">Every data point from every measure in one CSV file, which opens in Excel or Google Sheets.</div>
                     </div>
                 </button>
-                <button aria-label="Export Full Project Backup as JSON" onclick="window.exportProjectToFile(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
+                <button onclick="window.exportProjectToFile(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
                     <div class="bg-slate-100 text-slate-600 p-2 rounded-lg shrink-0"><i data-lucide="database" class="w-5 h-5"></i></div>
                     <div>
-                        <div class="font-bold text-slate-800 text-sm">Full Project Backup — JSON</div>
-                        <div class="text-xs text-slate-500 mt-0.5">A complete copy of everything in this project. Keep it safe, or import it back into QIP Assist later.</div>
+                        <div class="font-bold text-slate-800 text-sm">Project backup (downloads a file)</div>
+                        <div class="text-xs text-slate-500 mt-0.5">A complete copy of this project. Keep it safe, or import it back into QIP Assist later.</div>
                     </div>
                 </button>
-                <button aria-label="Restore this project from a backup file" onclick="window.closeExportCenter(); window.triggerImportProject('replace');" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50 text-left transition-all">
+                <button onclick="window.closeExportCenter(); window.triggerImportProject('replace');" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50 text-left transition-all">
                     <div class="bg-amber-100 text-amber-700 p-2 rounded-lg shrink-0"><i data-lucide="upload" class="w-5 h-5"></i></div>
                     <div>
-                        <div class="font-bold text-slate-800 text-sm">Restore From Backup — JSON</div>
-                        <div class="text-xs text-slate-500 mt-0.5">Replace everything in this project with a backup file. Supervisor and QIP Lead access stays as it is. You'll be asked to confirm.</div>
+                        <div class="font-bold text-slate-800 text-sm">Restore from a backup file</div>
+                        <div class="text-xs text-slate-500 mt-0.5">Replaces everything in this project with a backup. Supervisor and QIP Lead access stays as it is. You will be asked to confirm.</div>
                     </div>
                 </button>
             </div>
@@ -1830,11 +1846,13 @@
             <!-- Scrollable body -->
             <div class="flex-1 overflow-y-auto p-5 space-y-4" tabindex="0" role="region" aria-label="Guide content">
 
+                <p class="text-sm text-slate-700 bg-indigo-50 border border-indigo-100 rounded-xl p-3">New to this? <button type="button" onclick="window.closeHowTo(); window.router('intro')" class="text-rcem-purple font-bold underline">Your first QIP in eight steps</button> is the whole method on one page. The <button type="button" onclick="window.closeHowTo(); window.router('learn')" class="text-rcem-purple font-bold underline">Learning Hub</button> goes deeper.</p>
+
                 <!-- Section cards grid -->
                 <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider">What each section does — click to go there</h3>
                 <div class="grid grid-cols-2 gap-3">
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('checklist');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('checklist');"
                          class="relative bg-indigo-50 border-2 border-indigo-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <span class="absolute top-2 right-2 text-[9px] font-bold bg-rcem-purple text-white px-1.5 py-0.5 rounded">START HERE</span>
                         <div class="flex items-center gap-2 mb-1.5">
@@ -1844,7 +1862,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Problem statement, SMART aim, measures, evidence &amp; ethics review</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('tools');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('tools');"
                          class="bg-slate-50 border border-slate-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="git-branch" class="w-4 h-4 text-amber-500 flex-shrink-0"></i>
@@ -1853,7 +1871,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Fishbone, Driver diagram &amp; 5-Whys to identify root causes</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('data');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('data');"
                          class="bg-slate-50 border border-slate-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="trending-up" class="w-4 h-4 text-emerald-500 flex-shrink-0"></i>
@@ -1862,7 +1880,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Add data points. SPC rules applied automatically to detect improvement signals</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('pdsa');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('pdsa');"
                          class="bg-slate-50 border border-slate-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="refresh-cw" class="w-4 h-4 text-blue-500 flex-shrink-0"></i>
@@ -1871,7 +1889,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Plan–Do–Study–Act cycles with predictions, outcomes &amp; learning</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('team');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('team');"
                          class="bg-slate-50 border border-slate-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="users" class="w-4 h-4 text-violet-500 flex-shrink-0"></i>
@@ -1880,7 +1898,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Log team members, roles, contributions &amp; stakeholder map</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('gantt');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('gantt');"
                          class="bg-slate-50 border border-slate-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="calendar-range" class="w-4 h-4 text-orange-500 flex-shrink-0"></i>
@@ -1889,7 +1907,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Project timeline with milestones and key dates</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('surveys');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('surveys');"
                          class="bg-slate-50 border border-slate-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="message-square" class="w-4 h-4 text-pink-500 flex-shrink-0"></i>
@@ -1898,7 +1916,7 @@
                         <p class="text-xs text-slate-500 leading-snug">Record &amp; analyse patient or staff feedback for your change package</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('supervisor');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('supervisor');"
                          class="bg-slate-50 border border-slate-200 hover:border-rcem-purple rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="award" class="w-4 h-4 text-yellow-500 flex-shrink-0"></i>
@@ -1907,14 +1925,14 @@
                         <p class="text-xs text-slate-500 leading-snug">Your EM QIAT form, readiness check and supervisor sign-off</p>
                     </div>
 
-                    <div onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('publish');"
+                    <div role="button" tabindex="0" onclick="window.closeHowTo(); if(window.howtoNav) window.howtoNav('publish');"
                          class="col-span-2 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 hover:border-amber-400 rounded-xl p-3 cursor-pointer transition-all group">
                         <div class="flex items-center gap-2 mb-1.5">
                             <i data-lucide="rocket" class="w-4 h-4 text-amber-600 flex-shrink-0"></i>
                             <span class="font-bold text-sm text-slate-800">Publication</span>
-                            <span class="text-[10px] font-bold bg-amber-500 text-white px-1.5 py-0.5 rounded ml-auto">PPTX · A3 · ABSTRACT</span>
+                            <span class="text-[10px] font-bold bg-amber-500 text-white px-1.5 py-0.5 rounded ml-auto">SLIDES · A3 · ABSTRACT</span>
                         </div>
-                        <p class="text-xs text-slate-500 leading-snug">Generate a complete portfolio-ready PowerPoint, RCEM abstract, A3 one-page summary or EM QIAT portfolio PDF</p>
+                        <p class="text-xs text-slate-500 leading-snug">Make a PowerPoint, a conference abstract, an A3 poster / summary or a copy of your EM QIAT</p>
                     </div>
                 </div>
 
@@ -1934,8 +1952,8 @@
             </div>
 
             <!-- Footer -->
-            <div class="p-4 border-t border-slate-100 flex items-center justify-between gap-3 flex-shrink-0 bg-white">
-                <label class="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none">
+            <div class="p-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 flex-shrink-0 bg-white">
+                <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
                     <input type="checkbox" id="howto-dont-show" class="rounded text-rcem-purple accent-rcem-purple">
                     Don't show on startup
                 </label>

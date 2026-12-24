@@ -1,8 +1,44 @@
 import { state } from "./state.js";
 import { surveyTemplateRowHtml } from "./step-helpers.js";
 import { showToast, escapeHtml, jsArg } from "./utils.js";
+import { summariseSurvey, formatValue } from "./project-metrics.js";
 import { callAI } from "./ai.js";
 import { renderPatientTracker } from "./patient-tracker.js";
+
+// "What people said": counts for each question, and every response in a table.
+function surveyResultsHTML(survey) {
+    const rows = survey.responses || [];
+    if (!rows.length) return '';
+    const bar = (label, n, total) => `
+        <div class="flex items-center gap-2 text-xs text-slate-700">
+            <span class="w-24 sm:w-32 flex-shrink-0 break-words">${escapeHtml(label)}</span>
+            <span class="flex-1 bg-slate-100 rounded h-3"><span class="block bg-rcem-purple rounded h-3" style="width:${Math.round((n / total) * 100)}%"></span></span>
+            <span class="w-16 flex-shrink-0 text-right">${n} (${Math.round((n / total) * 100)}%)</span>
+        </div>`;
+    const summary = summariseSurvey(survey);
+    const cols = survey.questions?.length ? survey.questions : Object.keys(rows[0]);
+    return `
+        <div class="mt-6 border-t border-slate-100 pt-4">
+            <h4 class="font-bold text-slate-700 text-sm mb-3">What people said</h4>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                ${summary.map(s => `
+                    <div class="border border-slate-200 rounded-lg p-3 min-w-0">
+                        <p class="text-sm font-semibold text-slate-800 break-words">${escapeHtml(s.question)}</p>
+                        <p class="text-xs text-slate-500 mb-2">${s.answered} of ${s.total} answered${s.kind === 'numbers' ? `. Median ${formatValue(s.median)} (from ${formatValue(s.min)} to ${formatValue(s.max)})` : s.kind === 'text' ? '. Written answers: see the table below' : ''}</p>
+                        <div class="space-y-1">${(s.counts || []).map(c => bar(c.answer, c.n, s.answered)).join('')}</div>
+                    </div>`).join('')}
+            </div>
+            <details class="mt-3">
+                <summary class="cursor-pointer text-sm font-bold text-indigo-700">View all ${rows.length} response${rows.length === 1 ? '' : 's'}</summary>
+                <div class="overflow-auto max-h-96 mt-2 border border-slate-200 rounded-lg" tabindex="0" role="region" aria-label="All responses">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-50"><tr>${cols.map(q => `<th scope="col" class="p-2 border-b border-slate-200 font-semibold text-slate-700 min-w-[8rem] align-top">${escapeHtml(q)}</th>`).join('')}</tr></thead>
+                        <tbody>${rows.map(r => `<tr class="border-b border-slate-100">${cols.map(q => `<td class="p-2 text-slate-700 align-top whitespace-pre-line">${escapeHtml(r?.[q] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody>
+                    </table>
+                </div>
+            </details>
+        </div>`;
+}
 
 export function renderSurveys() {
     const d = state.projectData;
@@ -15,9 +51,9 @@ export function renderSurveys() {
     let html = `
         <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
             <div>
-                <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
-                    <i data-lucide="clipboard-list" class="text-violet-500"></i> Surveys and Feedback
-                </h2>
+                <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="clipboard-list" class="text-violet-500"></i> Surveys &amp; Feedback
+                </h1>
                 <p class="text-slate-500 text-sm mt-1">Questionnaires, staff surveys, qualitative data and the patient and public involvement log.</p>
             </div>
             <button onclick="window.addSurvey()" class="bg-rcem-purple text-white px-4 py-2 rounded-lg font-bold hover:bg-indigo-700 flex items-center gap-2">
@@ -65,13 +101,6 @@ export function renderSurveys() {
                                     <input type="file" accept=".csv" onchange="window.importSurveyCSV(this, ${jsArg(survey.id)})" class="hidden">
                                 </label>
                             </div>
-                            
-                            ${survey.questions && survey.questions.length > 0 ? `
-                                <h4 class="font-bold text-slate-700 text-sm mb-2">Questions (${survey.questions.length})</h4>
-                                <ul class="text-xs text-slate-600 list-disc pl-4 space-y-1 max-h-40 overflow-y-auto">
-                                    ${survey.questions.map(q => `<li>${escapeHtml(q)}</li>`).join('')}
-                                </ul>
-                            ` : ''}
                         </div>
                         
                         <div>
@@ -87,6 +116,7 @@ export function renderSurveys() {
                             ` : ''}
                         </div>
                     </div>
+                    ${surveyResultsHTML(survey)}
                 </div>
             `;
         });

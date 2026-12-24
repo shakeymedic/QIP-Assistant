@@ -1,8 +1,8 @@
 import { auth, db, getFirebaseStatus } from "./config.js";
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, sendEmailVerification, updateProfile } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 import { doc, setDoc, getDocs, collection, collectionGroup, onSnapshot, addDoc, deleteDoc, getDoc, arrayUnion, query, where, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { state, emptyProject, getDemoData, getDemoCohort, safeStorage } from "./state.js";
-import { escapeHtml, jsArg, updateOnlineStatus, showToast, showInputModal } from "./utils.js";
+import { escapeHtml, jsArg, updateOnlineStatus, showToast, showInputModal, showConfirmDialog, exportFileName } from "./utils.js";
 window.showToast = showToast; // expose for non-module files (e.g. patient-tracker.js)
 import { callAI } from "./ai.js";
 
@@ -112,7 +112,7 @@ function migrateProjectData(d) {
     if (Array.isArray(d.pdsa) && d.pdsa.length > 0 && d.changeIdeas.length === 0) {
         d.changeIdeas = [{
             id: 'ci-legacy',
-            title: 'Change Idea 1',
+            title: String(d.pdsa[0]?.title || '').replace(/^\s*(pdsa|cycle)\s*\d+\s*[:.-]?\s*/i, '').trim() || 'First change tested',
             description: '',
             driverLink: '',
             status: 'active',
@@ -545,15 +545,17 @@ window.applyProgressiveNavDisclosure = () => {
 };
 
 window.router = (view) => {
-    if (view !== 'projects' && view !== 'learn' && !state.projectData) { 
-        showToast("Please select a project first.", "error"); 
+    if (!['projects', 'learn', 'intro'].includes(view) && !state.projectData) { 
+        showToast(state._ownProjectCount === 0 ? "Create your first project, then this opens." : "Open a project first, then this opens.", "info"); 
         return; 
     }
     
-    document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
-    
     const target = document.getElementById(`view-${view}`);
+    const newPage = !!target && target.classList.contains('hidden');
+    document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
     if (target) target.classList.remove('hidden');
+    // A new page starts at its top, not wherever the last one was scrolled to.
+    if (newPage) document.getElementById('content-area')?.scrollTo(0, 0);
     
     document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('bg-rcem-purple', 'text-white'));
     const btn = document.getElementById(`nav-${view}`);
@@ -579,10 +581,47 @@ window.router = (view) => {
         R.renderAll(view);
     }
     if (!state.isReadOnly) showPageBanner(view);
+    nameThisPage(view);
 
     if (state.isReadOnly) startReadOnlyLock();
     rememberPlace(view);
 };
+
+// The browser tab, the history list and screen readers all say which page this
+// is, and every page has one main heading.
+function nameThisPage(view) {
+    const nav = document.querySelector(`#nav-${view} .truncate`);
+    const name = nav ? nav.textContent.trim() : ({ projects: 'My Projects' })[view] || '';
+    const project = view !== 'projects' && state.projectData ? state.projectData.meta?.title : '';
+    document.title = [name, project, 'QIP Assist'].filter(Boolean).join(' | ');
+    const page = document.getElementById(`view-${view}`);
+    if (page && name && !page.querySelector('h1')) {
+        const h = document.createElement('h1');
+        h.className = 'sr-only';
+        h.textContent = name;
+        page.prepend(h);
+    }
+}
+
+// Browser Print prints the whole project from any page, so that page is
+// filled in first (it was blank until it had been opened once).
+let printedFrom = null;
+window.addEventListener('beforeprint', () => {
+    const full = document.getElementById('view-full');
+    if (!state.projectData || !full || !full.classList.contains('hidden')) return;
+    printedFrom = document.querySelector('.view-section:not(.hidden)');
+    printedFrom?.classList.add('hidden');
+    full.classList.remove('hidden');
+    R.renderFullProject();
+    window.__qipExporting = true;
+    try { window.renderFullViewChart?.(); } finally { window.__qipExporting = false; }
+});
+window.addEventListener('afterprint', () => {
+    if (!printedFrom) return;
+    document.getElementById('view-full').classList.add('hidden');
+    printedFrom.classList.remove('hidden');
+    printedFrom = null;
+});
 
 // ── Back button and refresh ─────────────────────────────────────────────────
 // Every page opened adds a browser history entry, so Back goes to the previous
@@ -747,7 +786,7 @@ window.exitReadOnlyReview = function() {
 
 // Shows the amber read-only banner with a contextual Exit button.
 // context: 'lead' | 'supervisor' | null (null = no exit target, e.g. public share link)
-function showReadOnlyBanner(projectTitle, context) {
+function showReadOnlyBanner(projectTitle, context, ownerName) {
     const ind = document.getElementById('readonly-indicator');
     const lbl = document.getElementById('readonly-indicator-label');
     const exitBtn = document.getElementById('readonly-indicator-exit');
@@ -756,6 +795,12 @@ function showReadOnlyBanner(projectTitle, context) {
     document.body.classList.add('readonly-mode');
     if (lbl) {
         lbl.textContent = projectTitle ? `Read-Only Mode — ${projectTitle}` : 'Read-Only Mode';
+    }
+    if (context === 'share') {
+        // Someone with the link has no projects of their own here: take away
+        // the controls that can't work for them (styles.css .share-visitor).
+        document.body.classList.add('share-visitor');
+        if (lbl) lbl.textContent = `Shared copy of ${ownerName ? ownerName + "'s" : "a colleague's"} project: you can look at everything but not change it.`;
     }
     if (exitBtn) {
         if (context === 'lead') {
@@ -961,7 +1006,7 @@ window.showEMQIATModal = function() {
                             <p class="text-xs text-emerald-100">SLO 11 &amp; 12 development tracker — PDP goals, QI-journey maturity ratings, education log, and CCT summary. This feeds suggestions into the EM QIAT form under “SLO 11 Sign-off”, but is a separate journal, not the sign-off form itself.</p>
                         </div>
                     </div>
-                    <button onclick="document.getElementById('emqiat-modal').remove()" class="p-2 hover:bg-white/20 rounded-lg transition-colors"><i data-lucide="x" class="w-5 h-5"></i></button>
+                    <button aria-label="Close" onclick="document.getElementById('emqiat-modal').remove()" class="p-2 hover:bg-white/20 rounded-lg transition-colors"><i data-lucide="x" class="w-5 h-5"></i></button>
                 </div>
             </div>
             <div class="overflow-y-auto p-6 space-y-6">
@@ -970,11 +1015,11 @@ window.showEMQIATModal = function() {
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-sm font-medium text-slate-700 mb-1">Goals for This Year</label>
-                            <textarea onchange="window.saveEMQIATField('pdpGoals', this.value)" class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[80px]" placeholder="What QI skills do you aim to develop this year?">${escapeHtml(em.pdpGoals||'')}</textarea>
+                            <textarea aria-label="Goals for this year" onchange="window.saveEMQIATField('pdpGoals', this.value)" class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[80px]" placeholder="What QI skills do you aim to develop this year?">${escapeHtml(em.pdpGoals||'')}</textarea>
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-slate-700 mb-1">Review of Previous Year</label>
-                            <textarea onchange="window.saveEMQIATField('pdpReview', this.value)" class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[80px]" placeholder="Reflect on last year — what did you achieve and what would you do differently?">${escapeHtml(em.pdpReview||'')}</textarea>
+                            <textarea aria-label="Review of previous year" onchange="window.saveEMQIATField('pdpReview', this.value)" class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[80px]" placeholder="Reflect on last year — what did you achieve and what would you do differently?">${escapeHtml(em.pdpReview||'')}</textarea>
                         </div>
                     </div>
                 </div>
@@ -983,8 +1028,8 @@ window.showEMQIATModal = function() {
                     <p class="text-xs text-slate-500 mb-4">Rate your involvement in each phase: 1 = Awareness | 2 = Understanding | 3 = Ability | 4 = Proficiency</p>
                     <div class="space-y-4">
                         ${QI_JOURNEY_PHASES.map(phase => {
-                            const phData = em.qiJourney[phase.id] || { rating: 1, evidence: '' };
-                            const rv = phData.rating || 1;
+                            const phData = em.qiJourney[phase.id] || { rating: 0, evidence: '' };
+                            const rv = phData.rating || 0;
                             return `<div class="border border-slate-100 rounded-lg p-4 bg-slate-50/50">
                                 <div class="flex items-start justify-between gap-4 mb-3">
                                     <div class="flex-1">
@@ -992,13 +1037,14 @@ window.showEMQIATModal = function() {
                                         <p class="text-xs text-slate-500 leading-relaxed">${phase.description}</p>
                                     </div>
                                     <div class="flex-shrink-0 text-center">
-                                        <select onchange="window.saveEMQIATJourney('${phase.id}', 'rating', parseInt(this.value))" class="text-xs border rounded px-2 py-1.5 bg-white font-bold">
+                                        <select aria-label="${phase.title}: your rating" onchange="window.saveEMQIATJourney('${phase.id}', 'rating', parseInt(this.value))" class="text-xs border rounded px-2 py-1.5 bg-white font-bold">
+                                            <option value="0" ${rv ? '' : 'selected'}>Not rated yet</option>
                                             ${[1,2,3,4].map(v => `<option value="${v}" ${rv===v?'selected':''}>${v} — ${RATING_LABELS[v]}</option>`).join('')}
                                         </select>
-                                        <div class="mt-1"><span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${RATING_COLORS[rv]}">${RATING_LABELS[rv]}</span></div>
+                                        
                                     </div>
                                 </div>
-                                <textarea onchange="window.saveEMQIATJourney('${phase.id}', 'evidence', this.value)" class="w-full p-2 border border-slate-200 rounded text-xs min-h-[60px] bg-white" placeholder="Specific evidence of your involvement — actions taken, contributions, learning points...">${escapeHtml(phData.evidence||'')}</textarea>
+                                <textarea aria-label="${phase.title}: your evidence" onchange="window.saveEMQIATJourney('${phase.id}', 'evidence', this.value)" class="w-full p-2 border border-slate-200 rounded text-xs min-h-[60px] bg-white" placeholder="Specific evidence of your involvement — actions taken, contributions, learning points...">${escapeHtml(phData.evidence||'')}</textarea>
                             </div>`;
                         }).join('')}
                     </div>
@@ -1013,15 +1059,15 @@ window.showEMQIATModal = function() {
                         em.educationLog.map((entry, ei) => `
                         <div class="border border-slate-200 rounded-lg p-3 mb-2 bg-slate-50" id="edu-entry-${ei}">
                             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2">
-                                <input type="date" value="${escapeHtml(entry.date||'')}" onchange="window.updateEducationEntry(${ei},'date',this.value)" class="p-1.5 border border-slate-200 rounded text-xs bg-white">
-                                <select onchange="window.updateEducationEntry(${ei},'type',this.value)" class="p-1.5 border border-slate-200 rounded text-xs bg-white">${ED_LOG_TYPES.map(t => `<option value="${t}" ${entry.type===t?'selected':''}>${t}</option>`).join('')}</select>
-                                <input type="text" value="${escapeHtml(entry.provider||'')}" placeholder="Provider / organisation" onchange="window.updateEducationEntry(${ei},'provider',this.value)" class="p-1.5 border border-slate-200 rounded text-xs bg-white">
+                                <input type="date" aria-label="Activity ${ei + 1}: date" value="${escapeHtml(entry.date||'')}" onchange="window.updateEducationEntry(${ei},'date',this.value)" class="p-1.5 border border-slate-200 rounded text-xs bg-white">
+                                <select aria-label="Activity ${ei + 1}: type" onchange="window.updateEducationEntry(${ei},'type',this.value)" class="p-1.5 border border-slate-200 rounded text-xs bg-white">${ED_LOG_TYPES.map(t => `<option value="${t}" ${entry.type===t?'selected':''}>${t}</option>`).join('')}</select>
+                                <input type="text" aria-label="Activity ${ei + 1}: provider" value="${escapeHtml(entry.provider||'')}" placeholder="Provider / organisation" onchange="window.updateEducationEntry(${ei},'provider',this.value)" class="p-1.5 border border-slate-200 rounded text-xs bg-white">
                                 <div class="flex gap-1 items-center">
-                                    <input type="number" min="0" max="40" step="0.5" value="${escapeHtml(String(entry.hours||''))}" placeholder="Hrs" onchange="window.updateEducationEntry(${ei},'hours',this.value)" class="flex-1 p-1.5 border border-slate-200 rounded text-xs bg-white">
-                                    <button onclick="window.deleteEducationEntry(${ei})" class="text-red-400 hover:text-red-600 p-1"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+                                    <input type="number" aria-label="Activity ${ei + 1}: hours" min="0" max="40" step="0.5" value="${escapeHtml(String(entry.hours||''))}" placeholder="Hrs" onchange="window.updateEducationEntry(${ei},'hours',this.value)" class="flex-1 p-1.5 border border-slate-200 rounded text-xs bg-white">
+                                    <button aria-label="Delete activity ${ei + 1}" onclick="window.deleteEducationEntry(${ei})" class="text-red-400 hover:text-red-600 p-1"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
                                 </div>
                             </div>
-                            <textarea onchange="window.updateEducationEntry(${ei},'reflection',this.value)" placeholder="Brief reflection on key learning..." class="w-full p-1.5 border border-slate-200 rounded text-xs min-h-[40px] bg-white">${escapeHtml(entry.reflection||'')}</textarea>
+                            <textarea aria-label="Activity ${ei + 1}: reflection" onchange="window.updateEducationEntry(${ei},'reflection',this.value)" placeholder="Brief reflection on key learning..." class="w-full p-1.5 border border-slate-200 rounded text-xs min-h-[40px] bg-white">${escapeHtml(entry.reflection||'')}</textarea>
                         </div>`).join('')}
                     </div>
                 </div>
@@ -1033,7 +1079,7 @@ window.showEMQIATModal = function() {
                         <div class="border border-slate-100 rounded-lg p-4">
                             <div class="font-bold text-sm text-slate-800 mb-0.5">${dom.title}</div>
                             <p class="text-xs text-slate-500 mb-2 leading-relaxed">${dom.desc}</p>
-                            <textarea onchange="window.saveEMQIATLAT('${dom.id}', this.value)" class="w-full p-2 border border-slate-200 rounded text-xs min-h-[60px] bg-slate-50/50" placeholder="Evidence of your leadership in this domain...">${escapeHtml((em.lat||{})[dom.id]||'')}</textarea>
+                            <textarea aria-label="${dom.title}: your notes" onchange="window.saveEMQIATLAT('${dom.id}', this.value)" class="w-full p-2 border border-slate-200 rounded text-xs min-h-[60px] bg-slate-50/50" placeholder="Evidence of your leadership in this domain...">${escapeHtml((em.lat||{})[dom.id]||'')}</textarea>
                         </div>`).join('')}
                     </div>
                 </div>
@@ -1041,7 +1087,7 @@ window.showEMQIATModal = function() {
                 <div class="bg-white border border-emerald-200 rounded-xl p-5">
                     <h3 class="font-bold text-slate-800 mb-1 flex items-center gap-2"><i data-lucide="graduation-cap" class="w-4 h-4 text-emerald-600"></i> CCT Journey Summary <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold ml-1">Final year</span></h3>
                     <p class="text-xs text-slate-500 mb-3">Required at final ARCP. Reflect on your development as an improvement leader throughout training and your vision for continued QI leadership as a consultant.</p>
-                    <textarea onchange="window.saveEMQIATField('cctSummary', this.value)" class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[150px]" placeholder="Reflect on your progression across training stages, key learning moments, how you have changed practice, and how you will embed QI as a consultant...">${escapeHtml(em.cctSummary||'')}</textarea>
+                    <textarea aria-label="CCT journey summary" onchange="window.saveEMQIATField('cctSummary', this.value)" class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[150px]" placeholder="Reflect on your progression across training stages, key learning moments, how you have changed practice, and how you will embed QI as a consultant...">${escapeHtml(em.cctSummary||'')}</textarea>
                 </div>` : `
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-center">
                     <p class="text-xs text-slate-400"><i data-lucide="lock" class="w-3 h-3 inline mr-1"></i> CCT Journey Summary is available for Higher trainees. Set your training stage in project settings.</p>
@@ -1067,7 +1113,7 @@ window.saveEMQIATJourney = function(phase, field, value) {
     const d = state.projectData; if (!d) return;
     if (!d.emqiat) d.emqiat = {};
     if (!d.emqiat.qiJourney) d.emqiat.qiJourney = {};
-    if (!d.emqiat.qiJourney[phase]) d.emqiat.qiJourney[phase] = { rating: 1, evidence: '' };
+    if (!d.emqiat.qiJourney[phase]) d.emqiat.qiJourney[phase] = { rating: 0, evidence: '' };
     d.emqiat.qiJourney[phase][field] = value;
     if (window.saveData) window.saveData();
 };
@@ -1317,9 +1363,14 @@ window.addFMEARow = function() {
 };
 window.deleteFMEARow = function(idx) {
     const d = state.projectData; if (!d?.fmea) return;
-    d.fmea.splice(idx, 1);
-    if (window.saveData) window.saveData();
-    if (window.R?.renderChecklist) window.R.renderChecklist();
+    const remove = () => {
+        d.fmea.splice(idx, 1);
+        if (window.saveData) window.saveData();
+        if (window.R?.renderChecklist) window.R.renderChecklist();
+    };
+    const row = d.fmea[idx] || {};
+    if (!(row.step || row.failureMode || row.effect || row.mitigation)) { remove(); return; }   // an empty row needs no question
+    showConfirmDialog(`Remove this risk?\n\n${row.failureMode || row.step || 'Untitled'}`, remove, 'Remove', 'Remove risk');
 };
 window.updateFMEARow = function(idx, field, value) {
     const d = state.projectData; if (!d?.fmea?.[idx]) return;
@@ -1431,7 +1482,8 @@ window.howtoNav = function(view) {
         window.openDemoProject();
         setTimeout(() => { if (state.projectData) window.router(view); }, 400);
     } else {
-        showToast('Open or create a project first, then this takes you straight to that section.', 'info');
+        if (state._ownProjectCount === 0) window.createNewProject();
+        else showToast('Open one of your projects first, then this takes you straight to that section.', 'info');
     }
 };
 
@@ -1460,8 +1512,7 @@ window.returnToProjects = () => {
 // Backup" can read back. Returns the file name.
 function downloadProjectBackup(data) {
     const date = todayLocalIso();
-    const cleanTitle = ((data.meta && data.meta.title) || "QIP").replace(/[^a-z0-9]/gi, '_').toLowerCase();
-    const filename = `qip_backup_${cleanTitle}_${date}.json`;
+    const filename = `${exportFileName(data.meta && data.meta.title, 'backup')}_${date}.json`;
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1608,13 +1659,15 @@ window.openGlobalSettings = () => {
 
 window.saveGlobalSettings = () => {
     const key = document.getElementById('settings-ai-key').value.trim();
+    const had = !!state.aiKey;
     state.aiKey = key;
+    markAIState();
     if(key) {
         safeStorage.set('rcem_qip_ai_key', key);
         showToast("Settings saved. AI features enabled.", "success");
     } else {
         safeStorage.remove('rcem_qip_ai_key');
-        showToast("Settings saved. AI features disabled.", "info");
+        showToast(had ? "Settings saved. AI help is off." : "Settings saved.", had ? "info" : "success");
     }
     document.getElementById('global-settings-modal').classList.add('hidden');
     
@@ -1625,12 +1678,24 @@ window.saveGlobalSettings = () => {
     }
 };
 
+window.togglePassword = (btn) => {
+    const input = document.getElementById(btn.dataset.shows);
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', String(show));
+    btn.textContent = btn.textContent.trim().replace(/^(Show|Hide)/, show ? 'Hide' : 'Show');
+};
+
 window.toggleKeyVis = () => {
     const input = document.getElementById('settings-ai-key');
     if(input) input.type = input.type === 'password' ? 'text' : 'password';
 };
 
 window.hasAI = () => !!state.aiKey;
+// Greys out the always-visible AI buttons (class ai-optional) until a key is set.
+const markAIState = () => document.body.classList.toggle('no-ai-key', !state.aiKey);
+markAIState();
 
 // Shared by the AI helpers: sets a button's busy label and always restores it.
 async function withAIButton(btnId, busyLabel, idleHTML, fn) {
@@ -2653,6 +2718,7 @@ if (auth) {
                     const profile = { email: user.email || '', lastLogin: new Date().toISOString() };
                     if (user.displayName) profile.displayName = user.displayName;
                     profileSaved = setDoc(doc(db, 'qipUsers', user.uid), profile, { merge: true }).catch(e => console.warn('[Profile] auto-save:', e));
+                    if (!user.displayName) adoptProfileName(user);
                 }
                 const place = /[?&]action=/.test(window.location.search) ? null : placeToResume(user);
                 if (place) {
@@ -2672,6 +2738,8 @@ if (auth) {
                 if (demoBtn) demoBtn.click();
             }
             // Reset admin state on logout
+            state._ownProjectCount = undefined;
+            supStartDone = false;
             state.isMasterAdmin = false;
             state.isAdminAccount = false;
             document.getElementById('sidebar-admin-switch')?.classList.add('hidden');
@@ -2682,6 +2750,27 @@ if (auth) {
         }
     });
 }
+
+// Email accounts made before the name was attached to the account itself: take
+// it from the profile saved at registration, so invites and sign-offs show it.
+async function adoptProfileName(user) {
+    try {
+        await profileSaved;
+        const snap = await getDoc(doc(db, 'qipUsers', user.uid));
+        const name = snap.exists() ? String(snap.data().displayName || '').trim() : '';
+        if (name && !user.displayName) await updateProfile(user, { displayName: name });
+    } catch (e) { console.warn('[Profile] name:', e); }
+}
+
+// Called after a sign-off: keeps the name the supervisor gave, if the account had none.
+window.rememberAccountName = async function(name) {
+    const user = state.currentUser;
+    if (!user || state.isDemoMode || !db || user.displayName || !name) return;
+    try {
+        await updateProfile(user, { displayName: name });
+        await setDoc(doc(db, 'qipUsers', user.uid), { displayName: name }, { merge: true });
+    } catch (e) { console.warn('[Profile] name:', e); }
+};
 
 // Reads a one-off start-up parameter from the address (the home-screen shortcuts in
 // manifest.json use them) and removes it, so a reload or sign-out does not act on it again.
@@ -2740,7 +2829,7 @@ async function checkShareLink(viewerUser) {
                 if (header) header.textContent = title + " (Shared)";
                 const topBar = document.getElementById('top-bar');
                 if (topBar) topBar.classList.remove('hidden');
-                showReadOnlyBanner(title, 'share');
+                showReadOnlyBanner(title, 'share', state.projectData.sharing?.ownerName || state.projectData.meta?.owner);
                 window.router('dashboard');
                 // Log this the same way qip_lead/supervisor cross-account views are
                 // logged, so a plain share link can't view a trainee's project
@@ -2856,6 +2945,9 @@ function cloneProjectData(d) {
 
 async function readUserRoles(user, label) {
     try {
+        // A read while the sign-in save is still pending can come back without
+        // the roles. Offline that save never finishes, so don't wait for ever.
+        await Promise.race([profileSaved, new Promise(r => setTimeout(r, 4000))]);
         const roleSnap = await getDoc(doc(db, 'qipUsers', user.uid));
         return roleSnap.exists() ? (roleSnap.data().roles || []) : [];
     } catch (roleErr) {
@@ -3027,6 +3119,7 @@ function roleNoticeHTML(kind) {
         ? 'Trainees can also add you as QIP Lead on their project (Settings → Project access); those projects appear here even without the role. Seeing the projects in your department needs the administrator to approve your account and set your department.'
         : 'Trainees add you by your email address in Settings → Project access on their project. Their projects then appear here automatically.';
     return `<div class="bg-white border border-slate-200 rounded-2xl p-5 mb-4 shadow-sm" role="status">
+        <p class="text-sm text-slate-700 mb-3 pb-3 border-b border-slate-100"><strong>Working on your own QIP?</strong> You don't need this view. <button type="button" onclick="window.returnToProjects()" class="text-rcem-purple font-bold underline">Go to My projects</button></p>
         <div class="flex items-start gap-3">
             <div class="w-10 h-10 rounded-xl ${isLead ? 'bg-indigo-100 text-indigo-600' : 'bg-teal-100 text-teal-600'} flex items-center justify-center flex-shrink-0">
                 <i data-lucide="${isLead ? 'layout-dashboard' : 'shield-check'}" class="w-5 h-5"></i>
@@ -3037,8 +3130,8 @@ function roleNoticeHTML(kind) {
                 <p class="text-sm text-slate-600 mt-1">${how}</p>
                 ${state.isMasterAdmin ? '<p class="text-xs text-slate-500 mt-1">You are signed in as the master admin: the Admin Dashboard already shows every project.</p>' : ''}
                 <div class="mt-3 flex flex-wrap items-center gap-2">
-                    <button type="button" onclick="window.addAccountRole('${roleKey}')" class="${isLead ? 'bg-indigo-600 hover:bg-indigo-500' : 'bg-teal-600 hover:bg-teal-500'} text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5">
-                        <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Add the ${roleName} role to my account
+                    <button type="button" onclick="window.addAccountRole('${roleKey}')" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5">
+                        <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> ${isLead ? 'I lead QI in a department: add the' : 'I supervise trainees: add the'} ${roleName} role
                     </button>
                     <span class="text-[11px] text-slate-400">Adding a role is logged for audit purposes. You can remove it in Settings.</span>
                 </div>
@@ -3079,6 +3172,7 @@ function askForRoleDetails(user, roles) {
     if (!wanted.length || !user || !db || state.isDemoMode || state.isAdminAccount) return;
     openRoleRequestForm(db, user, wanted, sent => {
         if (sent && wanted.includes('qip_lead')) window.refreshRoleOverview('lead', { silent: true });
+        startInSupervisorView();
     });
 }
 
@@ -3199,6 +3293,7 @@ window.viewLeadProject = async function(idx) {
     if (headerTitle) headerTitle.textContent = title + ' — QIP Lead View';
     showReadOnlyBanner(title, 'lead');
     window.router('dashboard');
+    document.getElementById('content-area')?.scrollTo(0, 0);
     if (state.isDemoMode) showToast('Demo project — viewing read-only', 'info');
     else showToast('Viewing read-only' + (fresh ? '' : ' (offline copy — may not be the latest)'), fresh ? 'info' : 'warning');
 };
@@ -3273,7 +3368,11 @@ window.setShareLinkOn = function(on) {
     const d = state.projectData;
     if (!d || !state.currentUser || !canManageAccess()) return;
     d.sharing = { linkOff: !on };
+    // Shown at the top of the shared copy, so a visitor knows whose project it is.
+    if (on && state.currentUser.displayName) d.sharing.ownerName = state.currentUser.displayName;
     if (window.saveData) window.saveData();
+    const box = document.getElementById('share-link-box');
+    if (box) box.classList.toggle('hidden', !on);
     showToast(on ? 'Share link switched on: anyone with the link can view this project, including the names and email addresses in it.' : 'Share link switched off: the link no longer opens this project.', on ? 'info' : 'success');
 };
 
@@ -3307,6 +3406,7 @@ window.loadProjectAccessExtras = async function() {
         rows.sort((a, b) => String(b.createdAtIso || '').localeCompare(String(a.createdAtIso || '')));
         if (state.currentProjectId !== projectId) return;
         const roleName = r => ({ share_link: 'share link', supervisor: 'supervisor', qip_lead: 'QIP Lead' })[r] || r || '?';
+        const actionName = x => ({ reviewed: 'opened to review', signed_off: 'signed off', signoff_revoked: 'withdrew the sign-off' })[x] || x;
         const who = r => r.viewerUid === '(unauthenticated)' ? 'Someone not signed in' : (r.viewerEmail || 'Signed-in user');
         views.innerHTML = rows.length === 0
             ? '<p class="italic text-slate-400">Nobody else has opened this project yet.</p>'
@@ -3314,7 +3414,7 @@ window.loadProjectAccessExtras = async function() {
                 <li class="flex flex-wrap gap-x-2 border-b border-slate-100 pb-1">
                     <span class="text-slate-400 whitespace-nowrap">${r.createdAtIso ? escapeHtml(new Date(r.createdAtIso).toLocaleString('en-GB')) : '?'}</span>
                     <span class="text-slate-700 break-all">${escapeHtml(who(r))}</span>
-                    <span class="text-slate-400">via ${escapeHtml(roleName(r.viaRole))}${r.action && r.action !== 'viewed' ? ' (' + escapeHtml(r.action) + ')' : ''}</span>
+                    <span class="text-slate-400">via ${escapeHtml(roleName(r.viaRole))}${r.action && r.action !== 'viewed' ? ' (' + escapeHtml(actionName(r.action)) + ')' : ''}</span>
                 </li>`).join('')}</ul>${rows.length > 50 ? `<p class="mt-1 text-slate-400">Showing the latest 50 of ${rows.length}.</p>` : ''}`;
     } catch (e) {
         console.warn('[Access] could not load views:', e);
@@ -3368,13 +3468,12 @@ async function loadProjectList() {
     const topBar = document.getElementById('top-bar');
     if(topBar) topBar.classList.add('hidden');
 
-    // Auto-show How-To guide for first-time visitors, once per visit
-    // (not again every time they come back to My Projects)
-    maybeAutoShowHowTo();
-
     const listEl = document.getElementById('project-list');
     
+    // The Quick Guide opens for first-time visitors, once per visit. With no
+    // project yet it stays shut (see below): its cards would lead nowhere.
     if (state.isDemoMode) {
+        maybeAutoShowHowTo();
         // Compute the stat chips from the actual demo dataset rather than
         // hardcoding numbers, so this card can never drift out of sync with
         // what the project itself contains (e.g. after editing pdsa cycles).
@@ -3386,7 +3485,7 @@ async function loadProjectList() {
         const demoTeamMembers = (demo.teamMembers || []).length;
         listEl.innerHTML = `<div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-l-rcem-purple relative cursor-pointer group hover:shadow-md transition-all" onclick="window.openDemoProject()">
              <div class="absolute top-0 right-0 bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-1 uppercase tracking-wide rounded-bl">Worked example</div>
-             <h3 class="font-bold text-lg text-slate-800 mb-1 group-hover:text-rcem-purple transition-colors">${escapeHtml(demo.meta.title)}</h3>
+             <h2 class="font-bold text-lg text-slate-800 mb-1 group-hover:text-rcem-purple transition-colors"><button type="button" class="text-left">${escapeHtml(demo.meta.title)}</button></h2>
              <p class="text-xs text-slate-500 mb-4">${escapeHtml(demo.meta.owner)} · fictional example project</p>
              <div class="flex gap-2 text-xs font-medium text-slate-500 flex-wrap">
                 <span class="bg-slate-100 px-2 py-1 rounded border border-slate-200 flex items-center gap-1"><i data-lucide="activity" class="w-3 h-3"></i> ${demoDataPoints} Data Points</span>
@@ -3402,10 +3501,18 @@ async function loadProjectList() {
         if (!db) throw new Error("No database connection");
         const snap = await getDocs(collection(db, `users/${state.currentUser.uid}/projects`));
         listEl.innerHTML = '';
+        state._ownProjectCount = snap.size;
+        showVerifyBoxOnProjects();
+        if (!snap.empty) maybeAutoShowHowTo();
         if (snap.empty) {
+            startInSupervisorView();
             listEl.innerHTML = `<div class="col-span-3 text-center p-10 bg-slate-50 rounded-xl border-2 border-dashed border-slate-300">
-                <h3 class="font-bold text-slate-600 mb-2">No Projects Yet</h3>
-                <button onclick="window.createNewProject()" class="text-rcem-purple font-bold hover:underline flex items-center justify-center gap-2 mx-auto"><i data-lucide="plus-circle" class="w-4 h-4"></i> Create your first QIP</button>
+                <p class="text-sm text-slate-600 mb-3">You are signed in as <strong class="break-all">${escapeHtml(state.currentUser.email || '')}</strong></p>
+                ${!state.currentUser.emailVerified && !state.supervisorHasRole ? '<p class="text-sm text-slate-600 mb-3">Been asked to supervise a project? <button type="button" onclick="window.showSupervisorOverview()" class="text-rcem-purple font-bold underline">Confirm your email address</button> to see it.</p>' : ''}
+                <h2 class="text-lg font-bold text-slate-800 mb-1">Name your first project</h2>
+                <p class="text-sm text-slate-600 mb-4">A rough title is fine and you can change it later. A six-step set-up then helps you choose a problem, an aim and your measures.</p>
+                <button onclick="window.createNewProject()" class="bg-rcem-purple hover:bg-indigo-800 text-white font-bold px-5 py-3 rounded-lg inline-flex items-center justify-center gap-2"><i data-lucide="plus-circle" class="w-4 h-4"></i> Create your first QIP</button>
+                <p class="text-sm mt-4"><button type="button" onclick="window.router('intro')" class="text-rcem-purple font-bold underline">Never done a QIP? Read the eight steps first</button></p>
             </div>`;
         }
         // Newest first; built in one go rather than re-parsing the list per card.
@@ -3417,9 +3524,9 @@ async function loadProjectList() {
             const titleText = escapeHtml(d.meta?.title || 'Untitled');
             return `
                 <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 cursor-pointer relative group hover:shadow-md transition-all" onclick="window.openProject(${jsArg(id)})">
-                    <h3 class="font-bold text-lg text-slate-800 mb-1 pr-8 group-hover:text-rcem-purple transition-colors truncate" title="${titleText}">${titleText}</h3>
+                    <h2 class="font-bold text-lg text-slate-800 mb-1 pr-8 group-hover:text-rcem-purple transition-colors"><button type="button" class="block w-full text-left truncate" title="${titleText}">${titleText}</button></h2>
                     <p class="text-xs text-slate-400 mb-4">${created ? `Created: ${escapeHtml(created)}` : '&nbsp;'}</p>
-                    <button aria-label="Delete project" title="Delete project" onclick="event.stopPropagation(); window.deleteProject(${jsArg(id)})" class="absolute top-4 right-4 text-slate-300 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all p-2"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    <button aria-label="Delete project: ${titleText}" title="Delete project" onclick="event.stopPropagation(); window.deleteProject(${jsArg(id)})" class="absolute top-4 right-4 text-slate-300 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all p-2"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                 </div>`;
         }).join('');
         if(typeof lucide !== 'undefined') lucide.createIcons();
@@ -3764,7 +3871,7 @@ function initAuthHandlers() {
             }
             
             if (!password || password.length < 6) {
-                setFieldError('password', true, 'Password must be at least 6 characters');
+                setFieldError('password', true, 'That password is too short. Please check it.');
                 return;
             }
             
@@ -3873,6 +3980,11 @@ function initAuthHandlers() {
                 setButtonLoading(btnGoogleSignin, false);
             }
         });
+        // Firebase takes several seconds to notice a closed pop-up; coming back
+        // to this window without having signed in is enough to offer it again.
+        window.addEventListener('focus', () => setTimeout(() => {
+            if (btnGoogleSignin.disabled && !state.currentUser) setButtonLoading(btnGoogleSignin, false);
+        }, 2500));
     }
 
     const demoToggle = document.getElementById('demo-toggle');
@@ -3964,6 +4076,10 @@ window.openDemoProject = () => {
     window.router('dashboard');
 };
 
+// The open project's share link, or '' when it isn't one of the person's own.
+window.shareLinkUrl = () => (!state.currentProjectId || !state.currentUser || state.isReadOnly || state.isDemoMode) ? ''
+    : `${window.location.origin}${window.location.pathname}?share=${encodeURIComponent(state.currentProjectId)}&uid=${encodeURIComponent(state.currentUser.uid)}`;
+
 window.shareProject = () => {
     if(state.isDemoMode) { showToast("Cannot share demo projects.", "error"); return; }
     if (!state.currentProjectId || !state.currentUser || state.isReadOnly) { showToast("Open one of your own projects to share it.", "error"); return; }
@@ -3971,11 +4087,16 @@ window.shareProject = () => {
         showToast("The share link is switched off for this project. To let anyone with the link view it, switch it on under Share link at the bottom of the SLO 11 Sign-off page first.", "error");
         return;
     }
-    const url = `${window.location.origin}${window.location.pathname}?share=${encodeURIComponent(state.currentProjectId)}&uid=${encodeURIComponent(state.currentUser.uid)}`;
-    const copied = () => showToast("Share Link copied — anyone with this link can view the project. Each view is logged, and you can switch the link off at the bottom of the SLO 11 Sign-off page.", "success");
-    // Clipboard access can be refused (older browsers, some NHS desktops) — fall back to showing the link.
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(copied).catch(() => window.prompt('Copy this share link:', url));
-    else window.prompt('Copy this share link:', url);
+    const url = window.shareLinkUrl();
+    const copied = () => showToast("Share link copied. Anyone with it can view this project. Each view is logged, and you can switch the link off here.", "success");
+    // Clipboard access can be refused (older browsers, some NHS desktops): select the link so it can be copied by hand.
+    const byHand = () => {
+        const box = document.getElementById('share-link-url');
+        if (box) { box.focus(); box.select(); }
+        showToast('Your browser did not allow copying. The link is selected: press Ctrl+C, or press and hold it on a phone.', 'warning');
+    };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(copied).catch(byHand);
+    else byHand();
 };
 
 document.addEventListener('keydown', (e) => {
@@ -4106,6 +4227,7 @@ window.toggleRegRole = function(role) {
             return;
         }
         _regSelectedRoles = _regSelectedRoles.filter(r => r !== role);
+        card.setAttribute('aria-checked', 'false');
         card.classList.remove('border-rcem-purple', 'bg-indigo-50', 'shadow-md');
         if (ind) {
             ind.classList.remove('bg-rcem-purple', 'border-rcem-purple');
@@ -4114,6 +4236,7 @@ window.toggleRegRole = function(role) {
         }
     } else {
         _regSelectedRoles.push(role);
+        card.setAttribute('aria-checked', 'true');
         card.classList.add('border-rcem-purple', 'bg-indigo-50', 'shadow-md');
         if (ind) {
             ind.classList.add('bg-rcem-purple', 'border-rcem-purple');
@@ -4209,6 +4332,11 @@ window.submitRegister = async function() {
         return;
     }
 
+    if (!name && _regSelectedRoles.some(r => r !== 'trainee')) {
+        if (errEl) { errEl.textContent = 'Please enter your name. Trainees see it on your comments and sign-off.'; errEl.classList.remove('hidden'); }
+        nameEl?.focus();
+        return;
+    }
     if (!email || !isValidEmail(email)) {
         if (errEl) { errEl.textContent = 'Please enter a valid email address.'; errEl.classList.remove('hidden'); }
         return;
@@ -4226,6 +4354,7 @@ window.submitRegister = async function() {
         // Supervisor and QIP Lead invites are matched by email, so the address
         // has to be proved before they open (firestore.rules checks email_verified).
         sendEmailVerification(cred.user).catch(e => console.warn('[Register] verification email:', e));
+        if (name) await updateProfile(cred.user, { displayName: name.slice(0, 200) }).catch(e => console.warn('[Register] name:', e));
         await saveUserProfileToFirestore(cred.user.uid, email, name);
         // Sign-in has already checked roles, possibly before they were saved — check again.
         refreshRoleNavAfterRegistration(cred.user);
@@ -5102,6 +5231,11 @@ window.removeSettingsSupervisor = async function(index) {
     const supervisors = state.projectData?.supervisors || [];
     const removed = supervisors[index];
     if (!removed || !canRemoveAccessNow()) return;
+    const email = String(removed.email || removed);
+    const go = await new Promise(resolve => window.showConfirmDialog(
+        `Remove ${email} as a supervisor? They will no longer be able to open, comment on or sign off this project. No email is sent to them.`,
+        () => resolve(true), 'Remove', 'Remove supervisor'));
+    if (!go) return;
     // The invite goes first: the database rules go by it, so only once it
     // is gone can this person no longer open (or sign off) the project.
     if (!(await deleteInvite(db, SUPERVISOR_INVITES, removed.email || removed, state.currentUser?.uid, state.currentProjectId))) {
@@ -5154,14 +5288,40 @@ window.removeSettingsLead = async function(index) {
 };
 
 // Check if logged-in user is a supervisor for any projects
+// A supervisor with no projects of their own starts in the Supervisor view, not
+// on an empty "create your first QIP" page. Once per visit, and only if they
+// have not begun something else.
+// My Projects also asks supervisors and leads to confirm their email address.
+function showVerifyBoxOnProjects() {
+    const box = document.getElementById('projects-verify-email');
+    if (box) box.innerHTML = state.supervisorHasRole || state.isQIPLead ? window.emailVerifyBannerHtml() : '';
+}
+
+let supStartDone = false;
+function startInSupervisorView() {
+    if (supStartDone || !state.supervisorHasRole || state._ownProjectCount !== 0) return;
+    const inner = document.getElementById('project-list-inner');
+    if (state.projectData || !inner || inner.offsetWidth === 0) { supStartDone = true; return; }
+    const dialogOpen = [...document.querySelectorAll('div.fixed.inset-0')].some(el => el.id !== 'loading-overlay' && el.offsetWidth > 0);
+    if (dialogOpen) return; // asked again when the role form is closed
+    supStartDone = true;
+    openRoleOverview('supervisor');
+}
+
+let supCheckSeq = 0;
 async function checkSupervisorStatus() {
     if (!state.currentUser || !db || state.isDemoMode) return;
+    // Registration checks twice (before and after the roles are saved): only
+    // the latest answer counts, whichever arrives last.
+    const seq = ++supCheckSeq;
     try {
         const email = state.currentUser.email?.toLowerCase();
         if (!email) return;
         const hasSupervisorRole = (await readUserRoles(state.currentUser, 'Supervisor')).includes('supervisor');
         const invites = await readInvites(db, SUPERVISOR_INVITES, email);
+        if (seq !== supCheckSeq) return;
         state.supervisorHasRole = hasSupervisorRole || invites.length > 0;
+        showVerifyBoxOnProjects();
         updateRoleButtons();
 
         const supHomeBtn = document.getElementById('sidebar-supervisor-home');
@@ -5190,6 +5350,7 @@ async function checkSupervisorStatus() {
             return true;
         });
         const enriched = await enrichInvitedProjects(unique, SUPERVISOR_INVITES, email);
+        if (seq !== supCheckSeq) return;
         state.supervisorProjects = enriched;
         state._supRefreshedAt = new Date().toISOString();
 
@@ -5198,7 +5359,7 @@ async function checkSupervisorStatus() {
         if (badge) badge.classList.remove('hidden');
         if (badgeText) {
             badgeText.textContent = enriched.length > 0
-                ? `You are supervising ${enriched.length} QIP project${enriched.length !== 1 ? 's' : ''}` + (pending ? ` — ${pending} awaiting sign-off` : ' — all signed off')
+                ? `You are supervising ${enriched.length} QIP project${enriched.length !== 1 ? 's' : ''}` + (pending ? `, ${pending} not yet signed off` : ', all signed off')
                 : 'Clinical Supervisor — no projects have been shared with you yet'
                     + ((state.currentUser && !state.isDemoMode && !state.currentUser.emailVerified) ? ' (confirm your email address to see shared projects)' : '');
         }
@@ -5208,6 +5369,7 @@ async function checkSupervisorStatus() {
         if (supHomeLbl) supHomeLbl.textContent = enriched.length > 0 ? `Supervisor Overview (${enriched.length})` : 'Supervisor Overview';
         if (typeof lucide !== 'undefined') lucide.createIcons();
         rerenderOverviewIfShowing('supervisor');
+        startInSupervisorView();
     } catch (e) {
         console.warn('[Supervisor] checkSupervisorStatus error:', e);
     }
@@ -5225,8 +5387,8 @@ window.emailVerifyBannerHtml = function() {
     if (!u || state.isDemoMode || u.emailVerified) return '';
     return `
         <div class="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-4 mb-4 text-sm">
-            <p class="font-bold mb-1">Confirm your email address to see projects shared with you</p>
-            <p class="mb-3">Trainees share projects with an email address, so we need to know <strong>${escapeHtml(u.email || '')}</strong> is yours. We have sent you a link; check your junk folder too.</p>
+            <p class="font-bold mb-1">Confirm your email address</p>
+            <p class="mb-3">If you supervise trainees, you won't see their projects until you do. Trainees share projects with an email address, so we need to know <strong>${escapeHtml(u.email || '')}</strong> is yours. We have sent you a link; check your junk folder too.</p>
             <div class="flex flex-wrap gap-2">
                 <button onclick="window.sendVerifyEmail()" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-3 py-2 rounded-lg">Send the link again</button>
                 <button onclick="window.recheckEmailVerified()" class="bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 text-xs font-bold px-3 py-2 rounded-lg">I've clicked the link</button>
@@ -5351,6 +5513,9 @@ window.goToField = (view, id) => {
     setTimeout(() => {
         const el = document.getElementById(id);
         if (!el) return;
+        // It may sit in a folded section of Define & Measure.
+        const folded = el.offsetParent === null && el.closest('section')?.querySelector('[id^="cs-header-"]');
+        if (folded) window.toggleChecklistSection(Number(folded.id.replace('cs-header-', '')));
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         if (typeof el.focus === 'function') el.focus({ preventScroll: true });
     }, 150);

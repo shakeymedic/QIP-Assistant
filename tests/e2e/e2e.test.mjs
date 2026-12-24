@@ -91,6 +91,44 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
+test('a new account is asked to name a project, and is not shown a guide that leads nowhere', async () => {
+    const N = await open();
+    const email = `new.${stamp}@example.org`;
+    await mkUser(email, 'Nadia New');
+    await N.page.goto(`${BASE}/index.html`, { waitUntil: 'load' });
+    await N.page.fill('#email', email);
+    await N.page.fill('#password', PASSWORD);
+    await N.page.click('#auth-form button[type="submit"]');
+    await N.page.waitForSelector('text=Name your first project', { timeout: 20000 });
+    await N.page.waitForTimeout(2500);
+    assert.equal(await N.page.isVisible('#howto-modal'), false);
+    await N.page.click('text=Read the eight steps first');
+    assert.equal(await visibleView(N.page), 'view-intro', 'the first-QIP page opens without a project');
+    await N.page.evaluate(() => window.howtoNav('checklist'));
+    assert.equal(await N.page.isVisible('#new-project-modal'), true, 'a guide card offers to create one');
+    await N.page.fill('#new-project-title', 'Pain scores');
+    await N.page.click('#new-project-submit');
+    await N.page.waitForSelector('#onboarding-modal:not(.hidden)', { timeout: 20000 });
+    for (let i = 0; i < 6; i++) await N.page.click('#btn-onboarding-next');
+    assert.match(await lastToast(N.page), /Nothing filled in yet/);
+    await N.page.evaluate(async () => { (await import('/state.js')).state.projectData.checklist.problem_desc = 'Pain is not scored'; window.router('dashboard'); });
+    await N.page.click('text=Or carry on with the set-up wizard');
+    assert.match(await N.page.innerText('#onboarding-content'), /Sponsor and registration/, 'carries on at the first gap');
+    await N.page.evaluate(() => window.closeOnboarding());
+    await N.page.evaluate(() => window.router('checklist'));
+    assert.equal(await N.page.isVisible('#check-learning'), false, 'later sections start folded');
+    await N.page.evaluate(() => window.goToField('checklist', 'check-learning'));
+    await N.page.waitForTimeout(400);
+    assert.equal(await N.page.isVisible('#check-learning'), true, 'and open when needed');
+    await N.page.evaluate(() => { window.router('tools'); window.addDriver('primary'); });
+    await N.page.waitForTimeout(300);
+    await N.page.keyboard.type('Pain not scored');
+    await N.page.keyboard.press('Tab');
+    assert.deepEqual(await appState(N.page, s => s.projectData.drivers.primary), ['Pain not scored']);
+    assert.deepEqual(N.errors, []);
+    await N.ctx.close();
+});
+
 test('a trainee creates a project and what they type is saved', async () => {
     T = await open();
     await signIn(T.page, tEmail);
@@ -243,6 +281,12 @@ test('the trainee adds a supervisor and switches the share link on', async () =>
     assert.equal(saved.supervisors.length, 1);
     assert.equal(saved.supervisors[0].email, sEmail);
     assert.equal(saved.sharing.linkOff, false);
+    // The link itself can be seen and copied.
+    await T.page.evaluate(() => window.closeGlobalSettings && window.closeGlobalSettings());
+    await T.page.evaluate(() => window.router('supervisor'));
+    await T.page.waitForSelector('#share-link-url');
+    assert.equal(await T.page.inputValue('#share-link-url'), `${BASE}/index.html?share=${pid}&uid=${tUid}`);
+    assert.match(await T.page.innerText('#slo11-signoff'), new RegExp('Waiting for ' + sEmail.replace(/\./g, '\\.')));
 });
 
 test('the supervisor can comment and sign off, but cannot change the trainee\'s work', async () => {
@@ -256,13 +300,18 @@ test('the supervisor can comment and sign off, but cannot change the trainee\'s 
     await S.page.evaluate(() => window.saveSupervisorComments());
     await S.page.waitForTimeout(1500);
     await S.page.fill('#sup-gmc', '1234567');
+    assert.equal(await S.page.inputValue('#sup-name'), 'Sam Supervisor', 'the account name is offered');
+    await S.page.fill('#sup-name', sEmail);
+    await S.page.evaluate(() => window.signOffProject());
+    assert.match(await lastToast(S.page), /enter your full name/, 'an email address is not a name');
+    await S.page.fill('#sup-name', 'Dr Sam Supervisor');
     await S.page.evaluate(() => window.signOffProject());
     await S.page.click('#confirm-modal-btn');
     await S.page.waitForTimeout(2500);
     const saved = await serverCopy(T.page, `users/${tUid}/projects/${pid}`);
     assert.equal(saved.checklist.aim, 'To increase to 90% by June 2027.', 'the trainee\'s aim is untouched');
     assert.equal(saved.assessment.signedOff, true);
-    assert.equal(saved.assessment.signedOffBy, 'Sam Supervisor');
+    assert.equal(saved.assessment.signedOffBy, 'Dr Sam Supervisor');
     assert.equal(saved.assessment.signedOffGmc, '1234567');
     assert.equal(saved.assessment.supervisorComments, 'Good progress. Add a balancing measure.');
     assert.match(await lastToast(S.page), /Sign-off recorded in QIP Assist/);
@@ -289,6 +338,44 @@ test('a supervisor\'s unsaved comment survives a look at another page, and nothi
     await S.page.waitForTimeout(1500);
 });
 
+test('after a revoke the trainee sees who withdrew the sign-off, and it no longer counts', async () => {
+    await T.page.evaluate(() => window.router('dashboard')); // not looking at the sign-off page
+    await S.page.evaluate(() => window.revokeSignOff());
+    await S.page.click('#confirm-modal-btn');
+    await S.page.waitForTimeout(2500);
+    const a = (await serverCopy(T.page, `users/${tUid}/projects/${pid}`)).assessment;
+    assert.equal(a.signedOff, false);
+    assert.equal(a.signedOffBy, '');
+    assert.equal(a.signedOffByEmail, sEmail);
+    await T.page.evaluate(() => window.router('dashboard'));
+    assert.match(await T.page.innerText('#qi-coach-banner'), /supervisor has left comments or changed the sign-off/);
+    await T.page.evaluate(() => window.router('supervisor'));
+    assert.match(await T.page.innerText('#slo11-signoff'), new RegExp('Sign-off withdrawn by ' + sEmail.replace(/\./g, '\\.')));
+});
+
+test('a new supervisor account keeps the name given and starts in the Supervisor view', async () => {
+    const N = await open();
+    const email = `newsup.${stamp}@example.org`;
+    await N.page.goto(`${BASE}/index.html`, { waitUntil: 'load' });
+    await N.page.evaluate(() => { window._howtoAutoShown = true; window.showRegisterScreen(); window.toggleRegRole('supervisor'); });
+    await N.page.evaluate(() => window.regNextStep());
+    await N.page.fill('#reg-email', email);
+    await N.page.fill('#reg-password', PASSWORD);
+    await N.page.evaluate(() => window.submitRegister());
+    assert.match(await N.page.innerText('#reg-error'), /enter your name/);
+    await N.page.fill('#reg-name', 'Dr Nia New');
+    await N.page.evaluate(() => window.submitRegister());
+    await N.page.waitForSelector('#role-request-modal:not(.hidden)', { timeout: 20000 });
+    assert.equal(await N.page.inputValue('#rr-fullName'), 'Dr Nia New');
+    assert.equal(await appState(N.page, s => s.currentUser.displayName), 'Dr Nia New');
+    await N.page.evaluate(() => window.closeRoleRequestForm());
+    await N.page.waitForFunction(async () => (await import('/state.js')).state.supervisorHasRole, null, { timeout: 20000 });
+    await N.page.waitForFunction(() => document.getElementById('qip-lead-dashboard-container')?.dataset.overview === 'supervisor', null, { timeout: 10000 });
+    assert.match(await N.page.innerText('#qip-lead-dashboard-container'), /Confirm your email address/);
+    assert.deepEqual(N.errors.filter(e => !/404|400/.test(e)), []);
+    await N.ctx.close();
+});
+
 test('a trainee cannot forge a sign-off, on an existing project or a new one', async () => {
     assert.equal(await directWrite(T.page, `users/${tUid}/projects/${pid}`, { assessment: { signedOffBy: 'Forged' } }, true), 'permission-denied');
     const attempts = {
@@ -306,6 +393,8 @@ test('a signed-out visitor can open the share link', async () => {
     await V.page.goto(`${BASE}/index.html?share=${pid}&uid=${tUid}`, { waitUntil: 'load' });
     await V.page.waitForFunction(() => document.getElementById('project-header-title')?.textContent === 'Browser test sepsis project', null, { timeout: 20000 });
     for (const v of ['checklist', 'data', 'pdsa', 'supervisor', 'full']) { await V.page.evaluate(v => window.router(v), v); await V.page.waitForTimeout(400); }
+    assert.match(await V.page.innerText('#readonly-indicator'), /Shared copy of/);
+    assert.equal(await V.page.isVisible('#btn-switch-project'), false, 'no way to lose the project');
     assert.deepEqual(V.errors, []);
     await V.ctx.close();
 });
@@ -313,7 +402,9 @@ test('a signed-out visitor can open the share link', async () => {
 test('removing a supervisor ends their access in the database', async () => {
     await T.page.evaluate(() => window.setShareLinkOn(false));
     await T.page.waitForTimeout(1500);
-    await T.page.evaluate(() => window.removeSettingsSupervisor(0));
+    await T.page.evaluate(() => { window.removeSettingsSupervisor(0); });
+    assert.equal(await appState(T.page, s => s.projectData.supervisors.length), 1, 'asks first');
+    await T.page.click('#confirm-modal-btn');
     await T.page.waitForTimeout(2500);
     assert.deepEqual(await appState(T.page, s => s.projectData.supervisors), []);
     assert.equal(await directWrite(S.page, `users/${tUid}/projects/${pid}`, { assessment: { supervisorComments: 'after removal' } }, true), 'permission-denied');
@@ -428,6 +519,129 @@ test('on a phone: every tool scrolls into view, cards move by touch, saved chart
     assert.equal((await order())[idea][1], 'Renamed cycle');
     assert.deepEqual(errors, []);
     await ctx.close();
+});
+
+test('exports: what is missing is listed, the poster stays on one page, and the slides download', async () => {
+    const { ctx, page, errors } = await open({ viewport: { width: 390, height: 844 } });
+    await page.goto(`${BASE}/index.html`, { waitUntil: 'load' });
+    await page.click('#demo-auth-btn');
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { window.closeHowTo && window.closeHowTo(); window.openDemoProject(); });
+    await page.waitForTimeout(800);
+    await page.evaluate(() => window.openExportCenter());
+    assert.equal(await page.isVisible('#export-missing'), false, 'the worked example has nothing missing');
+    await page.evaluate(async () => {
+        const d = (await import('/state.js')).state.projectData;
+        d.checklist.process_measure = '';
+        d.checklist.problem_desc = 'The wait is long. '.repeat(400);
+        d.checklist.learning_points = 'We learnt a lot. '.repeat(400);
+        window.openExportCenter();
+    });
+    assert.match(await page.innerText('#export-missing'), /^Missing: process measure\./);
+    const [poster] = await Promise.all([ctx.waitForEvent('page'), page.evaluate(() => { window.exportToA3(); })]);
+    await poster.waitForFunction(() => /shortened/.test(document.getElementById('note')?.textContent || ''), null, { timeout: 60000 });
+    const over = await poster.evaluate(() => { const c = document.querySelector('.cols'); return Math.max(...[...c.children].map(x => x.scrollHeight)) - c.clientHeight; });
+    assert.ok(over <= 1, `the poster fits its page (over by ${over}px)`);
+    assert.match(await poster.innerText('#sheet'), /Alex Morgan/);
+    assert.equal(await poster.evaluate(() => document.querySelectorAll('#sheet .chart').length), 1);
+    await poster.close();
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.evaluate(() => { window.exportPPTX(); })]);
+    assert.match(dl.suggestedFilename(), /^[a-z0-9_]{1,60}\.pptx$/);
+    assert.ok(fs.statSync(await dl.path()).size > 100000);
+    // The chosen decision wins over the words in the Act box.
+    await page.evaluate(async () => {
+        const d = (await import('/state.js')).state.projectData;
+        const cycle = d.changeIdeas.flatMap(i => i.pdsaCycles)[0];
+        cycle.actDecision = 'abandoned'; cycle.act = 'Adopt something else';
+        window.closeExportCenter(); window.router('pdsa');
+    });
+    const chips = await page.evaluate(() => document.querySelector('[id^="ci-body-"] [onclick*="cycle-body-"]').innerText);
+    assert.match(chips, /abandoned/i);
+    // The run chart rules leave the page when another chart is chosen.
+    await page.evaluate(() => { window.router('data'); });
+    await page.waitForTimeout(600);
+    assert.notEqual(await page.innerText('#signal-panel'), '');
+    await page.evaluate(() => window.setChartMode('spc'));
+    assert.equal(await page.innerText('#signal-panel'), '');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+test('keyboard and screen reader: skip link, page names, headings, cards, dialogs, chart and print', async () => {
+    const V = await open();
+    const { page } = V;
+    await page.route('**/generativelanguage.googleapis.com/**', r => r.abort());
+    await page.goto(`${BASE}/index.html`, { waitUntil: 'load' });
+    await page.evaluate(() => { window._howtoAutoShown = true; });
+    await page.click('#demo-auth-btn');
+    await page.waitForTimeout(2500);
+    await page.evaluate(() => window.closeHowTo && window.closeHowTo());
+
+    // A project opens with Tab and Enter alone.
+    await page.waitForSelector('#view-projects h2 button');
+    await page.focus('#view-projects h2 button');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.view-section:not(.hidden)')?.id === 'view-dashboard');
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.closeOnboarding && window.closeOnboarding());
+
+    // The skip link goes past the menu and leaves the address alone.
+    const before = page.url();
+    await page.focus('#skip-link');
+    assert.ok(await page.evaluate(() => document.getElementById('skip-link').getBoundingClientRect().top >= 0), 'the skip link is seen when it has focus');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'content-area');
+    assert.equal(page.url(), before);
+
+    // Every page: one main heading, and its name in the browser tab.
+    for (const v of ['dashboard', 'full', 'checklist', 'charter', 'team', 'stakeholders', 'tools', 'surveys', 'data', 'pdsa', 'results', 'gantt', 'action-plan', 'green', 'supervisor', 'publish', 'intro', 'learn', 'aireview']) {
+        await page.evaluate(x => window.router(x), v);
+        await page.waitForTimeout(150);
+        const r = await page.evaluate(x => ({ h1: document.querySelectorAll(`#view-${x} h1`).length, title: document.title, nav: document.querySelector(`#nav-${x} .truncate`)?.textContent.trim() }), v);
+        assert.equal(r.h1, 1, `${v} has one main heading`);
+        assert.ok(r.nav && r.title.startsWith(r.nav), `${v}: the tab says "${r.title}"`);
+    }
+
+    // Section headings fold from the keyboard and say whether they are open.
+    await page.evaluate(() => window.router('checklist'));
+    const fold = () => page.getAttribute('#cs-header-1 .fold-btn', 'aria-expanded');
+    assert.equal(await fold(), 'true');
+    await page.focus('#cs-header-1 .fold-btn');
+    await page.keyboard.press('Enter');
+    assert.equal(await fold(), 'false');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('button button, button a').length), 0, 'no control sits inside another');
+
+    // A PDSA cycle opens from the keyboard; its row says so.
+    await page.evaluate(() => window.router('pdsa'));
+    const row = page.locator('.cycle-toggle').first();
+    await page.evaluate(() => document.querySelectorAll('[id^="ci-body-"]').forEach(b => b.classList.remove('hidden')));
+    await row.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await row.getAttribute('aria-expanded'), 'true');
+
+    // The chart is described in words and signals have their own shapes.
+    await page.evaluate(() => window.router('data'));
+    await page.waitForTimeout(800);
+    const label = await page.getAttribute('#mainChart', 'aria-label');
+    assert.match(label, /^Run chart: .*49 points, from .*Signals: /);
+    assert.ok(await page.evaluate(() => new Set(document.getElementById('mainChart').chartInstance.data.datasets.flatMap(d => [].concat(d.pointStyle || []))).size > 1));
+
+    // Removing a reference or a filled-in risk asks first; the dialog has a name.
+    const refs = () => appState(page, s => s.projectData.checklist.referencesList.length);
+    const n = await refs();
+    await page.evaluate(() => window.deleteReference(0));
+    await page.waitForTimeout(300);
+    assert.equal(await refs(), n);
+    assert.ok(await page.evaluate(() => { const d = document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"]'); return !!d && !!(d.getAttribute('aria-label') || document.getElementById(d.getAttribute('aria-labelledby'))?.textContent.trim()); }), 'the dialog has a name');
+    await page.keyboard.press('Escape');
+
+    // Printing from any page prints the whole project, then goes back.
+    await page.evaluate(() => { document.getElementById('full-project-container').innerHTML = ''; window.dispatchEvent(new Event('beforeprint')); });
+    assert.ok(await page.evaluate(() => document.getElementById('view-full').innerText.length > 2000), 'the printed page is filled in');
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    assert.equal(await visibleView(page), 'view-data');
+    assert.deepEqual(V.errors, []);
+    await V.ctx.close();
 });
 
 test('a project deleted on another device closes with a message', async () => {

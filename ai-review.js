@@ -461,7 +461,7 @@ For each project-related QIAT section (3.1 to 4.2), say whether this project giv
     if (result) {
         contentEl.textContent = result;
     } else {
-        contentEl.textContent = 'No response received. Check your API key in Settings.';
+        contentEl.textContent = 'No answer came back. The message at the edge of the screen says why.';
     }
 }
 

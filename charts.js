@@ -1,11 +1,11 @@
 import { state } from "./state.js";
 import { QI, DATA_STORY } from "./qi-constants.js";
-import { escapeHtml, showToast, autoResizeTextarea } from "./utils.js";
+import { escapeHtml, showToast, autoResizeTextarea, exportFileName } from "./utils.js";
 import { fishboneSVG, fishboneProblem } from "./diagrams.js";
 import { loadExportLib } from "./export-libs.js";
 import {
     chooseBaseline, median as medianOf, runChartSignals, spcCalc, histogramBins, paretoData,
-    dateToAxisPosition, formatUkDate, formatValue, withUnit, parseNumericInput
+    dateToAxisPosition, formatUkDate, formatValue, withUnit, parseNumericInput, medianChange
 } from "./project-metrics.js";
 
 export let toolMode = 'driver'; 
@@ -389,7 +389,7 @@ function renderDriverVisual(container, enableInteraction = false) {
                     }
 
                     card.innerHTML = `
-                        <textarea aria-label="${escapeHtml(col.title || 'Driver')} ${itemIdx + 1}"
+                        <textarea data-driver="${col.type}-${itemIdx}" onfocus="if(this.value==='New Item')this.select()" aria-label="${escapeHtml(col.title || 'Driver')} ${itemIdx + 1}"
                             class="w-full bg-transparent border-none focus:ring-0 p-0 resize-none text-sm leading-relaxed overflow-hidden outline-none" 
                             oninput="this.style.height = ''; this.style.height = this.scrollHeight + 'px'"
                             onchange="window.updateDriver('${col.type}', ${itemIdx}, this.value)">${escapeHtml(item)}</textarea>
@@ -455,7 +455,7 @@ function renderProcessVisual(container, enableInteraction = false) {
             
             wrapper.innerHTML = `
                 <div class="${bgClass} p-4 rounded-lg transition-transform hover:scale-[1.01] ${isDecision ? 'border-amber-500' : ''}">
-                    <textarea 
+                    <textarea data-step="${i}" aria-label="Step ${i + 1}" onfocus="if(this.value==='New Step')this.select()"
                         class="w-full bg-transparent text-center font-bold outline-none resize-none overflow-hidden ${isTerminator ? 'text-white placeholder-slate-400' : 'text-slate-800'}"
                         placeholder="Step Description"
                         rows="1"
@@ -566,12 +566,15 @@ export function setChartMode(m) {
     }
     renderChart(); 
     updateChartEducation();
+    if (window.renderSignalPanel) window.renderSignalPanel();   // the run chart rules only apply to a run chart
 }
 
 // ── Shared chart plumbing ────────────────────────────────────────────────────
 
 const CHART_FONT = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
 const PHASE_PALETTE = ['#64748b', '#4f46e5', '#0891b2', '#db2777', '#ca8a04', '#16a34a', '#9333ea', '#ea580c'];
+// Each signal has its own shape as well as its own colour.
+const SIGNAL_SHAPES = { astronomical: 'rectRot', shift: 'triangle', trend: 'rect' };
 const SIGNAL_COLOURS = { astronomical: '#dc2626', shift: '#f59e0b', trend: '#f97316' };
 
 // The measure whose data is currently being charted. renderFullViewChart
@@ -811,7 +814,7 @@ export function renderChart(canvasId = 'mainChart') {
     oldCtx.parentNode.replaceChild(newCtx, oldCtx);
     const ctx = newCtx;
     clearChartMessage(ctx);
-    animateCurrent = canvasId === 'mainChart' && !window.__qipExporting;
+    animateCurrent = canvasId === 'mainChart' && !window.__qipExporting && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (canvasId === 'mainChart') window.lastRunChartSignals = null;
     showMarkerKey(canvasId, []);
 
@@ -836,7 +839,28 @@ export function renderChart(canvasId = 'mainChart') {
         console.error("[renderChart] Error drawing chart:", error);
         showChartMessage(ctx, 'This chart could not be drawn', 'Check the data table for a value or date that looks wrong.');
     }
+    describeChart(ctx);
     if (canvasId === 'mainChart') updateChartEducation();
+}
+
+// What the chart shows, in words, for anyone who cannot see it. The legend
+// already names the signals that are present.
+function describeChart(ctx) {
+    const chart = ctx.chartInstance;
+    if (!chart) return;
+    const flat = v => [].concat(v || []).join(' ');
+    const { title, subtitle, legend } = chart.options.plugins;
+    const names = { run: 'Run chart', spc: 'SPC chart', histogram: 'Histogram', pareto: 'Pareto chart', beforeafter: 'Before and after chart' };
+    const pts = sortedPoints(), { unit } = chartContext();
+    const words = [`${names[chartMode] || 'Chart'}: ${flat(title?.display && title.text) || 'your measure'}.`];
+    if (subtitle?.display) words.push(`${flat(subtitle.text)}.`);
+    if (chartMode === 'run' || chartMode === 'spc') {
+        words.push(`${pts.length} points, from ${withUnit(pts[0].value, unit)} on ${formatUkDate(pts[0].date)} to ${withUnit(pts[pts.length - 1].value, unit)} on ${formatUkDate(pts[pts.length - 1].date)}.`);
+        const signals = (legend?.labels?.generateLabels?.() || []).filter(i => i.signal).map(i => i.text);
+        words.push(signals.length ? `Signals: ${signals.join(', ')}.` : 'No signals.');
+    }
+    ctx.setAttribute('role', 'img');
+    ctx.setAttribute('aria-label', words.join(' '));
 }
 
 function baselineSummary(b) {
@@ -922,14 +946,15 @@ function renderRunChart(ctx, canvasId) {
         if (f.includes('trend')) return SIGNAL_COLOURS.trend;
         return phases.map[p.grade || ''] || '#2d2e83';
     });
+    const pointShapes = sig.flags.map(f => SIGNAL_SHAPES[['astronomical', 'shift', 'trend'].find(k => f.includes(k))] || 'circle');
     const pointRadii = sig.flags.map(f => f.length ? 7 : (pts.length > 40 ? 3 : 5));
 
     const legendItems = [];
     // On a phone the key below the chart already names the cycles.
     if (!compactKey.length) phases.order.forEach(g => legendItems.push({ text: g, fillStyle: phases.map[g], strokeStyle: phases.map[g], pointStyle: 'circle' }));
-    if (sig.shift) legendItems.push({ text: 'Shift (6+ one side)', fillStyle: SIGNAL_COLOURS.shift, strokeStyle: SIGNAL_COLOURS.shift, pointStyle: 'circle' });
-    if (sig.trend) legendItems.push({ text: 'Trend (5+ rising/falling)', fillStyle: SIGNAL_COLOURS.trend, strokeStyle: SIGNAL_COLOURS.trend, pointStyle: 'circle' });
-    if (sig.astronomical) legendItems.push({ text: 'Unusual point', fillStyle: SIGNAL_COLOURS.astronomical, strokeStyle: SIGNAL_COLOURS.astronomical, pointStyle: 'circle' });
+    if (sig.shift) legendItems.push({ text: 'Shift (6+ one side)', fillStyle: SIGNAL_COLOURS.shift, strokeStyle: SIGNAL_COLOURS.shift, pointStyle: SIGNAL_SHAPES.shift, signal: true });
+    if (sig.trend) legendItems.push({ text: 'Trend (5+ rising/falling)', fillStyle: SIGNAL_COLOURS.trend, strokeStyle: SIGNAL_COLOURS.trend, pointStyle: SIGNAL_SHAPES.trend, signal: true });
+    if (sig.astronomical) legendItems.push({ text: 'Unusual point', fillStyle: SIGNAL_COLOURS.astronomical, strokeStyle: SIGNAL_COLOURS.astronomical, pointStyle: SIGNAL_SHAPES.astronomical, signal: true });
 
     const subtitleBits = [];
     if (med !== null) subtitleBits.push(`Median from ${baselineSummary(baseline)}`);
@@ -978,7 +1003,7 @@ function renderRunChart(ctx, canvasId) {
                 borderColor: '#2d2e83', borderWidth: 2,
                 backgroundColor: '#2d2e83',
                 pointBackgroundColor: pointColours, pointBorderColor: '#fff', pointBorderWidth: 2,
-                pointRadius: pointRadii, pointHoverRadius: 8,
+                pointRadius: pointRadii, pointStyle: pointShapes, pointHoverRadius: 8,
                 tension: 0, fill: false
             }]
         },
@@ -1026,10 +1051,10 @@ function renderSPCChart(ctx, canvasId) {
 
     const present = new Set(flags.flat());
     const legendItems = [
-        present.has('ooc') && { text: 'Outside the limits', fillStyle: '#ef4444', strokeStyle: '#ef4444', pointStyle: 'circle' },
-        present.has('run') && { text: '8+ one side of the mean', fillStyle: '#f59e0b', strokeStyle: '#f59e0b', pointStyle: 'circle' },
-        present.has('twoOfThree') && { text: '2 of 3 near a limit', fillStyle: '#8b5cf6', strokeStyle: '#8b5cf6', pointStyle: 'circle' },
-        present.has('movingRange') && { text: 'Unusually big jump', fillStyle: '#0f766e', strokeStyle: '#0f766e', pointStyle: 'circle' }
+        present.has('ooc') && { text: 'Outside the limits', fillStyle: '#ef4444', strokeStyle: '#ef4444', pointStyle: 'rectRot', signal: true },
+        present.has('run') && { text: '8+ one side of the mean', fillStyle: '#f59e0b', strokeStyle: '#f59e0b', pointStyle: 'triangle', signal: true },
+        present.has('twoOfThree') && { text: '2 of 3 near a limit', fillStyle: '#8b5cf6', strokeStyle: '#8b5cf6', pointStyle: 'rect', signal: true },
+        present.has('movingRange') && { text: 'Unusually big jump', fillStyle: '#0f766e', strokeStyle: '#0f766e', pointStyle: 'star', signal: true }
     ].filter(Boolean);
 
     const opts = baseOptions(info);
@@ -1084,6 +1109,7 @@ function renderSPCChart(ctx, canvasId) {
                 borderColor: '#64748b', borderWidth: 2, backgroundColor: 'transparent',
                 pointBackgroundColor: flags.map(colourFor), pointBorderColor: '#fff', pointBorderWidth: 2,
                 pointRadius: flags.map(f => f.length ? 7 : (pts.length > 40 ? 3 : 5)), pointHoverRadius: 8,
+                pointStyle: flags.map(f => f.includes('ooc') ? 'rectRot' : f.includes('run') ? 'triangle' : f.includes('twoOfThree') ? 'rect' : f.includes('movingRange') ? 'star' : 'circle'),
                 tension: 0, fill: false
             }]
         },
@@ -1354,8 +1380,7 @@ function renderGroupComparison(ctx, info, beforePhase, afterPhase, before, after
     const mb = medianOf(before), ma = medianOf(after);
     let change = '';
     if (mb !== null && ma !== null) {
-        change = mb === 0 ? (ma === 0 ? 'No change in median' : 'Median rose from 0')
-            : `${ma - mb > 0 ? '+' : ''}${Math.round(((ma - mb) / mb) * 100)}% change in median`;
+        change = `Median: ${medianChange(mb, ma, info.unit)}`;
     }
     const opts = baseOptions(info);
     if (isCompact(ctx) && opts.plugins.title.display) { opts.plugins.title.text = wrapWords(opts.plugins.title.text, 34); opts.plugins.title.font = { ...opts.plugins.title.font, size: 13 }; }
@@ -1389,7 +1414,19 @@ window.addDriver = (type) => {
     state.projectData.drivers[type].push("New Item");
     window.saveData();
     renderTools('diagram-canvas', 'driver');
+    selectNewItem(`[data-driver="${type}-${state.projectData.drivers[type].length - 1}"]`);
 };
+
+// Puts the cursor in a box just added with its text selected, so typing
+// replaces "New Item" instead of adding to it.
+function selectNewItem(selector) {
+    setTimeout(() => {
+        const el = document.querySelector(selector);
+        if (!el) return;
+        el.focus();
+        el.select();
+    }, 60);
+}
 
 window.updateDriver = (type, index, value) => {
     if (state.projectData.drivers && state.projectData.drivers[type]) {
@@ -1410,7 +1447,8 @@ window.addStep = (index) => {
     if(!state.projectData.process) state.projectData.process = ["Start", "End"];
     state.projectData.process.splice(index + 1, 0, "New Step");
     window.saveData();
-    renderTools('diagram-canvas', 'process'); 
+    renderTools('diagram-canvas', 'process');
+    selectNewItem(`[data-step="${index + 1}"]`);
 };
 
 window.updateStep = (index, val) => {
@@ -1645,32 +1683,41 @@ export function copyChartImage() {
 // ============================================================
 // The image a trainee saves is always drawn at the same size (1200 by 675,
 // at double density), so one saved on a phone is as readable as on a laptop.
-function chartImageBlob(callback) {
+function drawChartImage(w, h, use) {
     const box = document.createElement('div');
-    box.style.cssText = 'position:fixed;left:-10000px;top:0;width:1200px;height:675px;';
+    box.style.cssText = `position:fixed;left:-10000px;top:0;width:${w}px;height:${h}px;`;
     const cv = document.createElement('canvas');
     cv.id = 'chart-image-canvas';
     box.appendChild(cv);
     document.body.appendChild(box);
-    const done = (b) => { drawn()?.destroy(); box.remove(); callback(b); };
     const drawn = () => document.getElementById('chart-image-canvas')?.chartInstance;
+    const signals = window.lastRunChartSignals;
     try {
-        const signals = window.lastRunChartSignals;
         renderChart('chart-image-canvas');
-        window.lastRunChartSignals = signals;
         const chart = drawn();
-        if (!chart) { done(null); return; }
+        if (!chart) { use(null); return; }
         chart.options.devicePixelRatio = 2;
-        chart.resize(1200, 675);
+        chart.resize(w, h);
         chart.update('none');
-        chartToWhiteBackgroundBlob(chart.canvas, done);
+        use(chart.canvas);
     } catch (e) {
         console.error('[chart image]', e);
-        done(null);
+        use(null);
+    } finally {
+        window.lastRunChartSignals = signals;
+        drawn()?.destroy();
+        box.remove();
     }
 }
 
-function chartToWhiteBackgroundBlob(canvas, callback) {
+function chartImageBlob(callback) {
+    drawChartImage(1200, 675, canvas => {
+        if (!canvas) callback(null);
+        else chartImageOnWhite(canvas).toBlob(callback, 'image/png', 1.0);
+    });
+}
+
+function chartImageOnWhite(canvas) {
     const offscreen = document.createElement('canvas');
     offscreen.width = canvas.width;
     offscreen.height = canvas.height;
@@ -1678,14 +1725,34 @@ function chartToWhiteBackgroundBlob(canvas, callback) {
     offCtx.fillStyle = '#ffffff';
     offCtx.fillRect(0, 0, offscreen.width, offscreen.height);
     offCtx.drawImage(canvas, 0, 0);
-    offscreen.toBlob(callback, 'image/png', 1.0);
+    return offscreen;
+}
+
+// The same picture for the PowerPoint and the A3 summary: any measure, drawn
+// with its own chart type and settings, whichever page or screen is open.
+// Returns '' when there is nothing to draw.
+export function chartImageDataUrl(measure, w = 1200, h = 675) {
+    const d = state.projectData;
+    if (!d || !measure) return '';
+    const saved = { chartData: d.chartData, chartSettings: d.chartSettings, active: d.activeMeasureId, mode: chartMode, signals: window.lastRunChartSignals };
+    let url = '';
+    try {
+        d.chartData = measure.chartData;
+        d.chartSettings = { ...(measure.chartSettings || {}), mode: measure.chartSettings?.mode || 'run' };
+        if (measure.id) d.activeMeasureId = measure.id;
+        drawChartImage(w, h, canvas => { if (canvas) url = chartImageOnWhite(canvas).toDataURL('image/png'); });
+    } finally {
+        d.chartData = saved.chartData; d.chartSettings = saved.chartSettings; d.activeMeasureId = saved.active;
+        chartMode = saved.mode; window.lastRunChartSignals = saved.signals;
+    }
+    return url;
 }
 
 export function downloadChartPNG() {
     const canvas = document.getElementById('mainChart');
     if (!canvas) { showToast("No chart to export.", "error"); return; }
     const d = state.projectData;
-    const title = (d?.meta?.title || 'chart').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    const title = exportFileName(d?.meta?.title);
     const chartType = typeof chartMode !== 'undefined' ? chartMode : 'chart';
     chartImageBlob(blob => {
         if (!blob) { showToast("Chart export failed.", "error"); return; }
@@ -1710,7 +1777,7 @@ export async function exportGanttPNG() {
     if (!container) { showToast("No Gantt chart found.", "error"); return; }
     if (!(await loadExportLib('html2canvas'))) { showToast("The export tool could not be loaded. Check your connection and try again.", "error"); return; }
     const d = state.projectData;
-    const title = (d?.meta?.title || 'gantt').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    const title = exportFileName(d?.meta?.title);
     showToast("Generating Gantt PNG…", "info");
     html2canvas(container, {
         scale: 2, useCORS: true, backgroundColor: '#ffffff',
@@ -1739,7 +1806,7 @@ export async function exportGanttPDF() {
     if (!container) { showToast("No Gantt chart found.", "error"); return; }
     if (!(await loadExportLib('html2pdf'))) { showToast("The export tool could not be loaded. Check your connection and try again.", "error"); return; }
     const d = state.projectData;
-    const title = (d?.meta?.title || 'gantt').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    const title = exportFileName(d?.meta?.title);
     const filename = `${title}_gantt_${new Date().toISOString().slice(0,10)}.pdf`;
     showToast("Generating Gantt PDF…", "info");
     html2pdf().set({
@@ -1808,7 +1875,7 @@ function buildDiagramExport() {
 }
 
 function diagramFileName(ext) {
-    const title = (state.projectData?.meta?.title || 'diagram').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    const title = exportFileName(state.projectData?.meta?.title);
     return `${title}_${toolMode}_${new Date().toISOString().slice(0,10)}.${ext}`;
 }
 
@@ -1867,7 +1934,7 @@ export async function exportStakeholderPNG() {
     if (!container) { showToast("No stakeholder map found.", "error"); return; }
     if (!(await loadExportLib('html2canvas'))) { showToast("The export tool could not be loaded. Check your connection and try again.", "error"); return; }
     const d = state.projectData;
-    const title = (d?.meta?.title || 'stakeholders').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    const title = exportFileName(d?.meta?.title);
     showToast("Generating stakeholder map PNG…", "info");
     html2canvas(container, {
         scale: 2, useCORS: true, backgroundColor: '#ffffff',
