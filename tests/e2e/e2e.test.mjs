@@ -414,6 +414,23 @@ test('the supervisor can comment and sign off, but cannot change the trainee\'s 
     assert.equal(saved.assessment.signedOffGmc, '1234567');
     assert.equal(saved.assessment.supervisorComments, 'Good progress. Add a balancing measure.');
     assert.match(await lastToast(S.page), /Sign-off recorded in QIP Assist/);
+    // Recorded with it: not an approved supervisor (no approved request), and a fingerprint of the work.
+    assert.equal(saved.assessment.signedOffByApproved, false);
+    assert.match(saved.assessment.signedOffContent, /^v1:[0-9a-f]{28}$/);
+    const supLine = await S.page.innerText('[data-signoff-trust]');
+    assert.match(supLine, new RegExp('Signed in as ' + sEmail.replace(/\./g, '\\.')));
+    assert.match(supLine, /Not an approved Clinical Supervisor in QIP Assist/);
+    assert.match(supLine, /No changes since sign-off/);
+});
+
+test('the trainee sees the sign-off details, and that the project changed after it', async () => {
+    await T.page.evaluate(() => window.router('supervisor'));
+    await T.page.waitForSelector('[data-signoff-trust]', { timeout: 15000 });
+    assert.match(await T.page.innerText('[data-signoff-trust]'), /No changes since sign-off/, 'the trainee\'s copy gives the same fingerprint');
+    await T.page.evaluate(async () => { const s = (await import('/state.js')).state; s.projectData.checklist.lit_review = 'Added after sign-off'; await window.saveData(true); });
+    await T.page.evaluate(() => window.router('dashboard'));
+    await T.page.evaluate(() => window.router('supervisor'));
+    assert.match(await T.page.innerText('[data-signoff-trust]'), /Project changed since sign-off/);
 });
 
 test('a supervisor\'s unsaved comment survives a look at another page, and nothing is saved offline', async () => {

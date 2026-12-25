@@ -29,6 +29,7 @@ import "./hints.js";
 import { QI } from "./qi-constants.js";
 import "./modal-a11y.js";
 import { mergeChanges } from "./merge.js";
+import { changedSinceSignOff, signerWasApproved } from "./signoff-trust.js";
 import { showPageBanner } from "./page-banners.js";
 import "./raci.js"; // RACI chart on Team & Leadership
 import "./step-helpers.js"; // one-tap starters: timeline draft, survey templates, team roles, stakeholders, actions
@@ -246,6 +247,13 @@ function normaliseProjectData(d) {
     return d;
 }
 
+// Changed since sign-off? Worked out on a normalised copy, the same form the
+// supervisor fingerprinted when signing (see signoff-trust.js).
+function signOffChangedFor(d) {
+    if (!d || !d.assessment || !d.assessment.signedOff || !d.assessment.signedOffContent) return null;
+    try { return changedSinceSignOff(normaliseProjectData(JSON.parse(JSON.stringify(d)))); } catch (e) { return null; }
+}
+
 // Summary figures shown on QIP Lead / Supervisor cards. Uses the same
 // readiness scoring as the trainee's own dashboard so the numbers agree.
 function summariseProject(d) {
@@ -265,6 +273,9 @@ function summariseProject(d) {
         _signedOff: !!d.assessment?.signedOff,
         _signedOffBy: d.assessment?.signedOffBy || '',
         _signedOffDate: d.assessment?.signedOffDate || '',
+        _signedOffByEmail: d.assessment?.signedOff ? (d.assessment.signedOffByEmail || '') : '',
+        _signOffApproved: signerWasApproved(d.assessment),
+        _signOffChanged: signOffChangedFor(d),
         _reviewAskedAt: asked && asked.waiting ? asked.at : '',
         _reviewNote: asked && asked.waiting ? asked.note : ''
     };
@@ -2389,7 +2400,7 @@ window.saveData = async function(skipHistory = false) {
 // supervisor (or this one in another tab) has changed the sign-off or the
 // comments since this page was loaded, nothing is written, the page shows the
 // newer copy, and the supervisor is told why (25 Dec 2026 review, B2).
-const SIGNOFF_KEYS = ['signedOff', 'signedOffBy', 'signedOffByUid', 'signedOffByEmail', 'signedOffGmc', 'signedOffDate'];
+const SIGNOFF_KEYS = ['signedOff', 'signedOffBy', 'signedOffByUid', 'signedOffByEmail', 'signedOffGmc', 'signedOffDate', 'signedOffByApproved', 'signedOffContent'];
 const supervisorPart = (a) => {
     const out = {};
     SUPERVISOR_ASSESSMENT_FIELDS.forEach(k => { out[k] = (a && a[k] !== undefined) ? a[k] : null; });
@@ -2554,7 +2565,7 @@ window.quickAddDataPoint = async function(confirmed) {
 // The SLO 11 sign-off fields belong to the supervisor. The trainee's own saves
 // leave them out, so an offline edit, an Undo or an older copy of the project
 // can never wipe (or fake) a sign-off. firestore.rules enforces the same.
-const SUPERVISOR_ASSESSMENT_FIELDS = ['supervisorComments', 'signedOff', 'signedOffBy', 'signedOffByUid', 'signedOffByEmail', 'signedOffGmc', 'signedOffDate', 'lastSupervisorActivityAt'];
+const SUPERVISOR_ASSESSMENT_FIELDS = ['supervisorComments', 'signedOff', 'signedOffBy', 'signedOffByUid', 'signedOffByEmail', 'signedOffGmc', 'signedOffDate', 'lastSupervisorActivityAt', 'signedOffByApproved', 'signedOffContent'];
 function withoutSupervisorFields(data) {
     if (!data) return data;
     // Which measure tab is open is this device's choice, never saved (C5).

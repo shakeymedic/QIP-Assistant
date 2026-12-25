@@ -253,7 +253,8 @@ function leadCardHtml(proj) {
     const status = proj._unavailable
         ? `<span class="inline-flex items-center gap-1 bg-red-100 text-red-700 text-[11px] font-bold px-2 py-0.5 rounded-full"><i data-lucide="alert-circle" class="w-3 h-3"></i> Unavailable</span>`
         : proj._signedOff
-            ? `<span class="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 text-[11px] font-bold px-2 py-0.5 rounded-full"><i data-lucide="check-circle" class="w-3 h-3"></i> Signed off</span>`
+            ? `<span class="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 text-[11px] font-bold px-2 py-0.5 rounded-full"><i data-lucide="check-circle" class="w-3 h-3"></i> Signed off</span>` + (proj._signOffChanged ? ` <span class="inline-flex items-center gap-1 bg-amber-100 text-amber-900 text-[11px] font-bold px-2 py-0.5 rounded-full">Changed since sign-off</span>` : '')
+                + (proj._signOffApproved === false ? ` <span class="inline-flex items-center gap-1 bg-amber-100 text-amber-900 text-[11px] font-bold px-2 py-0.5 rounded-full">Signer not an approved supervisor</span>` : '')
             : stalled
                 ? `<span class="inline-flex items-center gap-1 bg-amber-100 text-amber-800 text-[11px] font-bold px-2 py-0.5 rounded-full" title="No activity for ${STALLED_DAYS}+ days"><i data-lucide="clock-alert" class="w-3 h-3"></i> Stalled</span>`
                 : `<span class="inline-flex items-center gap-1 bg-indigo-100 text-indigo-700 text-[11px] font-bold px-2 py-0.5 rounded-full"><i data-lucide="activity" class="w-3 h-3"></i> In progress</span>`;
@@ -454,10 +455,13 @@ window.qipLeadSetFilter = function(f) { leadView.filter = f; rerenderLead(); };
 window.qipLeadSetSort = function(s) { leadView.sort = s; renderLeadCards(); };
 window.qipLeadResetFilters = function() { leadView.q = ''; leadView.filter = 'all'; rerenderLead(); };
 
+// Yes / No, or "Not recorded" for sign-offs made before 25 Dec 2026.
+const triState = (v) => v === true ? 'Yes' : v === false ? 'No' : 'Not recorded';
+
 window.qipLeadExportCSV = function() {
     const rows = leadVisible();
     if (!rows.length) { showToast('No projects to export', 'error'); return; }
-    const header = ['Project', 'Trainee', 'Training stage', 'Readiness %', 'Criteria met', 'Data points', 'PDSA cycles', 'Team size', 'Last activity', 'Status', 'Signed off by', 'Signed off date'];
+    const header = ['Project', 'Trainee', 'Training stage', 'Readiness %', 'Criteria met', 'Data points', 'PDSA cycles', 'Team size', 'Last activity', 'Status', 'Signed off by', 'Signed off date', 'Signer account', 'Approved supervisor', 'Changed since sign-off'];
     const body = rows.map(p => [
         p._data?.meta?.title || p.projectTitle || 'Untitled QIP',
         p.traineeName || '',
@@ -470,7 +474,10 @@ window.qipLeadExportCSV = function() {
         p._lastActivity ? p._lastActivity.slice(0, 10) : '',
         p._unavailable ? 'Unavailable' : p._signedOff ? 'Signed off' : isStalled(p) ? 'Stalled' : 'In progress',
         p._signedOff ? p._signedOffBy || '' : '',
-        p._signedOff ? p._signedOffDate || '' : ''
+        p._signedOff ? p._signedOffDate || '' : '',
+        p._signedOff ? p._signedOffByEmail || '' : '',
+        p._signedOff ? triState(p._signOffApproved) : '',
+        p._signedOff ? triState(p._signOffChanged) : ''
     ]);
     csvDownload(`qip_department_overview_${new Date().toISOString().slice(0, 10)}.csv`, [header, ...body]);
     showToast(`Exported ${rows.length} project${rows.length !== 1 ? 's' : ''}`, 'success');
