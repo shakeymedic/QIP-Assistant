@@ -168,7 +168,7 @@ function runKaizenExport() {
     <p class="tip">In the print window, choose <strong>Save as PDF</strong>, leave <strong>Margins</strong> on <strong>Default</strong> and untick <strong>Headers and footers</strong> — page numbers are already included.</p>
 
     <div class="check ${weak.length ? '' : 'good'}">
-        <strong>Excellence check: ${check.strong} of ${check.total} sections strong.</strong>
+        <strong>Completeness check: ${check.strong} of ${check.total} sections strong.</strong>
         ${weak.length ? `<ul>${weak.map(i => `<li><strong>${esc(i.num ? i.num + ' ' : '')}${esc(i.title)}:</strong> ${esc(i.checks.filter(c => !c.ok).map(c => c.text).join('; '))}</li>`).join('')}</ul>` : ' Every section has what an assessor looks for.'}
         ${check.rcem && check.rcem.excellent.length ? `<div style="margin-top:8px"><strong>RCEM “excellent” descriptors evidenced: ${check.rcem.excellent.filter(d => d.ok).length} of ${check.rcem.excellent.length}.</strong><ul>${check.rcem.excellent.filter(d => !d.ok).map(d => `<li>Not yet evidenced: ${esc(d.text)}</li>`).join('')}</ul></div>` : ''}
         <div class="note" style="margin-top:6px">A content check, not a grade — the assessment is your supervisor’s judgement. Not shown when printed.</div>

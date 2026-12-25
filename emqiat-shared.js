@@ -373,7 +373,7 @@ export function assessEmqiat(data) {
     ], { empty: !e.qiEducationLearning });
 
     add('involvedInProject', '3.0', 'Involved in a QI project', [
-        { ok: e.involvedInProject === 'yes', text: 'Answered "Yes" (if you led a project)' }
+        { ok: e.involvedInProject === 'yes', text: 'Answered "Yes" (if you were involved in a QI project in any way)' }
     ], { empty: !e.involvedInProject });
 
     const ovText = OVERVIEW_PARTS.map(([k]) => ov[k] || '').join(' ');
@@ -381,8 +381,13 @@ export function assessEmqiat(data) {
         { ok: OVERVIEW_PARTS.every(([k]) => (ov[k] || '').trim()), text: 'Every part filled in: background, aim, understanding the problem, measures, interventions, results, next steps' },
         { ok: has(ov.aim, /\d/) && has(ov.aim, /\b(by|within|month|week|20\d\d)\b/i), text: 'Aim is SMART: has a number and a date' },
         { ok: has(ov.measures, /outcome/i) && has(ov.measures, /process/i) && has(ov.measures, /balanc/i), text: 'Family of measures: outcome, process and balancing' },
-        { ok: has(ov.interventions, /pdsa|cycle/i) || pdsa.length >= 2, text: 'Interventions tested in PDSA cycles (2 or more)' },
-        { ok: has(ov.results, /\d/) && has(ov.results, /median|run chart|shift|trend|spc|baseline/i), text: 'Results quote numbers and interpret the run chart (baseline median, shift/trend)' }
+        // RCEM does not expect ACCS or Intermediate trainees to run their own
+        // PDSA cycles or charts (SLO 11 guidance, Nov 2025), so these two
+        // checks apply at Higher only (25 Dec 2026 review, A5).
+        ...(higher ? [
+            { ok: has(ov.interventions, /pdsa|cycle/i) || pdsa.length >= 2, text: 'Interventions tested in PDSA cycles (2 or more)' },
+            { ok: has(ov.results, /\d/) && has(ov.results, /median|run chart|shift|trend|spc|baseline/i), text: 'Results quote numbers and interpret the run chart (baseline median, shift/trend)' }
+        ] : [])
     ], { empty: !ovText.trim() });
 
     add('role', '3.2', 'Your role, related to the QI Journey', [
@@ -406,7 +411,7 @@ export function assessEmqiat(data) {
     ], { empty: !e.sharingResults });
 
     add('qiJourney', '4.1', 'The QI Journey', [
-        { ok: ticked.length >= 6, text: `Several stages ticked (${ticked.length} of 9) — tick every one you genuinely have evidence for` },
+        { ok: ticked.length > 0, text: `Stages ticked (${ticked.length} of 9): tick only those you have evidence for; there is no minimum` },
         { ok: ticked.length > 0 && QI_JOURNEY_ITEMS.filter(([k]) => journey[k]).every(([k]) => JOURNEY_EVIDENCE[k].test(`${e.role || ''} ${e.teamStakeholders || ''} ${e.reflections || ''} ${e.sharingResults || ''} ${ovText}`)), text: 'Each ticked stage is backed up somewhere in your written answers (3.2 and 4.2 are the best places)' }
     ], { empty: ticked.length === 0 });
 
@@ -450,7 +455,7 @@ export function assessEmqiat(data) {
         { ok: pdsa.length > 0 && pdsa.every(p => has(`${p.plan || ''} ${p.desc || ''} ${p.prediction || ''}`, /predict/i) && (p.study || '').trim()), text: 'Every PDSA cycle has a prediction and a Study write-up', view: 'pdsa' },
         { ok: (data.stakeholders || []).length >= 3, text: 'Stakeholder map with 3+ groups', view: 'stakeholders' },
         { ok: !!(c.sustainability && c.learning_points), text: 'Sustainability plan and learning points written', view: 'checklist' }
-    ]);
+    ], { optional: !higher, optionalLabel: 'Expected at Higher' }); // a full project is not expected before Higher
 
     const scored = items.filter(i => !i.optional);
     const strong = scored.filter(i => i.status === 'strong').length;

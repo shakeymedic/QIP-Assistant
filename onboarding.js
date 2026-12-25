@@ -112,9 +112,9 @@ function renderOnboardingStep() {
                 <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                     <label class="block text-xs font-bold text-slate-500 uppercase mb-1.5">Training stage — this changes what "good" looks like throughout the app</label>
                     <div class="flex flex-wrap gap-3">
-                        <label class="flex items-center gap-2 cursor-pointer text-sm"><input type="radio" name="onboarding-stage" value="accs" ${stage === 'accs' ? 'checked' : ''} class="text-rcem-purple"> ACCS <span class="text-xs text-slate-400">(participation)</span></label>
-                        <label class="flex items-center gap-2 cursor-pointer text-sm"><input type="radio" name="onboarding-stage" value="intermediate" ${stage === 'intermediate' ? 'checked' : ''} class="text-rcem-purple"> Intermediate <span class="text-xs text-slate-400">(participation, data and evaluation)</span></label>
-                        <label class="flex items-center gap-2 cursor-pointer text-sm"><input type="radio" name="onboarding-stage" value="higher" ${stage === 'higher' ? 'checked' : ''} class="text-rcem-purple"> Higher <span class="text-xs text-slate-400">(leadership)</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer text-sm"><input type="radio" name="onboarding-stage" value="accs" ${stage === 'accs' ? 'checked' : ''} class="text-rcem-purple"> ACCS <span class="text-xs text-slate-500">(contribute to a project)</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer text-sm"><input type="radio" name="onboarding-stage" value="intermediate" ${stage === 'intermediate' ? 'checked' : ''} class="text-rcem-purple"> Intermediate <span class="text-xs text-slate-500">(take part, understand the methods, reflect)</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer text-sm"><input type="radio" name="onboarding-stage" value="higher" ${stage === 'higher' ? 'checked' : ''} class="text-rcem-purple"> Higher <span class="text-xs text-slate-500">(lead QI work)</span></label>
                     </div>
                 </div>
                 <div class="grid md:grid-cols-2 gap-3">
@@ -175,6 +175,7 @@ function renderOnboardingStep() {
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Registered with audit / clinical governance?</label>
+                        <p class="text-xs text-slate-500">Not sure where? Your sponsor or the ED audit lead will know the form.</p>
                         <div class="flex gap-3 text-sm mt-1">
                             <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="onboarding-reg" value="yes" ${reg === 'yes' ? 'checked' : ''} class="text-emerald-500"> Yes</label>
                             <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="onboarding-reg" value="pending" ${reg === 'pending' ? 'checked' : ''} class="text-amber-500"> Applied</label>
@@ -263,7 +264,7 @@ function renderOnboardingStep() {
                 </div>
                 <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2">
                     <i data-lucide="info" class="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5"></i>
-                    <p class="text-xs text-amber-800 leading-relaxed"><strong>Do not test anything yet.</strong> Collect your baseline first: ${QI.BASELINE_MIN} to ${QI.BASELINE_TARGET} points for the outcome measure, usually one a week. Collecting the baseline is not a PDSA cycle. When the baseline is in, pick one change idea and plan the first PDSA cycle on the PDSA page; the dashboard will tell you when you are ready.</p>
+                    <p class="text-xs text-amber-800 leading-relaxed"><strong>Get the baseline first.</strong> You need ${QI.BASELINE_MIN} to ${QI.BASELINE_TARGET} points for the outcome measure before you can say a change worked. If the EPR holds past data, pull the last ${QI.BASELINE_TARGET} weeks now instead of waiting months. Collecting the baseline is not a PDSA cycle. A very small first test can run alongside; plan it on the PDSA page.</p>
                 </div>
             </div>`;
     }

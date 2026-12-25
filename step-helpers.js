@@ -29,13 +29,18 @@ function weeksBetween(a, b) { return Math.floor((b - a) / (7 * 24 * 3600 * 1000)
 // ─── Timeline drafter ────────────────────────────────────────────────────────
 
 // Lay out the standard shape of a trainee project between two dates:
-// registration, baseline, diagnosis, as many PDSA cycles as fit, a results
+// registration, baseline, diagnosis, PDSA cycles of 3 to 4 weeks, a results
 // review and the handover. Returns the task list without saving it.
-export function draftTimelineTasks(startIso, endIso) {
+// With `retrospective`, the baseline is pulled from past EPR data in one week
+// instead of being collected week by week, so testing starts much sooner
+// (25 Dec 2026 review, A4). Weeks left over become more cycles (up to six) and
+// then a "sustain and monitor" phase, never one very long last cycle.
+export function draftTimelineTasks(startIso, endIso, opts = {}) {
     const start = parseIso(startIso), end = parseIso(endIso);
     if (!start || !end || end <= start) return null;
     const totalWeeks = weeksBetween(start, end);
     if (totalWeeks < 8) return { tasks: [], totalWeeks, note: 'fewer than eight weeks' };
+    const retrospective = !!opts.retrospective;
 
     const tasks = [];
     const stamp = Date.now().toString(36);
@@ -53,33 +58,39 @@ export function draftTimelineTasks(startIso, endIso) {
 
     // What is left for baseline + cycles.
     const middleWeeks = weeksBetween(regEnd, reviewDate);
-    let baselineWeeks = Math.min(QI.BASELINE_TARGET, Math.max(6, Math.floor(middleWeeks * 0.45)));
+    let baselineWeeks;
+    if (retrospective) baselineWeeks = 1;
+    else baselineWeeks = Math.min(QI.BASELINE_TARGET, Math.max(6, Math.floor(middleWeeks * 0.45)));
     let cycleWeeks = 4;
     let cycles = Math.floor((middleWeeks - baselineWeeks) / cycleWeeks);
     if (cycles < 2 && middleWeeks - baselineWeeks >= 6) { cycleWeeks = 3; cycles = Math.floor((middleWeeks - baselineWeeks) / cycleWeeks); }
     if (cycles < 1) { cycles = 1; cycleWeeks = Math.max(2, middleWeeks - baselineWeeks); }
-    cycles = Math.min(cycles, 4);
-    // Spare weeks go to the baseline first (up to the target), then to the last cycle.
+    cycles = Math.min(cycles, 6);
     let spare = middleWeeks - baselineWeeks - cycles * cycleWeeks;
-    const extraBaseline = Math.max(0, Math.min(spare, QI.BASELINE_TARGET - baselineWeeks));
-    baselineWeeks += extraBaseline; spare -= extraBaseline;
-    const lastCycleExtra = Math.max(0, spare);
+    if (!retrospective) {
+        // A prospective baseline takes spare weeks first, up to the target.
+        const extraBaseline = Math.max(0, Math.min(spare, QI.BASELINE_TARGET - baselineWeeks));
+        baselineWeeks += extraBaseline; spare -= extraBaseline;
+    }
+    const sustainWeeks = Math.max(0, spare);
 
     push('Register the project, agree the aim with the sponsor', start, regEnd, 'plan', false, 'You');
     const baselineEnd = addDays(regEnd, baselineWeeks * 7);
-    push(`Baseline data collection (${baselineWeeks} weekly points)`, regEnd, baselineEnd, 'data', false, 'You');
+    push(retrospective ? `Pull ${QI.BASELINE_TARGET} weeks of past data from the EPR (baseline)` : `Baseline data collection (${baselineWeeks} weekly points)`, regEnd, baselineEnd, 'data', false, 'You');
     push('Process map and driver diagram with the team', addDays(regEnd, 7), addDays(regEnd, 28), 'plan', false, 'Team');
     push('Baseline complete: choose the first change', baselineEnd, baselineEnd, 'review', true, 'You and sponsor');
 
     let cursor = baselineEnd;
     for (let i = 1; i <= cycles; i++) {
-        const cEnd = addDays(cursor, (cycleWeeks + (i === cycles ? lastCycleExtra : 0)) * 7);
+        const cEnd = addDays(cursor, cycleWeeks * 7);
         push(`PDSA ${i}: test, study, decide (adopt, adapt or abandon)`, cursor, cEnd, 'pdsa', false, 'Team');
         cursor = cEnd;
     }
+    if (sustainWeeks > 0) push('Sustain and monitor: keep plotting, check the change holds', cursor, addDays(cursor, sustainWeeks * 7), 'sustain', false, 'Team');
     push('Results review at governance', reviewDate, reviewDate, 'review', true, 'You');
     push('Handover note, owner named, sustainability plan', handoverStart, end, 'sustain', false, 'You and sponsor');
-    return { tasks, totalWeeks, baselineWeeks, cycles, cycleWeeks };
+    const shortBaseline = !retrospective && baselineWeeks < QI.BASELINE_MIN;
+    return { tasks, totalWeeks, baselineWeeks, cycles, cycleWeeks, sustainWeeks, retrospective, shortBaseline };
 }
 
 window.draftTimeline = function() {
@@ -91,10 +102,12 @@ window.draftTimeline = function() {
         'Draft a timeline',
         [
             { id: 'start', label: 'Project start', type: 'date', required: true, value: today },
-            { id: 'end', label: 'Rotation end (handover must be done by then)', type: 'date', required: true, value: rotationEnd }
+            { id: 'end', label: 'Rotation end (handover must be done by then)', type: 'date', required: true, value: rotationEnd },
+            { id: 'retro', label: 'Can you get past weekly data from the EPR?', type: 'select', value: 'yes', hint: 'If so, the baseline is pulled in a week and testing starts much sooner.',
+              options: [{ value: 'yes', label: 'Yes: pull a baseline from past data' }, { value: 'no', label: 'No: collect it week by week' }] }
         ],
         (data) => {
-            const result = draftTimelineTasks(data.start, data.end);
+            const result = draftTimelineTasks(data.start, data.end, { retrospective: data.retro === 'yes' });
             if (!result) { showToast('The end date must be after the start date', 'error'); return; }
             if (!result.tasks.length) { showToast(`Only ${result.totalWeeks} weeks: too short to plan a baseline and a test. Narrow the project or extend the end date.`, 'error'); return; }
             const apply = () => {
@@ -104,7 +117,9 @@ window.draftTimeline = function() {
                 if (!d.meta.rotationEnd) d.meta.rotationEnd = data.end;
                 if (window.saveData) window.saveData();
                 if (window.renderGantt) window.renderGantt();
-                showToast(`Drafted ${result.tasks.length} tasks: ${result.baselineWeeks}-week baseline and ${result.cycles} PDSA cycle${result.cycles > 1 ? 's' : ''} of ${result.cycleWeeks} weeks. Edit any of them.`, 'success');
+                const base = result.retrospective ? 'baseline from past data' : `${result.baselineWeeks}-week baseline`;
+                showToast(`Drafted ${result.tasks.length} tasks: ${base} and ${result.cycles} PDSA cycle${result.cycles > 1 ? 's' : ''} of ${result.cycleWeeks} weeks. Edit any of them.`, 'success');
+                if (result.shortBaseline) showToast(`Only ${result.baselineWeeks} baseline weeks fit: fewer than the ${QI.BASELINE_MIN} points the run chart rules need. Add past data from the EPR if you can.`, 'warning');
             };
             if ((d.gantt || []).length) {
                 window.showConfirmDialog(`Add ${result.tasks.length} drafted tasks alongside the ${d.gantt.length} already on the timeline?`, apply, 'Add tasks', 'Draft a timeline');

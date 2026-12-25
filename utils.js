@@ -218,7 +218,7 @@ export function showInputModal(title, fields, onSubmit, submitLabel = 'Add') {
 
     fieldsEl.innerHTML = fields.map(f => `
         <div>
-            <label class="block text-sm font-medium text-slate-700 mb-1">
+            <label for="imodal-${f.id}" class="block text-sm font-medium text-slate-700 mb-1">
                 ${escapeHtml(f.label)}${f.required ? ' <span class="text-red-500">*</span>' : ''}
             </label>
             ${f.hint ? `<p class="text-xs text-slate-400 mb-1">${escapeHtml(f.hint)}</p>` : ''}

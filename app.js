@@ -3393,7 +3393,7 @@ function roleNoticeHTML(kind) {
     const roleName = isLead ? 'Departmental QIP Lead' : 'Clinical Supervisor';
     const what = isLead
         ? 'The QIP Lead view is a dashboard of the QI projects in your department: progress, stalled projects and sign-off status, with a CSV export for governance meetings.'
-        : 'The Supervisor view lists the trainees who have added you as their supervisor, so you can browse their QIP read-only, add comments and record your sign-off. The formal record is the EM QIAT on Kaizen.';
+        : 'The Supervisor view lists the trainees who have added you as their supervisor, so you can browse their QIP read-only, add comments and record your sign-off. The formal record is the EM QIAT on risr/advance.';
     const how = isLead
         ? 'Trainees can also add you as QIP Lead on their project (Settings → Project access); those projects appear here even without the role. Seeing the projects in your department needs the administrator to approve your account and set your department.'
         : 'Trainees add you by your email address in Settings → Project access on their project. Their projects then appear here automatically.';

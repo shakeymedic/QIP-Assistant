@@ -292,7 +292,7 @@ export function renderEMQIATForm(container, opts = {}) {
     if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: [container] });
 }
 
-// ── Excellence check UI ──────────────────────────────────────────────────────
+// ── Completeness check UI (called "Excellence check" before 25 Dec 2026) ──────────────────────────────────────────────────────
 
 function renderStatus(item) {
     const [label, cls, icon] = STATUS_STYLE[item.status];
@@ -331,7 +331,7 @@ export function refreshEmqiatChecks() {
 
     res.items.forEach(item => {
         const chip = document.getElementById(`emqiat-status-${item.key}`);
-        if (chip) chip.innerHTML = item.optional ? '<span class="text-[11px] text-slate-400">Final year only</span>' : renderStatus(item);
+        if (chip) chip.innerHTML = item.optional ? `<span class="text-[11px] text-slate-400">${escapeHtml(item.optionalLabel || 'Final year only')}</span>` : renderStatus(item);
         const todo = document.getElementById(`emqiat-todo-${item.key}`);
         if (todo) {
             const unmet = item.checks.filter(c => !c.ok);
@@ -356,7 +356,7 @@ export function refreshEmqiatChecks() {
                     <span class="absolute inset-0 flex items-center justify-center text-xs font-black text-slate-700">${res.strong}/${res.total}</span>
                 </div>
                 <div class="flex-1">
-                    <div class="font-bold text-slate-800">Excellence check — ${res.strong} of ${res.total} sections strong</div>
+                    <div class="font-bold text-slate-800">Completeness check: ${res.strong} of ${res.total} sections strong</div>
                     <div class="text-xs text-slate-600 mt-0.5">${pct === 100 ? 'Every section has what an assessor looks for. Read it through once more in your own voice before you submit.' : 'Open this to see what each answer still needs.'}</div>
                 </div>
                 <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>

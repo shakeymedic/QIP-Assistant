@@ -237,7 +237,7 @@ export async function exportPPTX() {
     if (say(c.ethics) || hraDone || say(c.operational_definition)) {
         slide = newSlide("Governance and definitions");
         const parts = [
-            ['Ethics and governance', [hraDone ? (hra.q2 === 'yes' ? 'Research checklist: likely to need formal ethics approval.' : 'Research checklist: service evaluation or QI, so no formal ethics approval needed.') : '', say(c.ethics)].filter(Boolean).join('\n')],
+            ['Ethics and governance', [hraDone ? (hra.q1 === 'yes' || hra.q2 === 'yes' ? 'Research checklist: likely to need formal ethics approval.' : 'Research checklist: service evaluation or QI, so no formal ethics approval needed.') : '', say(c.ethics)].filter(Boolean).join('\n')],
             ['How the measure is defined', say(c.operational_definition)]
         ].filter(p => p[1]);
         const w = parts.length === 2 ? 4.4 : 9;

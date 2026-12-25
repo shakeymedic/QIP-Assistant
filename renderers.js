@@ -785,11 +785,11 @@ export function renderChecklist() {
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-sm font-medium text-slate-700 mb-1">
-                        <span class="text-emerald-600">●</span> Outcome Measure *
+                        <span class="text-emerald-600">●</span> Outcome (primary) measure *
                     </label>
                     <textarea id="check-outcome" onchange="window.saveChecklistField('outcome_measure', this.value)"
                         class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[80px]"
-                        placeholder="The voice of the patient - what result matters?">${escapeHtml(c.outcome_measure || '')}</textarea>
+                        placeholder="Usually the measure in your aim, e.g. % of red-flag sepsis patients given IV antibiotics within 60 minutes">${escapeHtml(c.outcome_measure || '')}</textarea>
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-slate-700 mb-1">
@@ -823,19 +823,19 @@ export function renderChecklist() {
                 <i data-lucide="chevron-down" id="cs-chevron-4" class="w-4 h-4 text-slate-400 flex-shrink-0"></i>
             </h2>
             <div class="space-y-3 mb-4">
-                <p class="text-xs text-slate-500 bg-slate-50 p-3 rounded-lg border border-slate-200">Complete the HRA Decision Tool online, then answer these questions. Your answers determine whether this is service evaluation (no ethics needed) or research (ethics required).</p>
+                <p class="text-xs text-slate-500 bg-slate-50 p-3 rounded-lg border border-slate-200">Complete the HRA Decision Tool online, then answer these questions. They give a rough guide to whether this is service evaluation or QI (no research ethics needed) or research (ethics needed). The HRA tool's answer is the one to record.</p>
                 ${[{
-                    key: 'q1', label: 'Is the primary purpose to generate new generalisable knowledge (research), or to evaluate/improve a local service?',
-                    hint: 'If evaluating/improving local service → likely Service Evaluation'
+                    key: 'q1', label: 'Is the main purpose to produce new knowledge that applies beyond your own service (research)?',
+                    hint: 'Most QI projects answer No: they improve or evaluate care in your own department.'
                 }, {
-                    key: 'q2', label: 'Are participants randomised or given an intervention outside normal care?',
-                    hint: 'If yes → more likely to require ethics approval'
+                    key: 'q2', label: 'Are patients randomised, or given a treatment or test outside normal care?',
+                    hint: 'Most QI projects answer No. Yes makes it more likely to need ethics approval.'
                 }, {
                     key: 'q3', label: 'Is this registered with your Trust\'s Audit/QI department or Clinical Governance?',
                     hint: 'All QI projects should be registered locally regardless of HRA outcome'
                 }, {
-                    key: 'q4', label: 'Has Caldicott/IG approval been obtained for any identifiable data extraction?',
-                    hint: 'Required whenever you access patient-identifiable records'
+                    key: 'q4', label: 'Have you asked your Trust information governance lead or Caldicott Guardian about the data you will collect?',
+                    hint: 'Ask before you extract identifiable data, and always if data will leave the care team (HQIP, 2021).'
                 }].map(q => {
                     const val = (c.hraChecklist || {})[q.key] || '';
                     return `<div class="border border-slate-200 rounded-lg p-3">
@@ -843,16 +843,16 @@ export function renderChecklist() {
                         <p class="text-xs text-slate-400 italic mb-2">${q.hint}</p>
                         <div class="flex gap-4">
                             <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="radio" name="hra-${q.key}" value="yes" ${val === 'yes' ? 'checked' : ''} onchange="window.saveHRAField('${q.key}', 'yes')" class="text-emerald-500">
-                                <span class="text-sm text-emerald-700 font-medium">Yes</span>
+                                <input type="radio" name="hra-${q.key}" value="yes" ${val === 'yes' ? 'checked' : ''} onchange="window.saveHRAField('${q.key}', 'yes')">
+                                <span class="text-sm text-slate-700 font-medium">Yes</span>
                             </label>
                             <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="radio" name="hra-${q.key}" value="no" ${val === 'no' ? 'checked' : ''} onchange="window.saveHRAField('${q.key}', 'no')" class="text-red-500">
-                                <span class="text-sm text-red-700 font-medium">No</span>
+                                <input type="radio" name="hra-${q.key}" value="no" ${val === 'no' ? 'checked' : ''} onchange="window.saveHRAField('${q.key}', 'no')">
+                                <span class="text-sm text-slate-700 font-medium">No</span>
                             </label>
                             <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="radio" name="hra-${q.key}" value="pending" ${val === 'pending' ? 'checked' : ''} onchange="window.saveHRAField('${q.key}', 'pending')" class="text-amber-500">
-                                <span class="text-sm text-amber-700 font-medium">Pending</span>
+                                <input type="radio" name="hra-${q.key}" value="pending" ${val === 'pending' ? 'checked' : ''} onchange="window.saveHRAField('${q.key}', 'pending')">
+                                <span class="text-sm text-slate-700 font-medium">Not sure yet</span>
                             </label>
                         </div>
                     </div>`;

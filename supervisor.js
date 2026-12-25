@@ -356,7 +356,7 @@ export function renderSupervisorDashboard() {
         <div id="slo11-signoff" class="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-slate-200 mb-6 scroll-mt-24">
             <h2 class="text-xl md:text-2xl font-bold text-slate-800 mb-1">SLO 11 Supervisor Review &amp; Sign-off</h2>
             <p class="text-slate-600 mb-6 text-sm md:text-base">${isSupervisor
-                ? 'Read the EM QIAT above, leave any comments, then sign off here when you are satisfied. The formal record is the EM QIAT on Kaizen.'
+                ? 'Read the EM QIAT above, leave any comments, then sign off here when you are satisfied. The formal record is the EM QIAT on risr/advance.'
                 : isOwner
                     ? 'Your Educational or Clinical Supervisor reviews the EM QIAT above and signs off here before your ARCP.'
                     : 'The trainee\'s Educational or Clinical Supervisor reviews the EM QIAT above and signs off here.'}</p>
@@ -563,7 +563,7 @@ window.signOffProject = () => {
     const before = assessmentCopy();
     if (typed) { state.projectData.assessment.supervisorComments = typed.value; window.keepSupervisorDraft(typed.value); }
     window.showConfirmDialog(
-        `Signing off as ${identity}${gmc ? ' (GMC ' + gmc + ')' : ''}. This records your sign-off in QIP Assist. The formal record is the EM QIAT on Kaizen. It can be revoked, and it is logged against your account.`,
+        `Signing off as ${identity}${gmc ? ' (GMC ' + gmc + ')' : ''}. This records your sign-off in QIP Assist. The formal record is the EM QIAT on risr/advance. It can be revoked, and it is logged against your account.`,
         async () => {
             const a = state.projectData.assessment;
             a.signedOff = true;
@@ -586,7 +586,7 @@ window.signOffProject = () => {
             if (window.rememberAccountName) window.rememberAccountName(identity);
             renderSupervisorDashboard();
             if (state.isDemoMode) return; // the demo has already said nothing is saved
-            showToast('Sign-off recorded in QIP Assist. The formal record is the EM QIAT on Kaizen.', 'success');
+            showToast('Sign-off recorded in QIP Assist. The formal record is the EM QIAT on risr/advance.', 'success');
         },
         'Confirm Sign-off',
         'Record Sign-off'
