@@ -30,6 +30,7 @@ import { QI } from "./qi-constants.js";
 import "./modal-a11y.js";
 import { mergeChanges } from "./merge.js";
 import { changedSinceSignOff, signerWasApproved } from "./signoff-trust.js";
+import "./account-deletion.js"; // "Delete my account" in Settings
 import { showPageBanner } from "./page-banners.js";
 import "./raci.js"; // RACI chart on Team & Leadership
 import "./step-helpers.js"; // one-tap starters: timeline draft, survey templates, team roles, stakeholders, actions
@@ -5017,7 +5018,7 @@ window.showRoleAuditLog = async function() {
                             <td class="p-2 whitespace-nowrap">${r.createdAtIso ? new Date(r.createdAtIso).toLocaleString('en-GB') : '?'}</td>
                             <td class="p-2">${escapeHtml(r.email || r.uid || '?')}</td>
                             <td class="p-2 font-semibold">${escapeHtml(r.role || '?')}</td>
-                            <td class="p-2">${({ added: '<span class="text-emerald-600 font-semibold">Added</span>', approved: '<span class="text-indigo-600 font-semibold">Approved by admin</span>', revoked: '<span class="text-red-500 font-semibold">Approval revoked</span>', rejected: '<span class="text-red-500 font-semibold">Rejected by admin</span>' })[r.action] || '<span class="text-red-500 font-semibold">Removed</span>'}</td>
+                            <td class="p-2">${({ added: '<span class="text-emerald-600 font-semibold">Added</span>', approved: '<span class="text-indigo-600 font-semibold">Approved by admin</span>', revoked: '<span class="text-red-500 font-semibold">Approval revoked</span>', rejected: '<span class="text-red-500 font-semibold">Rejected by admin</span>', account_deleted: '<span class="text-red-700 font-semibold">Deleted their account: finish clean-up (see runbook)</span>' })[r.action] || '<span class="text-red-500 font-semibold">Removed</span>'}</td>
                             <td class="p-2 text-slate-400">${escapeHtml(r.source || '?')}</td>
                         </tr>`).join('')}
                     </tbody>

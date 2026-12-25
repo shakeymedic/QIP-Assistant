@@ -773,3 +773,46 @@ test('a project deleted on another device closes with a message', async () => {
     assert.equal(await visibleView(T.page), 'view-projects');
     assert.deepEqual(T.errors, []);
 });
+
+test('"Delete my account" removes the projects, their invites, the profile and the sign-in, and leaves an entry for the admin', async () => {
+    const email = `leaver.${stamp}@example.org`;
+    const uid = await mkUser(email, 'Lee Leaver');
+    const L = await open();
+    await signIn(L.page, email);
+    await L.page.evaluate(() => window.createNewProject());
+    await L.page.fill('#new-project-title', 'Project to delete');
+    await L.page.click('#new-project-submit');
+    await L.page.waitForFunction(async () => !!(await import('/state.js')).state.projectData, null, { timeout: 20000 });
+    await L.page.waitForTimeout(1500);
+    await L.page.keyboard.press('Escape');
+    const lpid = await appState(L.page, s => s.currentProjectId);
+    await L.page.evaluate(() => document.querySelectorAll('.driver-popover, .driver-overlay').forEach(x => x.remove()));
+    await L.page.evaluate(() => window.openGlobalSettings());
+    await L.page.fill('#settings-supervisor-email', sEmail);
+    await L.page.evaluate(() => window.addSupervisorFromSettings());
+    await L.page.waitForTimeout(2000);
+    const rest = (p) => fetch(`http://127.0.0.1:8080/v1/projects/demo-qipassist/databases/(default)/documents/${p}`, { headers: { Authorization: 'Bearer owner' } }).then(r => r.status === 200 ? r.json() : null);
+    assert.ok(await rest(`users/${uid}/projects/${lpid}`), 'the project is there before');
+    assert.ok(await rest(`supervisorInvites/${sEmail}/invites/${uid}_${lpid}`), 'and so is the supervisor\'s invite');
+    // Typing anything but DELETE deletes nothing.
+    await L.page.evaluate(() => window.deleteMyAccount());
+    await L.page.click('#confirm-modal-btn');
+    await L.page.fill('#imodal-confirm', 'delete');
+    await L.page.click('#input-modal-submit');
+    await L.page.waitForTimeout(800);
+    assert.ok(await rest(`users/${uid}/projects/${lpid}`), 'not deleted without DELETE');
+    await L.page.evaluate(() => window.deleteMyAccount());
+    await L.page.click('#confirm-modal-btn');
+    await L.page.fill('#imodal-confirm', 'DELETE');
+    await L.page.click('#input-modal-submit');
+    await L.page.waitForFunction(() => [...document.querySelectorAll('#toast-container > div')].some(t => /account has been deleted/.test(t.innerText)), null, { timeout: 20000 });
+    assert.equal(await rest(`users/${uid}/projects/${lpid}`), null, 'the project is gone');
+    assert.equal(await rest(`supervisorInvites/${sEmail}/invites/${uid}_${lpid}`), null, 'the invite is gone');
+    assert.equal(await rest(`qipUsers/${uid}`), null, 'the profile is gone');
+    const log = await fetch('http://127.0.0.1:8080/v1/projects/demo-qipassist/databases/(default)/documents/roleAuditLog?pageSize=300', { headers: { Authorization: 'Bearer owner' } }).then(r => r.json());
+    assert.ok((log.documents || []).some(d => d.fields.uid?.stringValue === uid && d.fields.action?.stringValue === 'account_deleted'), 'an entry tells the admin to finish');
+    const login = await fetch(`${AUTH}/accounts:signInWithPassword?key=fake-key`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: PASSWORD, returnSecureToken: true }) }).then(r => r.json());
+    assert.match(login.error?.message || '', /EMAIL_NOT_FOUND|INVALID_LOGIN_CREDENTIALS/, 'the sign-in is gone');
+    assert.deepEqual(L.errors, []);
+    await L.ctx.close();
+});

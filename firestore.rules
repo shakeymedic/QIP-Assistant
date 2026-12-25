@@ -383,14 +383,17 @@ service cloud.firestore {
         // anyone else can only log their own role being added or removed.
         && (isMasterAdmin()
             || (request.resource.data.uid == request.auth.uid
-                && request.resource.data.action in ['added', 'removed']
+                && (request.resource.data.action in ['added', 'removed']
+                    // "Delete my account" leaves one entry so the admin can
+                    // finish the deletion (account-deletion.js).
+                    || (request.resource.data.action == 'account_deleted' && request.resource.data.get('role', '') == 'account'))
                 && request.resource.data.get('source', '') != 'admin'
                 // Their own email only, so nobody can log a role in another
                 // person's name (B6/D5).
                 && request.resource.data.get('email', '') in ['', request.auth.token.get('email', '')]
-                && request.resource.data.get('role', '') in ['trainee', 'supervisor', 'qip_lead']))
+                && request.resource.data.get('role', '') in ['trainee', 'supervisor', 'qip_lead', 'account']))
         && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time)
-        && request.resource.data.action in ['added', 'removed', 'approved', 'rejected', 'revoked']
+        && request.resource.data.action in ['added', 'removed', 'approved', 'rejected', 'revoked', 'account_deleted']
         && optionalString(request.resource.data, 'email', 320)
         && optionalString(request.resource.data, 'displayName', 200)
         && optionalString(request.resource.data, 'role', 40)

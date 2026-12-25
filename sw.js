@@ -21,6 +21,7 @@ const STATIC_ASSETS = [
     '/ai-review.js',
     '/merge.js',
     '/signoff-trust.js',
+    '/account-deletion.js',
     '/onboarding.js',
     '/supervisor.js',
     '/surveys.js',

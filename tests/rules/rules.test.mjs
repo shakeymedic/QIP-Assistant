@@ -509,6 +509,27 @@ test('"approved supervisor" on a sign-off needs an approved request; the fingerp
   await assertFails(setDoc(doc(trainee(), 'users/trainee/projects/p2'), { meta: { title: 'x' }, assessment: { signedOffContent: 'v1:abc' } }));
 });
 
+test('"Delete my account": the person removes their own records and leaves one audit entry, nobody else\'s', async () => {
+  await seed(PROJECT, project);
+  await seed('supervisorInvites/sup@nhs.net/invites/trainee_p1', invite('sup@nhs.net'));
+  await seed('roleRequests/trainee_supervisor', { uid: 'trainee', role: 'supervisor', status: 'pending' });
+  await seed('deptQIPLeads/trainee', { email: 'trainee@nhs.net' });
+  await seed('qipUsers/trainee', { email: 'trainee@nhs.net' });
+  await assertSucceeds(deleteDoc(doc(trainee(), 'supervisorInvites/sup@nhs.net/invites/trainee_p1')));
+  await assertSucceeds(deleteDoc(doc(trainee(), PROJECT)));
+  await assertSucceeds(deleteDoc(doc(trainee(), 'roleRequests/trainee_supervisor')));
+  await assertSucceeds(deleteDoc(doc(trainee(), 'deptQIPLeads/trainee')));
+  const entry = (o) => ({ uid: 'trainee', email: 'trainee@nhs.net', displayName: 'T', role: 'account', action: 'account_deleted', source: 'settings', createdAtIso: '2026-12-25T10:00:00Z', createdAt: serverTimestamp(), ...o });
+  await assertSucceeds(addDoc(collection(trainee(), 'roleAuditLog'), entry({})));
+  // Not in someone else's name, not with a made-up role, and not as the admin's source.
+  await assertFails(addDoc(collection(stranger(), 'roleAuditLog'), entry({})));
+  await assertFails(addDoc(collection(trainee(), 'roleAuditLog'), entry({ role: 'supervisor' })));
+  await assertFails(addDoc(collection(trainee(), 'roleAuditLog'), entry({ source: 'admin' })));
+  await assertSucceeds(deleteDoc(doc(trainee(), 'qipUsers/trainee')));
+  // Still cannot read or delete the audit trail itself.
+  await assertFails(getDocs(collection(trainee(), 'roleAuditLog')));
+});
+
 test('an invite can only carry the trainee\'s own confirmed email', async () => {
   const inv = (traineeEmail) => ({ email: 'sup@nhs.net', ownerUid: 'trainee', projectId: 'p9', projectTitle: 'x', traineeName: 'Dr T', traineeEmail, addedAt: '2026-12-25' });
   await assertSucceeds(setDoc(doc(trainee(), 'supervisorInvites/sup@nhs.net/invites/trainee_p9'), inv('trainee@nhs.net')));
