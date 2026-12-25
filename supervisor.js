@@ -160,14 +160,14 @@ export function renderSupervisorOverview(container, supervisedProjects, opts = {
                             class="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-teal-300">
                     </div>
                     <div class="flex flex-wrap gap-1.5 role-filters" role="group" aria-label="Filter projects">
-                        ${SUP_FILTERS.map(f => `<button onclick="window.supSetFilter('${f.key}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${supView.filter === f.key ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${f.label}</button>`).join('')}
+                        ${SUP_FILTERS.map(f => `<button type="button" aria-pressed="${supView.filter === f.key}" onclick="window.supSetFilter('${f.key}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${supView.filter === f.key ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${f.label}</button>`).join('')}
                     </div>
                     <select onchange="window.supSetSort(this.value)" aria-label="Sort projects" class="border border-slate-200 rounded-lg text-sm px-2 py-2 bg-white">
                         ${[['pending', 'Review asked for, then not signed off'], ['recent', 'Most recently active'], ['readiness-desc', 'Readiness: high to low'], ['title', 'Title A–Z'], ['trainee', 'Trainee A–Z']]
                             .map(([k, l]) => `<option value="${k}" ${supView.sort === k ? 'selected' : ''}>${l}</option>`).join('')}
                     </select>
                 </div>
-                <p id="sup-visible-count" class="text-xs text-slate-400 mb-2"></p>` : ''}
+                <p id="sup-visible-count" class="text-xs text-slate-500 mb-2" aria-live="polite"></p>` : ''}
 
                 <div id="sup-cards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
 
@@ -215,7 +215,7 @@ function supervisorAtAGlance(d) {
                     <button onclick="window.router('data')" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center gap-1"><i data-lucide="line-chart" class="w-3.5 h-3.5"></i> Charts</button>
                     <button onclick="window.router('pdsa')" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center gap-1"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> PDSA cycles</button>
                     <button onclick="window.router('full')" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center gap-1"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> Whole project</button>
-                    <button onclick="document.getElementById('slo11-signoff')?.scrollIntoView({ behavior: 'smooth', block: 'start' })" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-teal-600 text-white hover:bg-teal-700 flex items-center gap-1"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i> Jump to sign-off</button>
+                    <button onclick="document.getElementById('slo11-signoff')?.scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block: 'start' })" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-teal-600 text-white hover:bg-teal-700 flex items-center gap-1"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i> Jump to sign-off</button>
                 </div>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
@@ -434,7 +434,7 @@ function signOffIndex(data, signedOffLine) {
             <p id="signoff-status" class="text-sm font-bold ${signedOffLine ? 'text-emerald-800' : 'text-slate-800'} mb-3">${status}</p>
             <div class="flex flex-wrap gap-2 keep-row">
                 ${links.map(([key, label]) => `<button type="button" onclick="window.jumpToEmqiat('${key}')" class="${cls}">${label}</button>`).join('')}
-                <button type="button" onclick="document.getElementById('slo11-signoff')?.scrollIntoView({ behavior: 'smooth', block: 'start' })" class="${cls}">Supervisor and sign-off</button>
+                <button type="button" onclick="document.getElementById('slo11-signoff')?.scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block: 'start' })" class="${cls}">Supervisor and sign-off</button>
             </div>
         </nav>`;
 }

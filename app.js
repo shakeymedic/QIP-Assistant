@@ -578,9 +578,9 @@ window.router = (view) => {
     // A new page starts at its top, not wherever the last one was scrolled to.
     if (newPage) document.getElementById('content-area')?.scrollTo(0, 0);
     
-    document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('bg-rcem-purple', 'text-white'));
+    document.querySelectorAll('.nav-btn').forEach(btn => { btn.classList.remove('bg-rcem-purple', 'text-white'); btn.removeAttribute('aria-current'); });
     const btn = document.getElementById(`nav-${view}`);
-    if(btn) btn.classList.add('bg-rcem-purple', 'text-white');
+    if(btn) { btn.classList.add('bg-rcem-purple', 'text-white'); btn.setAttribute('aria-current', 'page'); }
     // nav-learn has a teal base colour — use inline style to guarantee white text when active
     const navLearnBtn = document.getElementById('nav-learn');
     if (navLearnBtn) navLearnBtn.style.color = (view === 'learn') ? 'white' : '';
@@ -1175,6 +1175,7 @@ window.showEventMarkersPanel = function() {
     modal = document.createElement('div');
     modal.id = 'chart-events-modal';
     modal.className = 'fixed inset-0 bg-black/60 z-[9999] flex items-center justify-center p-4';
+    modal.setAttribute('aria-label', 'Chart event markers');
     modal.innerHTML = `
         <div class="bg-white rounded-2xl shadow-xl w-full max-w-md mx-auto">
             <div class="bg-gradient-to-r from-teal-600 to-cyan-600 text-white px-5 py-4 rounded-t-2xl flex items-center justify-between">
@@ -1272,6 +1273,7 @@ window.showSnapshotHistory = function() {
     modal = document.createElement('div');
     modal.id = 'snapshots-modal';
     modal.className = 'fixed inset-0 bg-black/60 z-[9999] flex items-center justify-center p-4';
+    modal.setAttribute('aria-label', 'Version history');
     modal.innerHTML = `
         <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg mx-auto">
             <div class="bg-gradient-to-r from-slate-700 to-slate-900 text-white px-5 py-4 rounded-t-2xl flex items-center justify-between">
@@ -1942,9 +1944,14 @@ function setSaveStatus(kind) {
     };
     const [icon, words, colour, label] = looks[kind] || looks.saved;
     window._saveStatusKind = kind;
-    s.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4"></i><span class="hidden sm:inline">${words}</span>`;
+    s.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4" aria-hidden="true"></i><span class="hidden sm:inline">${words}</span>`;
     s.setAttribute('title', label);
     s.setAttribute('aria-label', label);
+    // Screen readers hear the state once, when it changes, on any screen size.
+    // The visible line is not a live region: it changes every minute ("Saved
+    // 3m ago") and its words are hidden on phones (25 Dec 2026 review, E5).
+    const sr = document.getElementById('save-status-sr');
+    if (sr && sr.dataset.kind !== kind) { sr.dataset.kind = kind; sr.textContent = label; }
     s.classList.remove('opacity-0', 'text-slate-400', 'text-slate-500', 'text-emerald-600', 'text-amber-600');
     s.classList.add(colour);
     if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -3830,6 +3837,8 @@ window.createNewProject = async () => {
 
     titleInput.value = '';
     titleInput.classList.remove('border-red-400', 'ring-1', 'ring-red-400');
+    titleInput.removeAttribute('aria-invalid');
+    document.getElementById('new-project-title-error')?.classList.add('hidden');
     modal.classList.remove('hidden');
     modal.classList.add('flex');
     if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -3845,6 +3854,8 @@ window.createNewProject = async () => {
         const title = titleInput.value.trim();
         if (!title) {
             titleInput.classList.add('border-red-400', 'ring-1', 'ring-red-400');
+            titleInput.setAttribute('aria-invalid', 'true');
+            document.getElementById('new-project-title-error')?.classList.remove('hidden');
             titleInput.focus();
             return;
         }
@@ -5831,6 +5842,10 @@ window.openMobileMenu = () => {
     if (!sidebar) return;
     sidebar.classList.remove('hidden');
     sidebar.classList.add('flex', 'fixed', 'inset-0', 'z-50', 'w-full');
+    // A dialog while open: the page behind cannot be reached by Tab or a
+    // screen reader (25 Dec 2026 review, E2).
+    sidebar.setAttribute('role', 'dialog'); sidebar.setAttribute('aria-modal', 'true'); sidebar.setAttribute('aria-label', 'Menu');
+    ['main-wrapper', 'phone-bar', 'skip-link'].forEach(id => document.getElementById(id)?.setAttribute('inert', ''));
     document.getElementById('mobile-menu-btn')?.setAttribute('aria-expanded', 'true');
     document.getElementById('mobile-menu-close')?.focus();
 };
@@ -5839,6 +5854,8 @@ window.closeMobileMenu = () => {
     if (!sidebar || !sidebar.classList.contains('z-50')) return;
     sidebar.classList.add('hidden');
     sidebar.classList.remove('flex', 'fixed', 'inset-0', 'z-50', 'w-full');
+    ['role', 'aria-modal', 'aria-label'].forEach(a => sidebar.removeAttribute(a));
+    ['main-wrapper', 'phone-bar', 'skip-link'].forEach(id => document.getElementById(id)?.removeAttribute('inert'));
     const btn = document.getElementById('mobile-menu-btn');
     if (btn) { btn.setAttribute('aria-expanded', 'false'); btn.focus(); }
 };
@@ -5855,7 +5872,7 @@ window.goToField = (view, id) => {
         // It may sit in a folded section of Define & Measure.
         const folded = el.offsetParent === null && el.closest('section')?.querySelector('[id^="cs-header-"]');
         if (folded) window.toggleChecklistSection(Number(folded.id.replace('cs-header-', '')));
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block: 'center' });
         if (typeof el.focus === 'function') el.focus({ preventScroll: true });
     }, 150);
 };

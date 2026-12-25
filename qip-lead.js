@@ -430,7 +430,7 @@ export function renderQIPLeadDashboard(container, leadProjects, opts = {}) {
                             .map(([k, l]) => `<option value="${k}" ${leadView.sort === k ? 'selected' : ''}>${l}</option>`).join('')}
                     </select>
                 </div>
-                <p id="lead-visible-count" class="text-xs text-slate-500 mb-1"></p>
+                <p id="lead-visible-count" class="text-xs text-slate-500 mb-1" aria-live="polite"></p>
                 <p class="text-xs text-slate-500 mb-2">You see these projects read-only. Each time you open one it is logged, and the trainee can see that you did.</p>
 
                 <div id="lead-cards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>

@@ -115,7 +115,7 @@ export function handoverNoteHtml(d) {
     const cycles = cyclesSummary(d);
     const last = pts.length ? pts[pts.length - 1] : null;
     const unit = ((Array.isArray(d.measures) && d.measures[0]) || {}).unit || '';
-    return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>Handover note</title>
+    return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Handover note</title>
 <style>body{font-family:Arial,sans-serif;color:#1e293b;line-height:1.45;padding:32px;max-width:900px;margin:auto}h1{color:#2d2e83;margin:0 0 4px;font-size:24px}h2{color:#2d2e83;font-size:15px;margin:20px 0 6px}.sub{color:#64748b;font-size:13px;margin-bottom:16px}.box{background:#f8fafc;border:1px solid #cbd5e1;padding:10px;border-radius:4px;white-space:pre-wrap;font-size:13px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.muted{color:#94a3b8;font-style:italic}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left;vertical-align:top}th{background:#eef2ff}.print{display:block;margin:20px auto;padding:10px 18px;background:#2d2e83;color:#fff;border:0;border-radius:4px;cursor:pointer}.todo{border-left:4px solid #f59e0b;background:#fffbeb;padding:10px;font-size:13px}@media print{body{padding:0}.print{display:none}section{break-inside:avoid}}</style></head><body>
 <h1>Handover note: ${text(meta.title || 'Untitled QIP')}</h1>
 <p class="sub">Prepared ${escapeHtml(new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }))}${meta.owner ? ' by ' + escapeHtml(meta.owner) : ''}${meta.rotationEnd ? ' · rotation ends ' + escapeHtml(formatDate(meta.rotationEnd)) : ''}</p>

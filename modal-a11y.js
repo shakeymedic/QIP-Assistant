@@ -89,11 +89,36 @@ function syncFocus() {
     current = modal;
 }
 
+// Many pages put a visible <label> just above its box without for="...", so a
+// screen reader or voice control used the placeholder as the box's name.
+// Each such label is tied to the box that follows it (skipping a short hint
+// line in between). Boxes in a row with no visible label are left alone
+// (25 Dec 2026 review, E1).
+const FIELD = 'input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]):not([type="button"]):not([type="submit"]), textarea, select';
+let labelIds = 0;
+function linkLabels() {
+    document.querySelectorAll('label:not([for])').forEach(label => {
+        if (label.querySelector('input, textarea, select')) return;
+        let next = label.nextElementSibling;
+        for (let hops = 0; next && hops < 2 && !next.matches(FIELD) && next.matches('p, span, small'); hops++) next = next.nextElementSibling;
+        // A label in a header row (label + a link or button) above its box.
+        if ((!next || !next.matches(FIELD)) && label.parentElement && label.parentElement.querySelectorAll('label').length === 1) {
+            next = label.parentElement.nextElementSibling;
+            if (next && !next.matches(FIELD)) next = next.matches('div') && next.children.length <= 3 ? next.querySelector(':scope > ' + FIELD.split(', ').join(', :scope > ')) : null;
+        }
+        if (!next || !next.matches(FIELD)) return;
+        if (next.labels && next.labels.length) return;
+        if (next.hasAttribute('aria-label') || next.hasAttribute('aria-labelledby')) return;
+        if (!next.id) next.id = `field-${++labelIds}`;
+        label.htmlFor = next.id;
+    });
+}
+
 let pending = false;
 const observer = new MutationObserver(() => {
     if (pending) return;
     pending = true;
-    requestAnimationFrame(() => { pending = false; syncFocus(); });
+    requestAnimationFrame(() => { pending = false; syncFocus(); linkLabels(); });
 });
 observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
 

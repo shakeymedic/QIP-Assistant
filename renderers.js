@@ -67,9 +67,11 @@ export function updateNavigationUI(currentView) {
         if (hasProject) {
             btn.classList.remove('nav-btn-disabled');
             btn.removeAttribute('title');
+            btn.removeAttribute('aria-disabled');
         } else {
             btn.classList.add('nav-btn-disabled');
             btn.title = 'Select a project first';
+            btn.setAttribute('aria-disabled', 'true'); // dimmed, and now said so (E7)
         }
     });
 
@@ -80,7 +82,8 @@ export function updateNavigationUI(currentView) {
         
         let status = '';
         const d = state.projectData;
-        if (!d) return;
+        // No project open: the last project's ticks go too (E7).
+        if (!d) { btn.querySelector('.status-badge')?.remove(); if (btn.dataset.baseLabel) btn.setAttribute('aria-label', btn.dataset.baseLabel); return; }
         
         if(id === 'checklist' && d.checklist && d.checklist.aim && d.checklist.problem_desc) status = '✓';
         else if(id === 'data' && primaryChartData(d).length >= QI.BASELINE_MIN) status = '✓';
@@ -97,7 +100,14 @@ export function updateNavigationUI(currentView) {
             const badge = document.createElement('span');
             badge.className = 'status-badge ml-auto text-emerald-400 font-bold text-xs';
             badge.textContent = status;
+            badge.setAttribute('aria-hidden', 'true');
             btn.appendChild(badge);
+        }
+        // The button's aria-label hides the tick from screen readers, so the
+        // label says it instead.
+        if (btn.hasAttribute('aria-label')) {
+            if (!btn.dataset.baseLabel) btn.dataset.baseLabel = btn.getAttribute('aria-label');
+            btn.setAttribute('aria-label', status ? `${btn.dataset.baseLabel}, done` : btn.dataset.baseLabel);
         }
     });
 
@@ -408,7 +418,7 @@ function renderMiniChart() {
     const yTickSvg = yTicks.map(v => {
         const y = (MT + chartH - ((v - min) / range) * chartH).toFixed(1);
         return `<line x1="${ML - 4}" y1="${y}" x2="${ML}" y2="${y}" stroke="#cbd5e1" stroke-width="1"/>
-                <text x="${ML - 6}" y="${y}" dominant-baseline="middle" text-anchor="end" font-size="10" fill="#94a3b8">${Number(v.toFixed(2))}</text>
+                <text x="${ML - 6}" y="${y}" dominant-baseline="middle" text-anchor="end" font-size="10" fill="#64748b">${Number(v.toFixed(2))}</text>
                 <line x1="${ML}" y1="${y}" x2="${W - MR}" y2="${y}" stroke="#f1f5f9" stroke-width="1"/>`;
     }).join('');
     
@@ -420,7 +430,7 @@ function renderMiniChart() {
     
     const xLabelSvg = xLabels.map(({ i, label, anchor }) => {
         const x = (ML + (i / (values.length - 1 || 1)) * chartW).toFixed(1);
-        return `<text x="${x}" y="${H - MB + 14}" text-anchor="${anchor}" font-size="10" fill="#94a3b8">${escapeHtml(label)}</text>`;
+        return `<text x="${x}" y="${H - MB + 14}" text-anchor="${anchor}" font-size="10" fill="#64748b">${escapeHtml(label)}</text>`;
     }).join('');
     
     const settings = d.chartSettings || {};
@@ -431,7 +441,7 @@ function renderMiniChart() {
             <span class="text-xs text-slate-500 font-medium">${sorted.length} data point${sorted.length !== 1 ? 's' : ''}</span>
             <span class="text-xs text-slate-400">Baseline median: <strong class="text-slate-600">${Number(median.toFixed(2))}</strong></span>
         </div>
-        <svg width="100%" viewBox="0 0 ${W} ${H}" class="overflow-visible">
+        <svg width="100%" viewBox="0 0 ${W} ${H}" class="overflow-visible" role="img" aria-label="${escapeHtml(`Quick chart: ${sorted.length} points, latest ${sorted[sorted.length - 1].value} on ${formatUkDate(sorted[sorted.length - 1].date)}`)}">
             <!-- Y-axis -->
             <line x1="${ML}" y1="${MT}" x2="${ML}" y2="${MT + chartH}" stroke="#cbd5e1" stroke-width="1"/>
             <!-- X-axis -->
@@ -451,7 +461,7 @@ function renderMiniChart() {
             <!-- X-axis date labels -->
             ${xLabelSvg}
             <!-- Y-axis label -->
-            <text x="12" y="${MT + chartH / 2}" transform="rotate(-90, 12, ${MT + chartH / 2})" text-anchor="middle" font-size="10" fill="#94a3b8" font-weight="500">${escapeHtml(yLabel)}</text>
+            <text x="12" y="${MT + chartH / 2}" transform="rotate(-90, 12, ${MT + chartH / 2})" text-anchor="middle" font-size="10" fill="#64748b" font-weight="500">${escapeHtml(yLabel)}</text>
         </svg>
     `;
 }
@@ -545,7 +555,7 @@ function renderMeasureDefinitionBlock(d, c) {
                         ${kinds.map(([v, l]) => `<option value="${v}" ${kind === v ? 'selected' : ''}>${l}</option>`).join('')}
                     </select>
                 </div>
-                <textarea id="check-opdef" onchange="window.saveChecklistField('operational_definition', this.value)"
+                <textarea id="check-opdef" aria-label="Operational definition" onchange="window.saveChecklistField('operational_definition', this.value)"
                     class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[80px]"
                     placeholder="Choose the kind of number above to get a template with the gaps to fill.">${escapeHtml(c.operational_definition || '')}</textarea>
             </div>
@@ -751,7 +761,7 @@ export function renderChecklist() {
                     <div class="flex-1">
                         <label class="block text-xs font-semibold text-indigo-800 mb-1">Numeric Target — draws a dashed line on your run chart</label>
                         <div class="flex items-center gap-2">
-                            <input type="number" id="check-aim-target" step="any" min="0" max="100"
+                            <input type="number" id="check-aim-target" aria-label="Numeric target" step="any" min="0" max="100"
                                 onchange="window.saveChecklistField('aim_target', this.value); if(window.renderChart) setTimeout(window.renderChart, 50);"
                                 value="${escapeHtml(String(c.aim_target || ''))}"
                                 class="w-28 p-1.5 border border-indigo-300 rounded text-sm bg-white focus:ring-2 focus:ring-indigo-400"
@@ -1304,7 +1314,7 @@ function _resultsSparklineSVG(chartData) {
     const linePath = `M${coords.join(' L')}`;
     const lastPoint = coords[coords.length - 1].split(',');
     return `
-        <svg viewBox="0 0 ${w} ${h}" class="w-full h-16" preserveAspectRatio="none">
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-16" preserveAspectRatio="none" aria-hidden="true" focusable="false">
             <path d="${linePath}" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
             <circle cx="${lastPoint[0]}" cy="${lastPoint[1]}" r="3" fill="#4f46e5"/>
         </svg>
@@ -1819,7 +1829,7 @@ export function renderAllPDSACycles() {
                                         <td class="px-4 py-3 text-slate-500">${escapeHtml(cycle.owner || '—')}</td>
                                         <td class="px-4 py-3"><span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${statusCls}">${escapeHtml(cycle.status || 'planning')}</span></td>
                                         <td class="px-4 py-3 text-right">
-                                            <button onclick="window.R.renderPDSA(); setTimeout(() => { const b = document.getElementById('ci-body-${ideaIdx}'); if (b) b.classList.remove('hidden'); document.getElementById('ci-card-${ideaIdx}')?.scrollIntoView({behavior:'smooth', block:'center'}); }, 50)" class="text-indigo-600 hover:text-indigo-800 text-xs font-bold">
+                                            <button onclick="window.R.renderPDSA(); setTimeout(() => { const b = document.getElementById('ci-body-${ideaIdx}'); if (b) b.classList.remove('hidden'); document.getElementById('ci-card-${ideaIdx}')?.scrollIntoView({behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block:'center'}); }, 50)" class="text-indigo-600 hover:text-indigo-800 text-xs font-bold">
                                                 View in idea →
                                             </button>
                                         </td>
@@ -4158,8 +4168,8 @@ window.jumpToChecklistSection = function(n) {
     const area = document.getElementById('content-area');
     if (area) {
         const top = header.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop - offset;
-        area.scrollTo({ top, behavior: 'smooth' });
-    } else header.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        area.scrollTo({ top, behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') });
+    } else header.scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block: 'start' });
 };
 
 // The later sections (evidence, results, learning) are folded while empty, so a
@@ -4523,7 +4533,7 @@ window.showExample = function(section) {
                     <h3 class="font-bold text-slate-800">${escapeHtml(ex.title)}</h3>
                     <p class="text-xs text-slate-500 mt-0.5">From the fictional demo sepsis project — for illustration only</p>
                 </div>
-                <button onclick="document.getElementById('example-modal').remove()" class="text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-100">
+                <button type="button" aria-label="Close" onclick="document.getElementById('example-modal').remove()" class="text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-100">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>

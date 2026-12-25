@@ -108,7 +108,7 @@ window.setLearnTab = function(tabId) {
         var bar = document.querySelector('.learn-tab');
         if (area && bar && window.innerWidth < 768) {
             var top = content.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop - 12;
-            area.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+            area.scrollTo({ top: Math.max(0, top), behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') });
         }
     }
 };

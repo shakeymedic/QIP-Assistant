@@ -387,7 +387,7 @@ window.jumpToEmqiat = function(key) {
     if (key === 'project') { window.router && window.router('checklist'); return; }
     const target = document.getElementById(`emqiat-q-${key}`) || document.getElementById(fieldId(key)) || document.getElementById('emqiat-form');
     if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        target.scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block: 'start' });
         const input = target.querySelector('textarea, input, select');
         if (input) setTimeout(() => input.focus({ preventScroll: true }), 400);
     }

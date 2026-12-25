@@ -106,7 +106,7 @@ export function setDataEntryTab(tab) {
             btn.classList.toggle('border-transparent', !on);
         }
     });
-    document.getElementById('data-entry-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    document.getElementById('data-entry-card')?.scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block: 'nearest' });
 }
 
 // Keeps the entry form in step with the active measure.

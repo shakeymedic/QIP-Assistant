@@ -1057,3 +1057,11 @@ button.bg-teal-600.text-white:hover { background-color: #115e59; }
 /* The "?" for a fold sits beside its title, not inside it. */
 .qip-hint-fold { position: relative; }
 .qip-hint-fold > .qip-hint-btn { position: absolute; top: 24px; right: 24px; width: 24px !important; height: 24px; margin: 0; font-size: 12px; }
+
+
+/* 25 Dec 2026 review, E3: the purple focus ring cannot be seen on the dark
+   sidebar or on the purple current-page item. */
+#app-sidebar :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#app-sidebar .bg-rcem-purple:focus-visible { outline-color: #fde68a; }
+/* E7: the current page stays visible in forced-colours (high contrast) mode. */
+@media (forced-colors: active) { [aria-current="page"] { outline: 2px solid CanvasText; } }
