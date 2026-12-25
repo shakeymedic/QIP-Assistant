@@ -1,3 +1,5 @@
+import { AIM_PLACEHOLDER } from "./qi-constants.js";
+import { state } from "./state.js";
 // ==========================================================================
 // UTILITY FUNCTIONS
 // ==========================================================================
@@ -38,6 +40,7 @@ export function getProjectExportGaps(data) {
     return [
         ['problem', c.problem_desc],
         ['aim', c.aim || charter.aim],
+        ['aim figures (it still has [brackets])', !AIM_PLACEHOLDER.test(String(c.aim || charter.aim || '')) || !(c.aim || charter.aim)],
         ['outcome measure', c.outcome_measure],
         ['process measure', c.process_measure],
         ['balancing measure', c.balance_measure],
@@ -55,7 +58,7 @@ export function getProjectExportGaps(data) {
  * Capped at a whole word, because Windows and email refuse very long names.
  */
 export function exportFileName(title, kind) {
-    let base = String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'qip';
+    let base = String(title || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'qip';
     if (base.length > 48) base = base.slice(0, 49).replace(/_[^_]*$/, '').slice(0, 48);
     return kind ? `${base}_${kind}` : base;
 }
@@ -276,3 +279,17 @@ export function showInputModal(title, fields, onSubmit, submitLabel = 'Add') {
     }, 50);
 }
 window.showInputModal = showInputModal;
+
+
+// Who the project is by, for the exports: the team if there is one, else the
+// owner's name (an export of a new project used to name nobody, F11).
+export function projectAuthor(d) {
+    if (!d) return '';
+    const team = (Array.isArray(d.teamMembers) ? d.teamMembers : []).filter(m => m && String(m.name || '').trim());
+    if (team.length) return String(team[0].name).trim();
+    const owner = String((d.meta && typeof d.meta.owner === 'string' && d.meta.owner) || '').trim();
+    if (owner && !owner.includes('@')) return owner;
+    const me = state.currentUser;
+    if (me && !state.isReadOnly && me.displayName) return String(me.displayName).trim();
+    return '';
+}

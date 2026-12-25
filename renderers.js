@@ -1,5 +1,5 @@
 import { state, safeStorage, getDemoData } from "./state.js";
-import { escapeHtml, jsArg, showToast, autoResizeTextarea, formatDate } from "./utils.js";
+import { escapeHtml, jsArg, showToast, autoResizeTextarea, formatDate, projectAuthor } from "./utils.js";
 import { 
     renderChart, deleteDataPoint, downloadCSVTemplate, renderTools, 
     setToolMode, renderFullViewChart, makeDraggable, chartMode, toolMode
@@ -9,7 +9,7 @@ import {
 import { runFullAIAssessment, runSectionAI } from "./ai-review.js";
 import { renderGreenCalculator, calculateCarbonSavings } from "./green-calculator.js";
 import { renderSurveys } from "./surveys.js";
-import { primaryChartData, computeReadiness, baselineMedian, formatUkDate, withUnit, chooseBaseline, todayLocalIso, pdsaDecision, medianChange } from "./project-metrics.js";
+import { primaryChartData, computeReadiness, baselineMedian, formatUkDate, withUnit, chooseBaseline, todayLocalIso, pdsaDecision, medianChange, PDSA_DECISION_LABELS } from "./project-metrics.js";
 import { renderDataTable, refreshEntryForm } from "./data-entry.js";
 import { renderEMQIATForm, emqiatPlainText } from "./emqiat.js";
 import { assessEmqiat } from "./emqiat-shared.js";
@@ -3179,7 +3179,7 @@ export function renderFullProject() {
                 <h1 class="text-3xl font-bold">${escapeHtml(d.meta?.title || 'Untitled QIP')}</h1>
                 <p class="text-indigo-200 mt-2">Quality Improvement Project Report</p>
                 <div class="mt-4 flex flex-wrap gap-4 text-sm">
-                    ${team.length > 0 ? `<span><i data-lucide="user" class="w-4 h-4 inline mr-1"></i> ${escapeHtml(team[0].name)}</span>` : ''}
+                    ${projectAuthor(d) ? `<span><i data-lucide="user" class="w-4 h-4 inline mr-1"></i> ${escapeHtml(projectAuthor(d))}</span>` : ''}
                     <span><i data-lucide="calendar" class="w-4 h-4 inline mr-1"></i> ${new Date().toLocaleDateString('en-GB')}</span>
                     <span><i data-lucide="activity" class="w-4 h-4 inline mr-1"></i> ${(() => { const ms = fullViewMeasures(d); return `${ms.reduce((n, m) => n + m.chartData.length, 0)} data points${ms.length > 1 ? ` across ${ms.length} measures` : ''}`; })()}</span>
                     <span><i data-lucide="refresh-cw" class="w-4 h-4 inline mr-1"></i> ${pdsa.length} PDSA cycles</span>
@@ -3425,8 +3425,9 @@ export function renderFullProject() {
                                 <div class="border border-slate-200 rounded-lg overflow-hidden">
                                     <div class="bg-slate-50 px-4 py-2 border-b border-slate-200 flex justify-between items-center gap-3">
                                         <h4 class="font-bold text-slate-800">${escapeHtml(heading)}</h4>
-                                        <span class="text-xs text-slate-500 whitespace-nowrap">${escapeHtml([PDSA_STATUS_LABELS[p.status] || '', (p.startDate || p.start) ? formatUkDate(p.startDate || p.start) : ''].filter(Boolean).join(' \u00b7 '))}</span>
+                                        <span class="text-xs text-slate-500 whitespace-nowrap">${escapeHtml([PDSA_STATUS_LABELS[p.status] || '', (p.startDate || p.start) ? formatUkDate(p.startDate || p.start) : '', PDSA_DECISION_LABELS[pdsaDecision(p)] ? 'Decision: ' + PDSA_DECISION_LABELS[pdsaDecision(p)] : ''].filter(Boolean).join(' \u00b7 '))}</span>
                                     </div>
+                                    ${String(p.prediction || '').trim() ? `<div class="px-3 py-2 border-b border-slate-200 bg-white"><span class="text-[10px] font-bold text-slate-500 uppercase">Prediction</span> <span class="text-xs text-slate-600 whitespace-pre-line">${escapeHtml(p.prediction)}</span></div>` : ''}
                                     <div class="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 divide-slate-200">
                                         ${[['Plan', p.plan || p.desc, 'blue'], ['Do', p.do, 'amber'], ['Study', p.study, 'purple'], ['Act', p.act, 'emerald']].map(([label, text, col], k) => `
                                         <div class="p-3 bg-${col}-50/30 ${k % 2 === 0 ? 'sm:border-r' : ''} ${k < 2 ? 'sm:border-b' : ''} border-slate-200">
@@ -3447,7 +3448,7 @@ export function renderFullProject() {
                     </h2>
                     ${fullViewMeasures(d).map((m, i) => `
                         <div class="bg-slate-50 rounded-lg p-4 mb-4">
-                            ${fullViewMeasures(d).length > 1 ? `<div class="text-sm font-bold text-slate-700 mb-2">${escapeHtml(m.name || 'Measure ' + (i + 1))}</div>` : ''}
+                            ${fullViewMeasures(d).length > 1 ? `<h4 class="text-sm font-bold text-slate-700 mb-2">${escapeHtml(m.name || 'Measure ' + (i + 1))}</h4>` : ''}
                             <div class="relative h-[360px]"><canvas id="full-view-chart-canvas-${i}"></canvas></div>
                         </div>`).join('') || '<div class="bg-slate-50 rounded-lg p-6 text-sm text-slate-400 text-center mb-4">No data collected yet.</div>'}
                     ${c.results_analysis ? `
@@ -3458,13 +3459,18 @@ export function renderFullProject() {
                     ` : ''}
                 </section>
                 
-                ${c.lit_review ? `
+                ${(c.lit_review || (c.referencesList || []).some(r => r && (r.title || r.authors))) ? `
                     <section>
                         <h2 class="text-xl font-bold text-slate-800 mb-3 flex items-center gap-2">
                             <span class="w-8 h-8 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-sm">8</span>
                             Literature Review
                         </h2>
-                        <p class="text-slate-600 leading-relaxed whitespace-pre-line">${escapeHtml(c.lit_review)}</p>
+                        ${c.lit_review ? `<p class="text-slate-600 leading-relaxed whitespace-pre-line">${escapeHtml(c.lit_review)}</p>` : ''}
+                        ${(c.referencesList || []).some(r => r && (r.title || r.authors)) ? `
+                        <h4 class="font-bold text-slate-700 text-sm mt-4 mb-2">References</h4>
+                        <ol class="list-decimal pl-5 space-y-1.5 text-sm text-slate-600">
+                            ${(c.referencesList || []).filter(r => r && (r.title || r.authors)).map(r => `<li>${escapeHtml([r.authors, r.year ? (/[()]/.test(String(r.year)) ? String(r.year).trim() : '(' + String(r.year).trim() + ')') : '', r.title].filter(Boolean).join(' '))}${r.keyFinding ? `<span class="block text-xs text-slate-500">${escapeHtml(r.keyFinding)}</span>` : ''}</li>`).join('')}
+                        </ol>` : ''}
                     </section>
                 ` : ''}
                 

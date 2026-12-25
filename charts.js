@@ -1756,6 +1756,9 @@ export function downloadChartPNG() {
     const canvas = document.getElementById('mainChart');
     if (!canvas) { showToast("No chart to export.", "error"); return; }
     const d = state.projectData;
+    if (!(d?.chartData || []).some(p => p && p.date && p.value !== '' && p.value !== null && p.value !== undefined && !isNaN(Number(p.value)))) {
+        showToast("No data points to export yet. Add some on the Data page first.", "error"); return;
+    }
     const title = exportFileName(d?.meta?.title);
     const chartType = typeof chartMode !== 'undefined' ? chartMode : 'chart';
     chartImageBlob(blob => {

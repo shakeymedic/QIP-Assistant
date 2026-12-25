@@ -46,7 +46,7 @@ export function exportToKaizen() {
 function answerBox(typed, draft, reminder) {
     if (typed && String(typed).trim()) return `<div class="content-box" data-copy="${esc(typed)}">${nl2br(typed)}</div>`;
     if (draft && String(draft).trim()) {
-        return `<div class="content-box draft" data-copy="${esc(draft)}"><div class="flag no-copy">Draft from your project data — not yet written by you. Rewrite in your own words and fill in any [bracketed] parts before pasting.</div>${nl2br(draft)}</div>`;
+        return `<div class="content-box draft" data-copy="${esc(draft)}"><div class="flag no-copy print-keep">Draft from your project data — not yet written by you. Rewrite in your own words and fill in any [bracketed] parts before pasting.</div>${nl2br(draft)}</div>`;
     }
     return reminder === 'N/A' ? `<div class="content-box" data-copy="N/A">N/A</div>` : `<div class="content-box todo no-copy">${esc(reminder)}</div>`;
 }
@@ -74,7 +74,7 @@ function runKaizenExport() {
         const typed = (overview[k] || '').trim();
         const draft = (derivedOverview[k] || '').trim();
         if (typed) return `<p><strong>${l}:</strong> ${nl2br(typed)}</p>`;
-        if (draft) return `<p class="draft-inline"><strong>${l}:</strong> ${nl2br(draft)} <span class="flag-inline no-copy">(draft from project data)</span></p>`;
+        if (draft) return `<p class="draft-inline"><strong>${l}:</strong> ${nl2br(draft)} <span class="flag-inline no-copy print-keep">(draft from project data)</span></p>`;
         return `<p class="todo-inline"><strong>${l}:</strong> [To complete]</p>`;
     }).join('');
     const overviewBox = (ovTyped || hasProject)
@@ -146,6 +146,10 @@ function runKaizenExport() {
         @page :first { @top-left { content: none; } @top-right { content: none; } }
         @media print {
             .toolbar, .tip, .copy, .check, .no-copy { display: none !important; }
+            /* Drafts the app wrote stay marked on paper, so they cannot pass for
+               the trainee's own words (25 Dec 2026 review, F2). */
+            .flag.print-keep { display: block !important; }
+            .flag-inline.print-keep { display: inline !important; }
             html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             body { padding: 0; max-width: none; font-size: 10.5pt; line-height: 1.45; }
             h1 { font-size: 17pt; }
@@ -154,7 +158,7 @@ function runKaizenExport() {
             h3 { font-size: 10.5pt; margin: 10pt 0 4pt; break-after: avoid; page-break-after: avoid; }
             .hdr { font-size: 10.5pt; break-inside: avoid; }
             .content-box { font-size: 10.5pt; padding: 8pt 10pt; orphans: 3; widows: 3; }
-            .content-box.draft { background: #f8fafc; border-color: #e2e8f0; }
+            .content-box.draft { background: #fffbeb; border: 1.5pt dashed #d97706; }
             p { orphans: 3; widows: 3; }
             a { color: inherit; text-decoration: none; }
         }

@@ -1,4 +1,4 @@
-import { QI } from "./qi-constants.js";
+import { QI, AIM_PLACEHOLDER } from "./qi-constants.js";
 // project-metrics.js
 //
 // Pure, DOM-free calculations shared by the trainee dashboard, the QIP Lead /
@@ -22,7 +22,7 @@ export function computeReadiness(d) {
     const isHigher = d.meta?.trainingStage === 'higher';
     const criteria = [
         { label: 'Clear Problem Statement', met: !!c.problem_desc },
-        { label: 'SMART Aim', met: !!c.aim },
+        { label: 'SMART Aim', met: !!c.aim && !AIM_PLACEHOLDER.test(c.aim) },
         { label: 'Outcome, process and balancing measures', met: !!(c.outcome_measure && c.process_measure && c.balance_measure) },
         { label: 'Driver Diagram', met: (d.drivers?.primary?.length > 0) },
         { label: isHigher ? `${QI.PDSA_TYPICAL}+ PDSA cycles (iterative testing)` : '1+ PDSA cycle', met: isHigher ? pdsa.length >= QI.PDSA_TYPICAL : pdsa.length >= 1 },

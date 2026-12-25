@@ -31,3 +31,7 @@ export const QI = {
 };
 
 export const DATA_STORY = `Collect a little, often: one point a week (daily if the process is high volume), each from a small sample of ${QI.SAMPLE_PER_POINT} consecutive eligible patients, or every eligible patient if the EPR gives it for free. Aim for ${QI.BASELINE_MIN} to ${QI.BASELINE_TARGET} baseline points before your first change, then keep the same definition, sample and cadence throughout.`;
+
+// The bracketed reminders in a draft aim ("from [to be measured] to [target]
+// by [date]"). An aim that still has one is not finished (25 Dec 2026, F5).
+export const AIM_PLACEHOLDER = /\[(to be measured|baseline|measure|target|timeframe|date|setting)\]/i;

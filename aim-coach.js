@@ -7,7 +7,7 @@
 
 import { QI } from "./qi-constants.js";
 
-const PLACEHOLDER = /\[(to be measured|baseline|measure|target|timeframe|date|setting)\]/i;
+import { AIM_PLACEHOLDER as PLACEHOLDER } from "./qi-constants.js";
 const MONTHS = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b/i;
 
 function parseLocalDate(s) {

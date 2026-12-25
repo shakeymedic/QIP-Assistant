@@ -8,9 +8,9 @@
 import { state } from "./state.js";
 import { QI } from "./qi-constants.js";
 import { escapeHtml, formatDate } from "./utils.js";
-import { primaryChartData, allMeasurePoints, computeReadiness, chooseBaseline, baselineMedian, withUnit, pdsaDecision, reviewRequest, formatUkDate } from "./project-metrics.js";
+import { primaryChartData, allMeasurePoints, computeReadiness, chooseBaseline, baselineMedian, withUnit, pdsaDecision, reviewRequest, formatUkDate, PDSA_DECISION_LABELS } from "./project-metrics.js";
 
-const PLACEHOLDER = /\[(to be measured|baseline|measure|target|timeframe|date|setting)\]/i;
+import { AIM_PLACEHOLDER as PLACEHOLDER } from "./qi-constants.js";
 
 function daysUntil(iso) {
     if (!iso) return null;
@@ -94,7 +94,7 @@ export function attentionItems(d) {
 function cyclesSummary(d) {
     const ideas = Array.isArray(d.changeIdeas) ? d.changeIdeas : [];
     const rows = [];
-    ideas.forEach(ci => (ci.pdsaCycles || []).forEach(p => rows.push({ idea: ci.title || '', cycle: p.title || '', start: p.startDate || p.start || '', decision: p.actDecision || '', learning: p.study || '' })));
+    ideas.forEach(ci => (ci.pdsaCycles || []).forEach(p => rows.push({ idea: ci.title || '', cycle: p.title || '', start: p.startDate || p.start || '', decision: PDSA_DECISION_LABELS[pdsaDecision(p)] || '', learning: p.study || '' })));
     return rows;
 }
 
@@ -114,6 +114,7 @@ export function handoverNoteHtml(d) {
     const box = (v) => `<div class="box">${text(v)}</div>`;
     const cycles = cyclesSummary(d);
     const last = pts.length ? pts[pts.length - 1] : null;
+    const unit = ((Array.isArray(d.measures) && d.measures[0]) || {}).unit || '';
     return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>Handover note</title>
 <style>body{font-family:Arial,sans-serif;color:#1e293b;line-height:1.45;padding:32px;max-width:900px;margin:auto}h1{color:#2d2e83;margin:0 0 4px;font-size:24px}h2{color:#2d2e83;font-size:15px;margin:20px 0 6px}.sub{color:#64748b;font-size:13px;margin-bottom:16px}.box{background:#f8fafc;border:1px solid #cbd5e1;padding:10px;border-radius:4px;white-space:pre-wrap;font-size:13px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.muted{color:#94a3b8;font-style:italic}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left;vertical-align:top}th{background:#eef2ff}.print{display:block;margin:20px auto;padding:10px 18px;background:#2d2e83;color:#fff;border:0;border-radius:4px;cursor:pointer}.todo{border-left:4px solid #f59e0b;background:#fffbeb;padding:10px;font-size:13px}@media print{body{padding:0}.print{display:none}section{break-inside:avoid}}</style></head><body>
 <h1>Handover note: ${text(meta.title || 'Untitled QIP')}</h1>
@@ -127,7 +128,7 @@ ${section('Registration', box(c.ethics || ((c.hraChecklist || {}).q3 === 'yes' ?
 </div>
 ${section('Measures', `<div class="grid">${box('Outcome: ' + (c.outcome_measure || ''))}${box('Process: ' + (c.process_measure || ''))}${box('Balancing: ' + (c.balance_measure || ''))}${box('Operational definition: ' + (c.operational_definition || ''))}</div>`)}
 ${section('How the data are collected', box([plan.source && 'From: ' + plan.source, plan.collector && 'By: ' + plan.collector, plan.cadence && 'Every: ' + plan.cadence, plan.sample && 'Sample: ' + plan.sample, plan.start && 'Baseline from: ' + formatDate(plan.start)].filter(Boolean).join('\n')))}
-${section('Where the data stand', box(pts.length ? `${pts.length} points on the primary measure, last one ${formatDate(last.date)} (${last.value}). Baseline: ${baseline.count} points${med !== null ? ', median ' + med : ''}. ${c.results_analysis ? '\n\nInterpretation: ' + c.results_analysis : ''}` : ''))}
+${section('Where the data stand', box(pts.length ? `${pts.length} points on the primary measure, last one ${formatDate(last.date)} (${withUnit(last.value, unit)}). Baseline: ${baseline.count} points${med !== null ? ', median ' + withUnit(med, unit) : ''}. ${c.results_analysis ? '\n\nInterpretation: ' + c.results_analysis : ''}` : ''))}
 ${section('Changes tested', cycles.length ? `<table><tr><th>Change idea</th><th>Cycle</th><th>Started</th><th>Decision</th><th>What we learned</th></tr>${cycles.map(r => `<tr><td>${escapeHtml(r.idea)}</td><td>${escapeHtml(r.cycle)}</td><td>${escapeHtml(r.start ? formatDate(r.start) : '')}</td><td>${escapeHtml(r.decision)}</td><td>${escapeHtml(r.learning)}</td></tr>`).join('')}</table>` : box(''))}
 ${section('Who owns each change now', box(spread.maintenancePlan || c.sustainability))}
 ${section('What next', box([spread.spreadTimeline, spread.embeddingStrategy, c.next_pdp].filter(Boolean).join('\n\n')))}
