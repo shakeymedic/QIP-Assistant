@@ -1,0 +1,3 @@
+node_modules/
+*-debug.log
+tests/e2e/firestore.rules

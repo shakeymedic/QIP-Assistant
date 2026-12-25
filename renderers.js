@@ -761,7 +761,7 @@ export function renderChecklist() {
                     <div class="flex-1">
                         <label class="block text-xs font-semibold text-indigo-800 mb-1">Numeric Target — draws a dashed line on your run chart</label>
                         <div class="flex items-center gap-2">
-                            <input type="number" id="check-aim-target" aria-label="Numeric target" step="any" min="0" max="100"
+                            <input type="number" id="check-aim-target" aria-label="Numeric target" step="any" min="0"
                                 onchange="window.saveChecklistField('aim_target', this.value); if(window.renderChart) setTimeout(window.renderChart, 50);"
                                 value="${escapeHtml(String(c.aim_target || ''))}"
                                 class="w-28 p-1.5 border border-indigo-300 rounded text-sm bg-white focus:ring-2 focus:ring-indigo-400"

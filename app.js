@@ -91,7 +91,7 @@ function migrateProjectData(d) {
         const known = new Set(d.teamMembers.map(m => String(m?.name || '').trim().toLowerCase()).filter(Boolean));
         d.charter.team.filter(m => m && (m.name || m.role) && !known.has(String(m.name || '').trim().toLowerCase())).forEach((m, i) => {
             d.teamMembers.push({
-                id: `${Date.now()}${i}`, name: m.name || '', role: m.role || '', grade: '',
+                id: `charter-team-${i}`, name: m.name || '', role: m.role || '', grade: '',
                 responsibilities: m.timeCommitment ? `Time commitment: ${m.timeCommitment}` : '',
                 initials: (m.name || '').split(' ').map(w => w[0] || '').join('').substring(0, 3).toUpperCase()
             });
@@ -103,7 +103,7 @@ function migrateProjectData(d) {
         d.charter.milestones.forEach((ms, i) => {
             if (!ms || !ms.targetDate || !ms.phase) return;
             if (d.gantt.some(t => t && t.name === ms.phase)) return;
-            d.gantt.push({ id: `${Date.now().toString(36)}m${i}`, name: ms.phase, start: ms.targetDate, end: ms.targetDate, type: 'plan', owner: '', milestone: true, dependency: '' });
+            d.gantt.push({ id: `charter-milestone-${i}`, name: ms.phase, start: ms.targetDate, end: ms.targetDate, type: 'plan', owner: '', milestone: true, dependency: '' });
         });
         d.charter.milestonesMigrated = true;
     }
@@ -306,6 +306,12 @@ function stableJson(v) {
 
 function leaveProjectContext() {
     flushPendingSave();
+    // Saves still running belong to the project being left (see saveData), and
+    // an update held for it must not be applied to whatever opens next.
+    state._projectSession = (state._projectSession || 0) + 1;
+    heldUpdate = null;
+    applyHeldUpdate = null;
+    rerenderWhenIdle = false;
     state._serverBase = null;
     state._heldLists = false; // any kept offline stay in local storage for next time
     if (window.unsubscribeProject) { window.unsubscribeProject(); window.unsubscribeProject = null; }
@@ -1990,6 +1996,7 @@ window.saveDataDebounced = function() {
 // value), as are file pickers and tick boxes.
 const TYPING_SAVE_MS = 2000;
 let _typingTimer = null, _typingEl = null;
+let _heldRetryTimer = null;
 let _savesInFlight = 0; // saves sent to the database and not yet confirmed
 function isTypedSaveField(t) {
     if (!t || !t.matches || !t.matches('textarea[onchange], input[onchange]')) return false;
@@ -2272,10 +2279,18 @@ window.saveData = async function(skipHistory = false) {
         const ownerUid = (state.isSupervisorViewing && state.supervisorTargetUid)
             ? state.supervisorTargetUid
             : state.currentUser.uid;
+        let listsHeld = false; // lists kept on this device, not yet in the database
         // The owner's save never carries the supervisor's sign-off fields (see
         // withoutSupervisorFields); the merge leaves the saved ones as they are.
         const supervising = !!(state.isSupervisorViewing && state.supervisorTargetUid);
         const ref = doc(db, 'users/' + ownerUid + '/projects', state.currentProjectId);
+        // A save can outlast the project being open: on a slow connection the
+        // person may be in another project before it finishes. From here on it
+        // works only with this project's own copy (25 Dec 2026 recheck: the
+        // first project's data points used to land in the second one).
+        const session = state._projectSession;
+        const stillOpen = () => state._projectSession === session;
+        const heldKey = heldListKey();
         if (supervising) {
             await setDoc(ref, JSON.parse(JSON.stringify(state.projectData)), { merge: true });
         } else {
@@ -2313,9 +2328,11 @@ window.saveData = async function(skipHistory = false) {
                 // kept on this device (and in local storage) and merged the
                 // same way on reconnecting. Text boxes save as before.
                 const listKeys = sets.filter(([path, value]) => path.length === 1 && Array.isArray(value)).map(([path]) => path[0]);
+                const baseThen = { ...(state._serverBase || {}) };
                 let writeSets = sets, savedKeys = keys;
                 if (listKeys.length && navigator.onLine === false) {
-                    holdListsOffline(listKeys, clean);
+                    holdListsOffline(heldKey, listKeys, clean, baseThen);
+                    listsHeld = true;
                     writeSets = sets.filter(([path]) => !listKeys.includes(path[0]));
                     savedKeys = keys.filter(k => !listKeys.includes(k));
                     Object.keys(body).forEach(k => { if (listKeys.includes(k)) delete body[k]; });
@@ -2323,34 +2340,32 @@ window.saveData = async function(skipHistory = false) {
                 const fieldsFor = (extra) => [...writeSets.map(x => x[0]), ...dels, ...extra.map(k => [k])].map(path => new FieldPath(...path));
                 const sendingLists = listKeys.length && navigator.onLine !== false;
                 let merged = null;
-                let listsHeld = false;
                 if (sendingLists) listSavesRunning++;
                 try {
                     if (sendingLists) {
                         try {
-                            merged = await saveListsMerged(ref, body, listKeys, clean, fieldsFor);
+                            merged = await saveListsMerged(ref, body, listKeys, clean, fieldsFor, { stillOpen, heldKey, baseThen });
                         } catch (e) {
                             // The device says it is online but the database cannot
                             // be reached: keep the lists here, as when offline.
                             if (!['unavailable', 'deadline-exceeded', 'failed-precondition'].includes(e && e.code)) throw e;
-                            holdListsOffline(listKeys, clean);
+                            holdListsOffline(heldKey, listKeys, clean, baseThen);
                             listsHeld = true;
                             writeSets = sets.filter(([path]) => !listKeys.includes(path[0]));
                             savedKeys = keys.filter(k => !listKeys.includes(k));
                             Object.keys(body).forEach(k => { if (listKeys.includes(k)) delete body[k]; });
                             if (writeSets.length || dels.length) setDoc(ref, body, { mergeFields: fieldsFor([]) }).catch(() => {});
-                            setSaveStatus('offline');
                         }
                     } else if (writeSets.length || dels.length) {
                         await setDoc(ref, body, { mergeFields: fieldsFor([]) });
                     }
-                    if (state._serverBase) {
+                    if (state._serverBase && stillOpen()) {
                         savedKeys.forEach(k => { state._serverBase[k] = JSON.stringify(merged && k in merged ? merged[k] : clean[k]); });
                         if (merged && merged.pdsa) state._serverBase.pdsa = JSON.stringify(merged.pdsa);
                         dels.forEach(path => { if (path.length === 1) delete state._serverBase[path[0]]; });
                     }
-                    if (sendingLists && !listsHeld) clearHeldLists();
-                    if (merged && Object.keys(merged).length) applyMergedLists(merged);
+                    if (sendingLists && !listsHeld) clearHeldLists(heldKey);
+                    if (merged && Object.keys(merged).length && stillOpen()) applyMergedLists(merged);
                 } finally {
                     if (sendingLists) {
                         listSavesRunning--;
@@ -2363,7 +2378,15 @@ window.saveData = async function(skipHistory = false) {
         }
         
         const s = document.getElementById('save-status');
-        if(s) { 
+        if (listsHeld) {
+            // Not in the database yet, so never "Saved". If the device thinks it
+            // is online there is no "online" event to wait for: try again soon.
+            if (stillOpen()) {
+                setSaveStatus('offline');
+                clearTimeout(_heldRetryTimer);
+                if (navigator.onLine !== false) _heldRetryTimer = setTimeout(() => { if (stillOpen() && state._heldLists) window.saveData(true); }, 20000);
+            }
+        } else if(s) { 
             // Record save time and show persistent indicator. Something typed
             // since this save started is still waiting, so stay on "Saving…".
             window._lastSavedAt = Date.now();
@@ -2435,7 +2458,9 @@ window.saveSupervisorAssessment = async function(keys) {
                 // Which parts does this save depend on? A sign-off or revoke
                 // depends on the sign-off state; comments depend on the comments.
                 const watch = fields.some(k => SIGNOFF_KEYS.includes(k)) ? [...SIGNOFF_KEYS, 'supervisorComments'] : ['supervisorComments'];
-                const moved = watch.filter(k => String(server[k] ?? '') !== String(base[k] ?? ''));
+                // A field the project never had (an imported or older one) counts
+                // the same as a blank or "no": nobody has changed it.
+                const moved = watch.filter(k => String(server[k] || '') !== String(base[k] || ''));
                 if (moved.length) { conflict = { server, moved }; return; }
             }
             const update = {};
@@ -2607,28 +2632,29 @@ function keepSupervisorFields(from, to) {
 // other's work (a whole-document save used to wipe the other device's edit).
 // ── Lists saved without wiping another device's additions (C1) ──────────────
 const heldListKey = () => state.currentUser && state.currentProjectId ? `qip_offline_lists_${state.currentUser.uid}_${state.currentProjectId}` : null;
-function heldListsStash() {
-    const key = heldListKey();
+// Every project of this account with lists still waiting on this device.
+function heldListKeysFor(uid) {
+    try { return Object.keys(localStorage).filter(k => uid && k.startsWith(`qip_offline_lists_${uid}_`)); } catch (e) { return []; }
+}
+function heldListsStash(key = heldListKey()) {
     if (!key) return null;
     try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
 }
-function holdListsOffline(listKeys, clean) {
-    const key = heldListKey();
+function holdListsOffline(key, listKeys, clean, base) {
     if (!key) return;
-    const stash = heldListsStash() || { sections: {}, base: {} };
+    const stash = heldListsStash(key) || { sections: {}, base: {} };
     listKeys.forEach(k => {
         stash.sections[k] = clean[k];
         // The database's copy as this device last knew it: kept from the
         // first offline edit, so the merge on reconnecting knows what changed.
-        if (!(k in stash.base)) stash.base[k] = state._serverBase && state._serverBase[k] !== undefined ? JSON.parse(state._serverBase[k]) : null;
+        if (!(k in stash.base)) stash.base[k] = base && base[k] !== undefined ? JSON.parse(base[k]) : null;
     });
     try { localStorage.setItem(key, JSON.stringify(stash)); } catch (e) { /* storage full: still held in memory */ }
-    state._heldLists = true;
+    if (key === heldListKey()) state._heldLists = true;
 }
-function clearHeldLists() {
-    const key = heldListKey();
+function clearHeldLists(key) {
     if (key) { try { localStorage.removeItem(key); } catch (e) { /* ignore */ } }
-    state._heldLists = false;
+    if (key === heldListKey()) state._heldLists = false;
 }
 // Runs the list part of a save as a transaction: reads the database's copy,
 // and where another device has changed a list since this one last saw it,
@@ -2651,22 +2677,26 @@ function isOwnListEcho(doc) {
     const sup = a => SUPERVISOR_ASSESSMENT_FIELDS.map(f => (a && typeof a === 'object' ? a[f] : undefined));
     return stableJson(sup(data.assessment)) === stableJson(sup(state.projectData.assessment));
 }
-function saveListsMerged(ref, body, listKeys, clean, fieldsFor) {
-    const run = listSaveQueue.then(() => saveListsMergedNow(ref, body, listKeys, clean, fieldsFor));
+function saveListsMerged(ref, body, listKeys, clean, fieldsFor, at) {
+    const run = listSaveQueue.then(() => saveListsMergedNow(ref, body, listKeys, clean, fieldsFor, at));
     listSaveQueue = run.catch(() => {});
     return run;
 }
-async function saveListsMergedNow(ref, body, listKeys, clean, fieldsFor) {
+// `at`: what was true when the save was asked for. If the project has been left
+// since, the screen holds something else, so the copy taken then is used.
+async function saveListsMergedNow(ref, body, listKeys, clean, fieldsFor, at) {
     let mergedOut = {};
+    const open = at.stillOpen();
     // What is on screen now, which may already include an earlier merge.
-    const now = withoutSupervisorFields(state.projectData) || {};
+    const now = open ? withoutSupervisorFields(state.projectData) || {} : clean;
+    const known = open ? state._serverBase : at.baseThen;
     // The database's copy as this device last knew it, taken now: an update
     // arriving while the transaction runs must not move it, or a retry would
     // take the other device's addition as already known and write over it.
-    const stash = heldListsStash();
+    const stash = heldListsStash(at.heldKey);
     const bases = {};
     listKeys.forEach(k => {
-        const baseJson = stash && stash.base && k in stash.base ? JSON.stringify(stash.base[k]) : (state._serverBase ? state._serverBase[k] : undefined);
+        const baseJson = stash && stash.base && k in stash.base ? JSON.stringify(stash.base[k]) : (known ? known[k] : undefined);
         bases[k] = baseJson === undefined ? undefined : JSON.parse(baseJson);
     });
     await runTransaction(db, async (tx) => {
@@ -3871,6 +3901,12 @@ window.createNewProject = async () => {
             titleInput.focus();
             return;
         }
+        // A new project needs an answer from the database. Offline there is none,
+        // so nothing appeared to happen and people made the project twice.
+        if (navigator.onLine === false) {
+            showToast('You are offline, so a new project cannot be created yet. Your title is still here: try again when you have a connection.', 'error');
+            return;
+        }
         creating = true;
         titleInput.onkeydown = null;
         modal.classList.add('hidden');
@@ -4241,10 +4277,17 @@ function initAuthHandlers() {
                 // Changes not yet sent are given a few seconds to reach the
                 // database; if they cannot (offline), ask before throwing them away.
                 if (db && !state.isDemoMode) {
-                    const sent = await Promise.race([
-                        waitForPendingWrites(db).then(() => true).catch(() => true),
-                        new Promise(r => setTimeout(() => r(false), 4000))
-                    ]);
+                    // Send what is still waiting on the typing pause, then wait
+                    // for every save, list saves included (those are
+                    // transactions, which waitForPendingWrites does not see).
+                    flushPendingSave();
+                    const giveUp = Date.now() + 4000;
+                    const allSent = async () => {
+                        while (_savesInFlight > 0 && Date.now() < giveUp) await new Promise(r => setTimeout(r, 50));
+                        await waitForPendingWrites(db).catch(() => {});
+                        return _savesInFlight === 0 && !heldListKeysFor(state.currentUser?.uid).length;
+                    };
+                    const sent = await Promise.race([allSent(), new Promise(r => setTimeout(() => r(false), 4500))]);
                     if (!sent) {
                         // Cancel leaves this waiting for ever, which simply means: not signed out.
                         await new Promise(r => window.showConfirmDialog(
@@ -4256,6 +4299,7 @@ function initAuthHandlers() {
                 // The offline copy of every project this browser opened, and the
                 // AI key, are removed (25 Dec 2026 review, D6).
                 try { safeStorage.remove('rcem_qip_ai_key'); state.aiKey = null; } catch (e) { /* ignore */ }
+                heldListKeysFor(state.currentUser?.uid).forEach(k => safeStorage.remove(k));
                 if (db) {
                     try { await terminate(db); await clearIndexedDbPersistence(db); }
                     catch (e) { console.warn('[Sign out] offline copy not cleared (another tab may be open):', e); }

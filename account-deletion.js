@@ -30,7 +30,7 @@ export function signedInRecently(user, now = Date.now()) {
 
 const emailsOf = (list) => (Array.isArray(list) ? list : [])
     .map(x => (typeof x === 'string' ? x : x && x.email) || '')
-    .filter(Boolean);
+    .filter(e => e && !String(e).includes('/')); // no invite can exist for an address with a slash in it
 
 async function deleteEverything(user) {
     const uid = user.uid;
@@ -40,10 +40,14 @@ async function deleteEverything(user) {
     const projects = await getDocs(collection(db, 'users', uid, 'projects'));
     for (const p of projects.docs) {
         const d = p.data() || {};
-        for (const email of emailsOf(d.supervisors)) await deleteInvite(db, SUPERVISOR_INVITES, email, uid, p.id);
-        for (const email of emailsOf(d.qipLeads)) await deleteInvite(db, LEAD_INVITES, email, uid, p.id);
+        for (const email of emailsOf(d.supervisors)) if (!(await deleteInvite(db, SUPERVISOR_INVITES, email, uid, p.id))) failed.push('an invite');
+        for (const email of emailsOf(d.qipLeads)) if (!(await deleteInvite(db, LEAD_INVITES, email, uid, p.id))) failed.push('an invite');
+        if (failed.length) return failed; // keep the project: its lists say which invites are left
         await tryDelete('a project', () => deleteDoc(p.ref));
     }
+    // Something of theirs is still there: stop while they can still sign in and
+    // try again, rather than leave it behind with nobody able to remove it.
+    if (failed.length) return failed;
     for (const role of ['supervisor', 'qip_lead']) {
         await tryDelete('a role request', () => deleteDoc(doc(db, 'roleRequests', `${uid}_${role}`)));
     }
@@ -65,7 +69,11 @@ async function runDeletion() {
     showToast('Deleting your account…', 'info');
     let failed;
     try {
+        // The open project is closed first, or its own deletion would be
+        // announced as "deleted on another device".
+        if (state.projectData || state.currentProjectId) window.returnToProjects();
         failed = await deleteEverything(user);
+        if (failed.length) throw new Error('Not removed: ' + failed.join(', '));
         await deleteUser(user);
     } catch (e) {
         console.warn('[Delete account]', e);
@@ -75,7 +83,6 @@ async function runDeletion() {
         showToast(msg, 'error');
         return;
     }
-    if (failed && failed.length) console.warn('[Delete account] not removed:', failed);
     try { localStorage.clear(); } catch (e) { /* storage blocked */ }
     try {
         const { terminate, clearIndexedDbPersistence } = await import("https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js");

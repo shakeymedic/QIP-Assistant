@@ -11,7 +11,7 @@
 
 import { state } from "./state.js";
 import { escapeHtml, showToast } from "./utils.js";
-import { normaliseDateInput, parseNumericInput, parseTabularData, formatUkDate, withUnit, todayLocalIso } from "./project-metrics.js";
+import { normaliseDateInput, parseNumericInput, parseTabularData, formatUkDate, withUnit, todayLocalIso, newRowsOnly } from "./project-metrics.js";
 
 const STANDARD_PHASES = ['Baseline', 'PDSA 1', 'PDSA 2', 'PDSA 3', 'PDSA 4', 'PDSA 5', 'PDSA 6', 'Sustain'];
 const TABLE_PAGE = 12;
@@ -255,18 +255,13 @@ export function previewPastedData() {
         return;
     }
     const res = parseTabularData(text, { percent: activeIsPercent() });
-    const existing = new Set(points().map(p => `${p.date}|${Number(p.value)}`));
-    const seenInPaste = new Set();
-    const fresh = [];
-    let dupes = 0;
-    res.rows.forEach(r => {
+    const usable = res.rows.filter(r => {
         const rangeMsg = impossibleValueMessage(Number(r.value));
-        if (rangeMsg) { res.errors.push(`${formatUkDate(r.date)}: ${r.value} is outside 0–100 for a percentage`); return; }
-        const key = `${r.date}|${r.value}`;
-        if (existing.has(key) || seenInPaste.has(key)) { dupes++; return; }
-        seenInPaste.add(key);
-        fresh.push(r);
+        if (rangeMsg) { res.errors.push(`${formatUkDate(r.date)}: ${r.value} is outside 0–100 for a percentage`); return false; }
+        return true;
     });
+    const fresh = newRowsOnly(usable, points());
+    const dupes = usable.length - fresh.length;
     pastePreview = { rows: fresh };
 
     const unit = activeUnit();
@@ -291,7 +286,7 @@ export function previewPastedData() {
                 </tbody>
             </table>
             ${sorted.length > shown.length ? `<p class="text-slate-400 mt-1">…and ${sorted.length - shown.length} more</p>` : ''}` : ''}
-            ${dupes ? `<p class="text-slate-500 mt-2">${dupes} row${dupes !== 1 ? 's' : ''} skipped — already in your data (same date and value).</p>` : ''}
+            ${dupes ? `<p class="text-slate-500 mt-2">${dupes} row${dupes !== 1 ? 's' : ''} skipped because the same date and value is already in your data.</p>` : ''}
             ${res.errors.length ? `
             <div class="mt-2 text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
                 <p class="font-bold">${res.errors.length} row${res.errors.length !== 1 ? 's' : ''} couldn't be read and will be left out:</p>
