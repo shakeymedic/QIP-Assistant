@@ -694,7 +694,7 @@ function tabTools() {
         },
         {
             icon: 'activity', color: 'indigo', name: 'SPC Chart (Statistical Process Control)',
-            what: 'A run chart with statistically calculated control limits (UCL/LCL, ±3σ). The app checks four standard SPC signals: a point outside limits, ' + QI.SPC_RUN + ' points on one side of the mean, 2 of 3 points beyond 2σ on the same side, and a moving range greater than 3.27 × the average moving range.',
+            what: 'A run chart with statistically calculated control limits (UCL/LCL, ±3σ). The app checks the NHS England Making Data Count signals: a point outside limits, ' + QI.SPC_RUN + ' points on one side of the mean, ' + QI.SPC_TREND + ' points all rising or all falling, and 2 of 3 points beyond 2σ on the same side; it also flags a moving range greater than 3.27 × the average moving range.',
             when: 'When you have ' + QI.SPC_MIN + ' to 20 or more data points and want to show statistical evidence of a change. Limits calculated across all your points will blur a real improvement; the run chart is enough for most first projects.',
             nav: 'Data → Chart type → SPC',
             tips: 'Annotated run or SPC charts are the strongest evidence of improvement. SPC charts are particularly persuasive. Aim for data collected at regular intervals throughout your project and investigate every special-cause signal in context.'
@@ -785,13 +785,15 @@ function tabCharts() {
         bullets('indigo', [
             'One point outside the upper or lower control limit',
             QI.SPC_RUN + ' consecutive points on one side of the mean',
+            QI.SPC_TREND + ' consecutive points all rising or all falling',
             '2 of 3 consecutive points beyond 2 sigma on the same side',
             'A moving range larger than 3.27 × the average moving range'
         ]) + '</div>' +
         '<div>' +
         '<div class="font-semibold text-xs text-slate-700 mb-1">Good practice</div>' +
         bullets('indigo', [
-            'Wait for about ' + QI.SPC_MIN + ' points before trusting the limits; they are provisional below that',
+            'Wait for about ' + QI.SPC_MIN + ' points before trusting the limits; they are provisional below that (the chart says so)',
+            'The SPC signals are NHS England\'s Making Data Count rules (shift and trend at ' + QI.SPC_RUN + ' points, as in the NHS-R tools). The run chart uses the IHI and RCEM QI guide rules (shift 6, trend 5); NHS England\'s QSIR run-chart guide uses 7 for both. Decide which set you use before you look at the data, and say which in your write-up',
             'Freeze the limits on the baseline so a real improvement shows as points beyond them; the app does this once you have ' + QI.BASELINE_MIN + ' baseline points',
             'For a percentage from a varying denominator, a p-chart is more exact; the XmR chart is a reasonable general-purpose approximation and is what the app draws',
             'Investigate every signal in context; a signal in the wrong direction is as important as one in the right direction'
@@ -1401,7 +1403,7 @@ function tabGlossary() {
         ['Balancing Measure', 'A metric that monitors unintended consequences of your change. Answers: "What might get worse as a result of our improvement?" e.g. If you improve sepsis treatment time, does overall triage throughput decrease?'],
         ['Caldicott Principles', 'The eight principles governing use of confidential patient information in the NHS (National Data Guardian, 2020 revision). For a QIP: no identifiers in project tools, minimum necessary data, and tell patients how information is used.'],
         ['Change Idea', 'A specific intervention to be tested through a PDSA cycle. Linked to a secondary driver in the driver diagram. Multiple change ideas can be tested within one project, each with their own iterative cycles.'],
-        ['Control Chart (SPC Chart)', 'A run chart with statistically calculated upper and lower control limits (UCL/LCL at ±3σ). The app checks four special-cause rules: a point outside limits, ' + QI.SPC_RUN + ' points on one side of the mean, 2 of 3 consecutive points beyond 2σ on the same side, and a moving range greater than 3.27 × the average moving range.'],
+        ['Control Chart (SPC Chart)', 'A run chart with statistically calculated upper and lower control limits (UCL/LCL at ±3σ). The app checks the NHS England Making Data Count rules: a point outside limits, ' + QI.SPC_RUN + ' points on one side of the mean, ' + QI.SPC_TREND + ' points all rising or all falling, and 2 of 3 consecutive points beyond 2σ on the same side, plus a moving range greater than 3.27 × the average moving range.'],
         ['Driver Diagram', 'A visual map connecting the project Aim to Primary Drivers (main categories), Secondary Drivers (specific contributing factors), and Change Ideas (interventions). The backbone of any well-structured QIP.'],
         ['FMEA', 'Failure Mode and Effects Analysis. A proactive risk assessment tool identifying what could go wrong with a proposed change, scored by Likelihood × Severity × Detectability to produce a Risk Priority Number (RPN).'],
         ['Fishbone Diagram', 'Also called an Ishikawa or cause-and-effect diagram. Organises potential root causes into categories (in this app: Patient, Staff, Equipment, Process, Environment, Management) to identify why a problem exists.'],

@@ -141,12 +141,43 @@ test('control chart: a point beyond a limit is flagged; limits can come from the
     assert.equal(s.flags[0].includes('ooc'), false);
 });
 
-test('control chart: 8 in a row on one side of the mean is a run, 7 is not', () => {
+test('control chart (Making Data Count): 7 in a row on one side of the mean is a shift, 6 is not', () => {
     const base = [11, 9, 11, 9, 11, 9];                      // mean 10, last point below
+    const six = spcCalc([...base, 11, 11, 11, 11, 11, 11], { limitFrom: base });
+    assert.equal(six.flags.some(f => f.includes('run')), false);
     const seven = spcCalc([...base, 11, 11, 11, 11, 11, 11, 11], { limitFrom: base });
-    assert.equal(seven.flags.some(f => f.includes('run')), false);
-    const eight = spcCalc([...base, 11, 11, 11, 11, 11, 11, 11, 11], { limitFrom: base });
-    assert.equal(eight.flags.filter(f => f.includes('run')).length, 8);
+    assert.equal(seven.flags.filter(f => f.includes('run')).length, 7);
+});
+
+test('control chart (Making Data Count): 7 points all rising is a trend, 6 is not; a repeat breaks it', () => {
+    const base = [4, 6, 4, 6, 4, 6];                         // mean 5
+    const six = spcCalc([...base, 4.2, 4.4, 4.6, 4.8, 5.0, 4.0], { limitFrom: base });
+    assert.equal(six.flags.some(f => f.includes('trend')), false);
+    const seven = spcCalc([...base, 4.2, 4.4, 4.6, 4.8, 5.0, 5.2, 5.4], { limitFrom: base });
+    assert.equal(seven.flags.filter(f => f.includes('trend')).length, 7);
+    const repeat = spcCalc([...base, 4.2, 4.4, 4.6, 4.6, 4.8, 5.0, 5.2], { limitFrom: base });
+    assert.equal(repeat.flags.some(f => f.includes('trend')), false);
+});
+
+test('baseline: points tagged "Baseline" after the first PDSA cycle are left out', () => {
+    const pts = [];
+    for (let i = 0; i < 12; i++) pts.push({ date: `2026-01-${String(i + 1).padStart(2, '0')}`, value: 38 + (i % 5), grade: 'Baseline' });
+    for (let i = 0; i < 12; i++) pts.push({ date: `2026-02-${String(i + 1).padStart(2, '0')}`, value: 78 + (i % 5), grade: 'Baseline' });
+    const b = chooseBaseline(pts, [{ startDate: '2026-01-20' }]);
+    assert.equal(b.count, 12);
+    assert.equal(b.leftOut, 12);
+    assert.equal(b.lastIndex, 11);
+    assert.equal(median(b.values), 39.5);   // not (42 + 78) / 2 = 60
+});
+
+test('baseline: with one point before the first PDSA cycle, only that point is used (never later ones)', () => {
+    const pts = [{ date: '2026-01-01', value: 50 }, ...Array.from({ length: 17 }, (_, i) => ({ date: `2026-02-${String(i + 1).padStart(2, '0')}`, value: 80 }))];
+    const b = chooseBaseline(pts, [{ startDate: '2026-01-15' }]);
+    assert.equal(b.source, 'pre-pdsa');
+    assert.deepEqual(b.values, [50]);
+    assert.equal(b.weak, true);
+    const none = chooseBaseline(pts, [{ startDate: '2025-12-01' }]);
+    assert.equal(none.afterChange, true);
 });
 
 test('control chart: two of three points beyond two sigma on the same side', () => {

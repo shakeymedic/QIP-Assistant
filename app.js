@@ -32,7 +32,7 @@ import { mergeChanges } from "./merge.js";
 import { showPageBanner } from "./page-banners.js";
 import "./raci.js"; // RACI chart on Team & Leadership
 import "./step-helpers.js"; // one-tap starters: timeline draft, survey templates, team roles, stakeholders, actions
-import { impossibleValueMessage, unusualPointMessage } from "./data-entry.js";
+import { impossibleValueMessage, unusualPointMessage, readMeasureValue } from "./data-entry.js";
 import { SUPERVISOR_INVITES, LEAD_INVITES, readInvites, writeInvite, deleteInvite, stillListed, syncProjectInvites } from "./invites.js";
 
 import { renderSurveys, addSurvey, deleteSurvey, importSurveyCSV, updateSurveySummary, updateSurveyTitle, aiAnalyseSurvey } from "./surveys.js";
@@ -141,6 +141,12 @@ function migrateProjectData(d) {
     }
     // Keep d.chartData / d.chartSettings as live references to the active
     // measure so all existing chart/QIAT/report code keeps working unmodified.
+    // The tab open on this device wins over whatever another device last had
+    // open (activeMeasureId is no longer saved; older projects still hold one).
+    try {
+        const mine = state.currentProjectId ? localStorage.getItem('qip_active_measure_' + state.currentProjectId) : null;
+        if (mine && d.measures.find(m => m.id === mine)) d.activeMeasureId = mine;
+    } catch (e) { /* private mode */ }
     if (!d.activeMeasureId || !d.measures.find(m => m.id === d.activeMeasureId)) {
         d.activeMeasureId = d.measures[0].id;
     }
@@ -289,6 +295,7 @@ function stableJson(v) {
 function leaveProjectContext() {
     flushPendingSave();
     state._serverBase = null;
+    state._heldLists = false; // any kept offline stay in local storage for next time
     if (window.unsubscribeProject) { window.unsubscribeProject(); window.unsubscribeProject = null; }
     state.currentProjectId = null;
     state.projectData = null;
@@ -2278,11 +2285,60 @@ window.saveData = async function(skipHistory = false) {
                 };
                 sets.forEach(([path, value]) => put(path, value));
                 dels.forEach(path => put(path, deleteField()));
-                const fields = [...sets.map(x => x[0]), ...dels].map(path => new FieldPath(...path));
-                await setDoc(ref, body, { mergeFields: fields });
-                if (state._serverBase) {
-                    keys.forEach(k => { state._serverBase[k] = JSON.stringify(clean[k]); });
-                    dels.forEach(path => { if (path.length === 1) delete state._serverBase[path[0]]; });
+                // Lists (data points, PDSA cycles, stakeholders...) are saved
+                // as one piece. Writing this screen's copy as it stands wiped
+                // whatever another device had added to the same list meanwhile,
+                // and an offline device did the same when it reconnected
+                // (25 Dec 2026 review, C1). So: online, the list is merged with
+                // the database's copy inside a transaction; offline, lists are
+                // kept on this device (and in local storage) and merged the
+                // same way on reconnecting. Text boxes save as before.
+                const listKeys = sets.filter(([path, value]) => path.length === 1 && Array.isArray(value)).map(([path]) => path[0]);
+                let writeSets = sets, savedKeys = keys;
+                if (listKeys.length && navigator.onLine === false) {
+                    holdListsOffline(listKeys, clean);
+                    writeSets = sets.filter(([path]) => !listKeys.includes(path[0]));
+                    savedKeys = keys.filter(k => !listKeys.includes(k));
+                    Object.keys(body).forEach(k => { if (listKeys.includes(k)) delete body[k]; });
+                }
+                const fieldsFor = (extra) => [...writeSets.map(x => x[0]), ...dels, ...extra.map(k => [k])].map(path => new FieldPath(...path));
+                const sendingLists = listKeys.length && navigator.onLine !== false;
+                let merged = null;
+                let listsHeld = false;
+                if (sendingLists) listSavesRunning++;
+                try {
+                    if (sendingLists) {
+                        try {
+                            merged = await saveListsMerged(ref, body, listKeys, clean, fieldsFor);
+                        } catch (e) {
+                            // The device says it is online but the database cannot
+                            // be reached: keep the lists here, as when offline.
+                            if (!['unavailable', 'deadline-exceeded', 'failed-precondition'].includes(e && e.code)) throw e;
+                            holdListsOffline(listKeys, clean);
+                            listsHeld = true;
+                            writeSets = sets.filter(([path]) => !listKeys.includes(path[0]));
+                            savedKeys = keys.filter(k => !listKeys.includes(k));
+                            Object.keys(body).forEach(k => { if (listKeys.includes(k)) delete body[k]; });
+                            if (writeSets.length || dels.length) setDoc(ref, body, { mergeFields: fieldsFor([]) }).catch(() => {});
+                            setSaveStatus('offline');
+                        }
+                    } else if (writeSets.length || dels.length) {
+                        await setDoc(ref, body, { mergeFields: fieldsFor([]) });
+                    }
+                    if (state._serverBase) {
+                        savedKeys.forEach(k => { state._serverBase[k] = JSON.stringify(merged && k in merged ? merged[k] : clean[k]); });
+                        if (merged && merged.pdsa) state._serverBase.pdsa = JSON.stringify(merged.pdsa);
+                        dels.forEach(path => { if (path.length === 1) delete state._serverBase[path[0]]; });
+                    }
+                    if (sendingLists && !listsHeld) clearHeldLists();
+                    if (merged && Object.keys(merged).length) applyMergedLists(merged);
+                } finally {
+                    if (sendingLists) {
+                        listSavesRunning--;
+                        // An update that came in while the list was being saved
+                        // is looked at now that this device knows what it wrote.
+                        if (!listSavesRunning && heldUpdate && applyHeldUpdate) { const d = heldUpdate; heldUpdate = null; setTimeout(() => applyHeldUpdate(d), 0); }
+                    }
                 }
             }
         }
@@ -2455,7 +2511,7 @@ window.quickAddDataPoint = async function(confirmed) {
     const valEl = document.getElementById('quick-add-value');
     const phaseEl = document.getElementById('quick-add-phase');
     const date = normaliseDateInput(dateEl?.value);
-    const value = parseNumericInput(valEl?.value);
+    const value = readMeasureValue(valEl?.value);
     if (!date || isNaN(value)) {
         showToast('Please enter a date and a number', 'error');
         return;
@@ -2493,10 +2549,13 @@ window.quickAddDataPoint = async function(confirmed) {
 // can never wipe (or fake) a sign-off. firestore.rules enforces the same.
 const SUPERVISOR_ASSESSMENT_FIELDS = ['supervisorComments', 'signedOff', 'signedOffBy', 'signedOffByUid', 'signedOffByEmail', 'signedOffGmc', 'signedOffDate', 'lastSupervisorActivityAt'];
 function withoutSupervisorFields(data) {
-    if (!data || !data.assessment || typeof data.assessment !== 'object') return data;
-    const assessment = { ...data.assessment };
+    if (!data) return data;
+    // Which measure tab is open is this device's choice, never saved (C5).
+    const { activeMeasureId, ...rest } = data;
+    if (!rest.assessment || typeof rest.assessment !== 'object') return rest;
+    const assessment = { ...rest.assessment };
     SUPERVISOR_ASSESSMENT_FIELDS.forEach(k => delete assessment[k]);
-    return { ...data, assessment };
+    return { ...rest, assessment };
 }
 // Copies the sign-off fields from `from` (what is on screen now) into `to`.
 // Who can see a project (supervisors, QIP Leads, department, hide-from-lead,
@@ -2527,6 +2586,125 @@ function keepSupervisorFields(from, to) {
 // field. The owner's save sends only the fields that differ from it, so two
 // devices editing different parts of a project at once don't overwrite each
 // other's work (a whole-document save used to wipe the other device's edit).
+// ── Lists saved without wiping another device's additions (C1) ──────────────
+const heldListKey = () => state.currentUser && state.currentProjectId ? `qip_offline_lists_${state.currentUser.uid}_${state.currentProjectId}` : null;
+function heldListsStash() {
+    const key = heldListKey();
+    if (!key) return null;
+    try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
+}
+function holdListsOffline(listKeys, clean) {
+    const key = heldListKey();
+    if (!key) return;
+    const stash = heldListsStash() || { sections: {}, base: {} };
+    listKeys.forEach(k => {
+        stash.sections[k] = clean[k];
+        // The database's copy as this device last knew it: kept from the
+        // first offline edit, so the merge on reconnecting knows what changed.
+        if (!(k in stash.base)) stash.base[k] = state._serverBase && state._serverBase[k] !== undefined ? JSON.parse(state._serverBase[k]) : null;
+    });
+    try { localStorage.setItem(key, JSON.stringify(stash)); } catch (e) { /* storage full: still held in memory */ }
+    state._heldLists = true;
+}
+function clearHeldLists() {
+    const key = heldListKey();
+    if (key) { try { localStorage.removeItem(key); } catch (e) { /* ignore */ } }
+    state._heldLists = false;
+}
+// Runs the list part of a save as a transaction: reads the database's copy,
+// and where another device has changed a list since this one last saw it,
+// combines the two (merge.js) before writing. Returns the combined lists.
+// One list save at a time: two at once (say, the reconnect save and a save
+// for an edit) each read the database and the second wrote back its own,
+// older copy over the first one's merge.
+let listSaveQueue = Promise.resolve();
+let listSavesRunning = 0;
+// True when an update holds nothing this device did not already know it had
+// written: the echo of its own list save. A transaction's write does not come
+// back marked as this device's own, so without this it would replace the
+// project on screen and lose anything changed since.
+function isOwnListEcho(doc) {
+    if (!state._serverBase || !state.projectData) return false;
+    const data = doc.data() || {};
+    const clean = withoutSupervisorFields(data) || {};
+    const keys = new Set([...Object.keys(clean), ...Object.keys(state._serverBase)]);
+    for (const k of keys) if (JSON.stringify(clean[k]) !== state._serverBase[k] && stableJson(clean[k]) !== stableJson(state._serverBase[k] === undefined ? undefined : JSON.parse(state._serverBase[k]))) return false;
+    const sup = a => SUPERVISOR_ASSESSMENT_FIELDS.map(f => (a && typeof a === 'object' ? a[f] : undefined));
+    return stableJson(sup(data.assessment)) === stableJson(sup(state.projectData.assessment));
+}
+function saveListsMerged(ref, body, listKeys, clean, fieldsFor) {
+    const run = listSaveQueue.then(() => saveListsMergedNow(ref, body, listKeys, clean, fieldsFor));
+    listSaveQueue = run.catch(() => {});
+    return run;
+}
+async function saveListsMergedNow(ref, body, listKeys, clean, fieldsFor) {
+    let mergedOut = {};
+    // What is on screen now, which may already include an earlier merge.
+    const now = withoutSupervisorFields(state.projectData) || {};
+    // The database's copy as this device last knew it, taken now: an update
+    // arriving while the transaction runs must not move it, or a retry would
+    // take the other device's addition as already known and write over it.
+    const stash = heldListsStash();
+    const bases = {};
+    listKeys.forEach(k => {
+        const baseJson = stash && stash.base && k in stash.base ? JSON.stringify(stash.base[k]) : (state._serverBase ? state._serverBase[k] : undefined);
+        bases[k] = baseJson === undefined ? undefined : JSON.parse(baseJson);
+    });
+    await runTransaction(db, async (tx) => {
+        mergedOut = {};
+        const snap = await tx.get(ref);
+        const server = snap.exists() ? (snap.data() || {}) : {};
+        const out = { ...body };
+        const extra = [];
+        listKeys.forEach(k => {
+            const base = bases[k];
+            const mine = JSON.parse(JSON.stringify(now[k] !== undefined ? now[k] : clean[k]));
+            const value = (server[k] === undefined || stableJson(server[k]) === stableJson(base)) ? mine : mergeChanges(base, mine, server[k]).value;
+            out[k] = value;
+            mergedOut[k] = value;
+        });
+        // The flat PDSA list is only a copy of the cycles inside the change ideas.
+        if (mergedOut.changeIdeas) {
+            out.pdsa = mergedOut.changeIdeas.flatMap(i => (i && i.pdsaCycles) || []);
+            mergedOut.pdsa = out.pdsa;
+            if (!listKeys.includes('pdsa')) extra.push('pdsa');
+        }
+        tx.set(ref, out, { mergeFields: fieldsFor(extra) });
+    });
+    return mergedOut;
+}
+function applyMergedLists(merged) {
+    const d = state.projectData;
+    if (!d) return;
+    // Only lists that differ from the screen (another device added to them).
+    const changed = Object.entries(merged).filter(([k, v]) => stableJson(d[k]) !== stableJson(v));
+    if (!changed.length) return;
+    changed.forEach(([k, v]) => { d[k] = JSON.parse(JSON.stringify(v)); });
+    migrateProjectData(d); // chartData points at the active measure again
+    state._historyBase = JSON.stringify(d);
+    showToast('Changes made on another device have been added to this project.', 'info');
+    if (!isTypingInProject()) setTimeout(rerenderCurrentView, 0); else rerenderWhenIdle = true;
+}
+// Back online with lists kept on this device: send them (merged).
+window.addEventListener('online', () => {
+    if (state._heldLists && state.projectData && !state.isReadOnly && !state.isDemoMode) setTimeout(() => window.saveData && window.saveData(true), 1500);
+});
+// Opening a project that has lists kept on this device from an earlier
+// offline visit (the page was closed or reloaded before reconnecting).
+function restoreHeldLists(serverData) {
+    const stash = heldListsStash();
+    if (!stash || !stash.sections || !state.projectData) return false;
+    Object.keys(stash.sections).forEach(k => {
+        const { value } = mergeChanges(stash.base ? stash.base[k] : undefined, stash.sections[k], serverData ? serverData[k] : undefined);
+        state.projectData[k] = value;
+    });
+    if (stash.sections.changeIdeas) state.projectData.pdsa = (state.projectData.changeIdeas || []).flatMap(i => (i && i.pdsaCycles) || []);
+    migrateProjectData(state.projectData);
+    state._heldLists = true;
+    if (navigator.onLine !== false) setTimeout(() => window.saveData && window.saveData(true), 500);
+    return true;
+}
+
 function setServerBase(data) {
     const base = {};
     const clean = withoutSupervisorFields(data) || {};
@@ -2563,7 +2741,7 @@ function changedFieldsForSave(data) {
     });
     // Sections the database still holds but the project no longer has (for
     // example an entry taken back by Undo).
-    if (base) Object.keys(base).forEach(k => { if (k && k !== 'assessment' && JSON.stringify(clean[k]) === undefined) dels.push([k]); });
+    if (base) Object.keys(base).forEach(k => { if (k && k !== 'assessment' && k !== 'activeMeasureId' && JSON.stringify(clean[k]) === undefined) dels.push([k]); });
     return { sets, dels, keys, clean };
 }
 
@@ -3832,6 +4010,10 @@ window.openProject = (id, view = 'dashboard') => {
                 // (no later snapshot arrives once the save is confirmed).
                 const ownEcho = !!(doc.metadata && doc.metadata.hasPendingWrites);
                 if (ownEcho && !heldUpdate) return;
+                // A list save is running: wait until it has finished, then
+                // look again (it may be this device's own write coming back).
+                if (listSavesRunning) { heldUpdate = doc; return; }
+                if (isOwnListEcho(doc)) { heldUpdate = null; return; }
                 heldUpdate = null; // anything newer replaces an update that was being held
                 const incoming = normaliseProjectData(doc.data());
                 if (stableJson(incoming) === stableJson(state.projectData)) return;
@@ -3842,6 +4024,14 @@ window.openProject = (id, view = 'dashboard') => {
                 // boxes they changed, and the database then sends back the
                 // combined project; if they change nothing, it is applied when
                 // they leave the box.
+                // Lists kept on this device while offline: combine them with
+                // what arrived instead of letting it replace them, then send.
+                if (state._heldLists && !_saveDebounceTimer && !isTypingInProject()) {
+                    heldUpdate = doc;
+                    mergeHeldUpdate();
+                    setTimeout(() => window.saveData && window.saveData(true), 0);
+                    return;
+                }
                 if (_saveDebounceTimer || isTypingInProject()) {
                     heldUpdate = doc;
                     if (!heldUpdateListening) {
@@ -3858,6 +4048,7 @@ window.openProject = (id, view = 'dashboard') => {
             } else {
                 state.projectData = normaliseProjectData(doc.data());
                 setServerBase(doc.data());
+                restoreHeldLists(doc.data());
                 resetHistory(state.projectData);
             }
             
@@ -4117,9 +4308,11 @@ function initAuthHandlers() {
     const demoToggle = document.getElementById('demo-toggle');
     if(demoToggle) {
         demoToggle.addEventListener('change', (e) => {
+            // Save anything typed and stop listening to the project first,
+            // while still in the mode it was typed in (C7: an edit was lost and
+            // the real project's updates kept arriving in the demo).
+            leaveProjectContext();
             state.isDemoMode = e.target.checked;
-            state.currentProjectId = null; 
-            state.projectData = null;
             const wm = document.getElementById('demo-watermark');
             if (state.isDemoMode) { 
                 if(wm) wm.classList.remove('hidden'); 

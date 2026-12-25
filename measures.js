@@ -71,8 +71,10 @@ export function switchMeasure(measureId) {
     if (!m) return;
     d.activeMeasureId = m.id;
     syncActiveMeasureRefs();
-    // Switching tabs is a viewing choice, not an edit (and never reverted when read-only).
-    if (window.saveViewChoice) window.saveViewChoice();
+    // The open tab belongs to this device only: saving it to the project made
+    // every other open device jump to it, and points went into the wrong
+    // measure (25 Dec 2026 review, C5). It is kept on this device instead.
+    try { if (state.currentProjectId) localStorage.setItem('qip_active_measure_' + state.currentProjectId, m.id); } catch (e) { /* private mode */ }
     refreshUI(false);
 }
 
@@ -107,7 +109,7 @@ export function addMeasure() {
         refreshUI();
         showToast('Measure added: ' + newMeasure.name, 'success');
         if (values.measureType === 'proportion') {
-            showToast('Proportion/% measures need a p-chart for exact SPC maths — see the SPC guidance panel on the Data page for the caveat.', 'info');
+            showToast('Percentage measure added. The XmR chart is what NHS England\'s Making Data Count uses for percentages too; a p-chart is more exact only when the number of patients per point varies a lot.', 'info');
         }
     }, 'Add Measure');
 }

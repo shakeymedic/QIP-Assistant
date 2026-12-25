@@ -252,6 +252,65 @@ test('two devices editing different PDSA cycles at once both keep their work', a
     await P.ctx.close();
 });
 
+test('a data point added offline and one added on another device are both kept (lists are merged)', async () => {
+    const P = await open();
+    await signIn(P.page, tEmail);
+    await P.page.evaluate(id => window.openProject(id), pid);
+    await P.page.waitForFunction(async () => !!(await import('/state.js')).state.projectData, null, { timeout: 20000 });
+    await P.page.waitForTimeout(800);
+    const add = (page, date, value) => page.evaluate(async ([dt, v]) => {
+        const { state } = await import('/state.js');
+        state.projectData.chartData.push({ id: 'p' + dt, date: dt, value: v, grade: '', note: '' });
+        window.saveData();          // not awaited: an offline write never settles
+        await new Promise(r => setTimeout(r, 300));
+    }, [date, value]);
+    await T.ctx.setOffline(true);
+    await T.page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await add(T.page, '2026-03-02', 11);                       // laptop, offline
+    await add(P.page, '2026-03-09', 12);                       // phone, online
+    await P.page.waitForTimeout(1500);
+    await T.ctx.setOffline(false);
+    await T.page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await T.page.waitForTimeout(5000);
+    const pts = d => (d.measures || [])[0].chartData.filter(p => p.date.startsWith('2026-03')).map(p => p.date + ':' + p.value).sort();
+    assert.deepEqual(pts(await serverCopy(T.page, `users/${tUid}/projects/${pid}`)), ['2026-03-02:11', '2026-03-09:12'], 'both points are in the database');
+    assert.deepEqual(pts(await appState(T.page, s => s.projectData)), ['2026-03-02:11', '2026-03-09:12'], 'and on the laptop');
+    // Two devices adding at the same moment, online.
+    await Promise.all([add(T.page, '2026-03-16', 20), add(P.page, '2026-03-23', 21)]);
+    await T.page.waitForTimeout(3000);
+    assert.deepEqual(pts(await serverCopy(T.page, `users/${tUid}/projects/${pid}`)), ['2026-03-02:11', '2026-03-09:12', '2026-03-16:20', '2026-03-23:21']);
+    // Tidy up for the later tests.
+    await T.page.evaluate(async () => {
+        const { state } = await import('/state.js');
+        state.projectData.measures[0].chartData = state.projectData.measures[0].chartData.filter(p => !p.date.startsWith('2026-03'));
+        state.projectData.chartData = state.projectData.measures[0].chartData;
+        await window.saveData();
+    });
+    await T.page.waitForTimeout(1500);
+    // A transaction that lost the race is refused by the database and retried.
+    assert.deepEqual(P.errors.filter(e => !/Failed to load resource/.test(e)), []);
+    await P.ctx.close();
+});
+
+test('script hidden in FMEA scores or a project date does not run', async () => {
+    await T.page.evaluate(async () => {
+        const { state } = await import('/state.js');
+        window.__pwned = 0;
+        state.projectData.fmea = [{ id: 'f1', step: 'Triage', failure: 'Missed', effect: '', cause: '', controls: '',
+            likelihood: '"><img src=x onerror="window.__pwned=1">', severity: 9, detectability: 'x' }];
+        state.projectData.meta = { ...(state.projectData.meta || {}), created: '<img src=x onerror="window.__pwned=2">' };
+        await window.saveData();
+    });
+    await T.page.reload();
+    await T.page.waitForFunction(async () => !!(await import('/state.js')).state.projectData, null, { timeout: 20000 });
+    await T.page.evaluate(() => { window.__pwned = 0; try { window.router('tools'); } catch (e) {} });
+    await T.page.waitForTimeout(800);
+    const fm = await appState(T.page, s => s.projectData.fmea[0]);
+    assert.equal(fm.likelihood, 1); assert.equal(fm.severity, 5); assert.equal(fm.detectability, 1);
+    assert.equal(await T.page.evaluate(() => window.__pwned), 0);
+    await T.page.evaluate(async () => { const { state } = await import('/state.js'); state.projectData.fmea = []; await window.saveData(); });
+});
+
 test('Back goes to the previous page and shuts dialogs, and a refresh reopens the project', async () => {
     await T.page.evaluate(() => { window.router('dashboard'); window.router('data'); window.router('team'); });
     await T.page.goBack();

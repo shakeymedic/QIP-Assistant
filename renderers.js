@@ -369,7 +369,9 @@ function renderMiniChart() {
     if (!container) return;
     
     const d = state.projectData;
-    const data = d.chartData || [];
+    // Readable points only: a blank or text value from an older project or an
+    // import would make the whole drawing fail (C10).
+    const data = (d.chartData || []).filter(p => p && p.date && p.value !== '' && p.value !== null && p.value !== undefined && !isNaN(Number(p.value)));
     
     if (data.length === 0) {
         container.innerHTML = '<div class="text-center text-slate-400 py-12 text-sm">No data yet. Add data points in the Data view.</div>';
@@ -377,7 +379,7 @@ function renderMiniChart() {
     }
     
     const sorted = [...data].sort((a, b) => new Date(a.date) - new Date(b.date));
-    const values = sorted.map(x => x.value);
+    const values = sorted.map(x => Number(x.value));
     const max = Math.max(...values);
     const min = Math.min(...values);
     const range = max - min || 1;

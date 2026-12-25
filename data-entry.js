@@ -40,10 +40,16 @@ function activeUnit() {
     return (m && m.unit) ? m.unit.trim() : '';
 }
 
+export function activeIsPercent() {
+    const m = window.getActiveMeasure ? window.getActiveMeasure() : null;
+    return !!(m && (m.measureType === 'proportion' || /%|percent/i.test(m.unit || '')));
+}
+// The value typed for the active measure ("7/10" on a percentage gives 70).
+export function readMeasureValue(raw) { return parseNumericInput(raw, { percent: activeIsPercent() }); }
+
 // A percentage can't be below 0 or above 100; returns a message if so.
 export function impossibleValueMessage(value) {
-    const m = window.getActiveMeasure ? window.getActiveMeasure() : null;
-    const isPct = (m && (m.measureType === 'proportion' || /%|percent/i.test(m.unit || '')));
+    const isPct = activeIsPercent();
     if (isPct && (value < 0 || value > 100)) return 'This measure is a percentage, so the value must be between 0 and 100.';
     return '';
 }
@@ -142,7 +148,7 @@ export function addDataPoint(confirmed) {
     const noteEl = document.getElementById('chart-note');
 
     const date = normaliseDateInput(dateEl ? dateEl.value : '');
-    const value = parseNumericInput(valueEl ? valueEl.value : '');
+    const value = readMeasureValue(valueEl ? valueEl.value : '');
     flagInvalid(dateEl, !date);
     if (!date) { showToast('Please enter a valid date', 'error'); return; }
     flagInvalid(valueEl, isNaN(value));
@@ -156,12 +162,27 @@ export function addDataPoint(confirmed) {
 
     const point = { id: newId(), date, value, grade: (phaseEl?.value || '').trim(), note: (noteEl?.value || '').trim() };
     points().push(point);
+    phaseAfterChangeNotice(point);
 
     if (valueEl) valueEl.value = '';
     if (noteEl) noteEl.value = '';
     const n = points().length;
     commit(`Added ${withUnit(value, activeUnit(), 6)} on ${formatUkDate(date)} — ${n} point${n !== 1 ? 's' : ''}`);
     document.getElementById('chart-value')?.focus();
+}
+
+// The phase box keeps the last phase, so a point after the first PDSA cycle
+// can still say "Baseline". It is left out of the baseline median either way;
+// this says so, and offers the next phase name (25 Dec 2026 review, C2).
+function phaseAfterChangeNotice(point) {
+    const pdsa = state.projectData?.pdsa || [];
+    const first = pdsa.map(p => p && (p.startDate || p.start)).filter(Boolean).sort()[0];
+    if (!first || !point.grade || point.date < first) return;
+    const earliest = points().filter(p => p.grade).sort((a, b) => String(a.date).localeCompare(String(b.date)))[0];
+    if (!earliest || earliest.grade !== point.grade) return;
+    const phaseEl = document.getElementById('chart-grade');
+    if (phaseEl) phaseEl.value = '';
+    setTimeout(() => showToast(`This point is after your first PDSA cycle started (${formatUkDate(first)}), so it is not counted in the "${point.grade}" baseline. Give later points a new phase, such as "PDSA 1".`, 'info'), 50);
 }
 
 export function onEntryKey(e) {
@@ -233,7 +254,7 @@ export function previewPastedData() {
         if (btn) { btn.disabled = true; btn.textContent = 'Add points'; }
         return;
     }
-    const res = parseTabularData(text);
+    const res = parseTabularData(text, { percent: activeIsPercent() });
     const existing = new Set(points().map(p => `${p.date}|${Number(p.value)}`));
     const seenInPaste = new Set();
     const fresh = [];
@@ -330,7 +351,7 @@ function rowHtml(p, unit, readOnly) {
                 <div class="whitespace-nowrap">${escapeHtml(formatUkDate(p.date))}</div>
                 ${p.note ? `<div class="text-[11px] text-slate-400 truncate max-w-[9rem]" title="${escapeHtml(p.note)}">${escapeHtml(p.note)}</div>` : ''}
             </td>
-            <td class="py-2 pr-2 font-bold text-rcem-purple whitespace-nowrap">${escapeHtml(withUnit(Number(p.value), unit, 6))}</td>
+            <td class="py-2 pr-2 font-bold text-rcem-purple whitespace-nowrap">${(p.value === '' || p.value === null || p.value === undefined || isNaN(Number(p.value))) ? '<span class="text-red-700 font-semibold" title="Not a number, so it is left out of the chart. Edit or delete it.">Needs fixing</span>' : escapeHtml(withUnit(Number(p.value), unit, 6))}</td>
             <td class="py-2 pr-1 text-slate-500 truncate max-w-[5.5rem]" title="${escapeHtml(p.grade || '')}">${escapeHtml(p.grade || '—')}</td>
             <td class="py-2 text-right whitespace-nowrap">${readOnly ? '' : `
                 <button data-action="edit" class="text-slate-300 group-hover:text-slate-500 hover:!text-rcem-purple p-1" title="Edit" aria-label="Edit data point"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
@@ -412,7 +433,7 @@ export function saveDataPointEdit(id) {
     if (!row || !p) { cancelDataPointEdit(); return; }
     const dateEl = row.querySelector('.edit-date'), valueEl = row.querySelector('.edit-value');
     const date = normaliseDateInput(dateEl.value);
-    const value = parseNumericInput(valueEl.value);
+    const value = readMeasureValue(valueEl.value);
     flagInvalid(dateEl, !date);
     if (!date) { showToast('Please enter a valid date', 'error'); return; }
     flagInvalid(valueEl, isNaN(value));
