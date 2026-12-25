@@ -479,6 +479,57 @@ test('a sign-off names the signer\'s own account and a name; a withdrawal leaves
   await assertSucceeds(write({ signedOff: false, signedOffBy: '', signedOffGmc: '', signedOffByUid: 'sup', signedOffByEmail: 'sup@nhs.net', signedOffDate: '25/12/2026' }));
 });
 
+test('"approved supervisor" on a sign-off needs an approved request; the fingerprint is the supervisor\'s alone', async () => {
+  await seed(PROJECT, { ...project, assessment: { signedOff: false, signedOffBy: '', supervisorComments: '' } });
+  await seed('supervisorInvites/sup@nhs.net/invites/trainee_p1', invite('sup@nhs.net'));
+  const write = (a) => setDoc(doc(sup(), PROJECT), { assessment: a }, { merge: true });
+  const signOff = (o) => ({ signedOff: true, signedOffBy: 'Dr S', signedOffByUid: 'sup', signedOffByEmail: 'sup@nhs.net', signedOffDate: '25/12/2026', signedOffContent: 'v1:abc', ...o });
+  // No request, or one still waiting or turned down: may not claim approval.
+  await assertFails(write(signOff({ signedOffByApproved: true })));
+  await seed('roleRequests/sup_supervisor', { uid: 'sup', role: 'supervisor', status: 'pending' });
+  await assertFails(write(signOff({ signedOffByApproved: true })));
+  await seed('roleRequests/sup_supervisor', { uid: 'sup', role: 'supervisor', status: 'rejected' });
+  await assertFails(write(signOff({ signedOffByApproved: true })));
+  // Not a true/false value, or an over-long fingerprint: refused.
+  await assertFails(write(signOff({ signedOffByApproved: 'yes' })));
+  await assertFails(write(signOff({ signedOffContent: 'x'.repeat(81) })));
+  // Saying "not approved" is always allowed; approved once the admin has approved it.
+  await assertSucceeds(write(signOff({ signedOffByApproved: false })));
+  await seed('roleRequests/sup_supervisor', { uid: 'sup', role: 'supervisor', status: 'approved' });
+  await assertSucceeds(write(signOff({ signedOffByApproved: true })));
+  // The trainee cannot change either field (for example to hide later edits).
+  await assertFails(setDoc(doc(trainee(), PROJECT), { assessment: { signedOffContent: 'v1:def' } }, { merge: true }));
+  await assertFails(setDoc(doc(trainee(), PROJECT), { assessment: { signedOffByApproved: false } }, { merge: true }));
+  // A withdrawal clears both.
+  await assertFails(write({ signedOff: false, signedOffBy: '', signedOffGmc: '', signedOffByUid: 'sup', signedOffByEmail: 'sup@nhs.net', signedOffByApproved: true, signedOffContent: '' }));
+  await assertFails(write({ signedOff: false, signedOffBy: '', signedOffGmc: '', signedOffByUid: 'sup', signedOffByEmail: 'sup@nhs.net', signedOffByApproved: false, signedOffContent: 'v1:abc' }));
+  await assertSucceeds(write({ signedOff: false, signedOffBy: '', signedOffGmc: '', signedOffByUid: 'sup', signedOffByEmail: 'sup@nhs.net', signedOffByApproved: false, signedOffContent: '' }));
+  // A new project cannot arrive carrying them.
+  await assertFails(setDoc(doc(trainee(), 'users/trainee/projects/p2'), { meta: { title: 'x' }, assessment: { signedOffByApproved: true } }));
+  await assertFails(setDoc(doc(trainee(), 'users/trainee/projects/p2'), { meta: { title: 'x' }, assessment: { signedOffContent: 'v1:abc' } }));
+});
+
+test('"Delete my account": the person removes their own records and leaves one audit entry, nobody else\'s', async () => {
+  await seed(PROJECT, project);
+  await seed('supervisorInvites/sup@nhs.net/invites/trainee_p1', invite('sup@nhs.net'));
+  await seed('roleRequests/trainee_supervisor', { uid: 'trainee', role: 'supervisor', status: 'pending' });
+  await seed('deptQIPLeads/trainee', { email: 'trainee@nhs.net' });
+  await seed('qipUsers/trainee', { email: 'trainee@nhs.net' });
+  await assertSucceeds(deleteDoc(doc(trainee(), 'supervisorInvites/sup@nhs.net/invites/trainee_p1')));
+  await assertSucceeds(deleteDoc(doc(trainee(), PROJECT)));
+  await assertSucceeds(deleteDoc(doc(trainee(), 'roleRequests/trainee_supervisor')));
+  await assertSucceeds(deleteDoc(doc(trainee(), 'deptQIPLeads/trainee')));
+  const entry = (o) => ({ uid: 'trainee', email: 'trainee@nhs.net', displayName: 'T', role: 'account', action: 'account_deleted', source: 'settings', createdAtIso: '2026-12-25T10:00:00Z', createdAt: serverTimestamp(), ...o });
+  await assertSucceeds(addDoc(collection(trainee(), 'roleAuditLog'), entry({})));
+  // Not in someone else's name, not with a made-up role, and not as the admin's source.
+  await assertFails(addDoc(collection(stranger(), 'roleAuditLog'), entry({})));
+  await assertFails(addDoc(collection(trainee(), 'roleAuditLog'), entry({ role: 'supervisor' })));
+  await assertFails(addDoc(collection(trainee(), 'roleAuditLog'), entry({ source: 'admin' })));
+  await assertSucceeds(deleteDoc(doc(trainee(), 'qipUsers/trainee')));
+  // Still cannot read or delete the audit trail itself.
+  await assertFails(getDocs(collection(trainee(), 'roleAuditLog')));
+});
+
 test('an invite can only carry the trainee\'s own confirmed email', async () => {
   const inv = (traineeEmail) => ({ email: 'sup@nhs.net', ownerUid: 'trainee', projectId: 'p9', projectTitle: 'x', traineeName: 'Dr T', traineeEmail, addedAt: '2026-12-25' });
   await assertSucceeds(setDoc(doc(trainee(), 'supervisorInvites/sup@nhs.net/invites/trainee_p9'), inv('trainee@nhs.net')));

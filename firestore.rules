@@ -92,7 +92,8 @@ service cloud.firestore {
     // The only fields a supervisor may write, all inside `assessment`.
     function supervisorFields() {
       return ['supervisorComments', 'signedOff', 'signedOffBy', 'signedOffByUid',
-              'signedOffByEmail', 'signedOffGmc', 'signedOffDate', 'lastSupervisorActivityAt'];
+              'signedOffByEmail', 'signedOffGmc', 'signedOffDate', 'lastSupervisorActivityAt',
+              'signedOffByApproved', 'signedOffContent'];
     }
     function isInvitedSupervisor(uid, projectId) {
       return signedIn() && request.auth.uid != uid && myEmail() != '' && exists(/databases/$(database)/documents/supervisorInvites/$(myEmail())/invites/$(uid + '_' + projectId));
@@ -117,26 +118,40 @@ service cloud.firestore {
       let b = before is map ? before : {};
       let oldUid = b.get('signedOffByUid', '');
       let oldEmail = b.get('signedOffByEmail', '');
-      let changed = after.diff(b).affectedKeys().hasAny(['signedOff', 'signedOffBy', 'signedOffByUid', 'signedOffByEmail', 'signedOffGmc', 'signedOffDate']);
+      let changed = after.diff(b).affectedKeys().hasAny(['signedOff', 'signedOffBy', 'signedOffByUid', 'signedOffByEmail', 'signedOffGmc', 'signedOffDate', 'signedOffByApproved', 'signedOffContent']);
       return (after.get('signedOffByUid', '') == oldUid || after.get('signedOffByUid', '') in ['', request.auth.uid])
         && (after.get('signedOffByEmail', '') == oldEmail || after.get('signedOffByEmail', '') in ['', request.auth.token.email])
         && optionalString(after, 'signedOffBy', 200)
         && optionalString(after, 'signedOffGmc', 20)
         && optionalString(after, 'signedOffDate', 40)
         && optionalString(after, 'lastSupervisorActivityAt', 40)
+        && optionalString(after, 'signedOffContent', 80)
+        && (!('signedOffByApproved' in after) || after.signedOffByApproved is bool)
         && (!changed
             || (after.get('signedOff', false) == true
                 && after.get('signedOffByUid', '') == request.auth.uid
                 && after.get('signedOffByEmail', '') == request.auth.token.email
-                && after.get('signedOffBy', '') is string && after.get('signedOffBy', '').size() > 1)
+                && after.get('signedOffBy', '') is string && after.get('signedOffBy', '').size() > 1
+                && (after.get('signedOffByApproved', false) == false || isApprovedSupervisor()))
             || (after.get('signedOff', false) == false
                 && after.get('signedOffBy', '') == ''
-                && after.get('signedOffGmc', '') == ''));
+                && after.get('signedOffGmc', '') == ''
+                && after.get('signedOffByApproved', false) == false
+                && after.get('signedOffContent', '') == ''));
+    }
+
+    // signedOffByApproved may only be true when the admin has approved the
+    // signer's Clinical Supervisor request (role-requests.js), so the label
+    // "Approved Clinical Supervisor" beside a sign-off cannot be faked.
+    function isApprovedSupervisor() {
+      let path = /databases/$(database)/documents/roleRequests/$(request.auth.uid + '_supervisor');
+      return exists(path) && get(path).data.get('status', '') == 'approved';
     }
 
     // The sign-off is the supervisor's: the owner can't set or change it.
     function signOffFields() {
-      return ['signedOff', 'signedOffBy', 'signedOffByUid', 'signedOffByEmail', 'signedOffGmc', 'signedOffDate', 'supervisorComments'];
+      return ['signedOff', 'signedOffBy', 'signedOffByUid', 'signedOffByEmail', 'signedOffGmc', 'signedOffDate', 'supervisorComments',
+              'signedOffByApproved', 'signedOffContent'];
     }
     function ownerLeavesSignOffAlone() {
       let before = resource.data.get('assessment', {});
@@ -172,7 +187,9 @@ service cloud.firestore {
         && a.get('signedOffByEmail', '') == ''
         && a.get('signedOffGmc', '') == ''
         && a.get('signedOffDate', '') == ''
-        && a.get('supervisorComments', '') == '';
+        && a.get('supervisorComments', '') == ''
+        && a.get('signedOffByApproved', false) == false
+        && a.get('signedOffContent', '') == '';
     }
 
     match /users/{uid}/projects/{projectId} {
@@ -366,14 +383,17 @@ service cloud.firestore {
         // anyone else can only log their own role being added or removed.
         && (isMasterAdmin()
             || (request.resource.data.uid == request.auth.uid
-                && request.resource.data.action in ['added', 'removed']
+                && (request.resource.data.action in ['added', 'removed']
+                    // "Delete my account" leaves one entry so the admin can
+                    // finish the deletion (account-deletion.js).
+                    || (request.resource.data.action == 'account_deleted' && request.resource.data.get('role', '') == 'account'))
                 && request.resource.data.get('source', '') != 'admin'
                 // Their own email only, so nobody can log a role in another
                 // person's name (B6/D5).
                 && request.resource.data.get('email', '') in ['', request.auth.token.get('email', '')]
-                && request.resource.data.get('role', '') in ['trainee', 'supervisor', 'qip_lead']))
+                && request.resource.data.get('role', '') in ['trainee', 'supervisor', 'qip_lead', 'account']))
         && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time)
-        && request.resource.data.action in ['added', 'removed', 'approved', 'rejected', 'revoked']
+        && request.resource.data.action in ['added', 'removed', 'approved', 'rejected', 'revoked', 'account_deleted']
         && optionalString(request.resource.data, 'email', 320)
         && optionalString(request.resource.data, 'displayName', 200)
         && optionalString(request.resource.data, 'role', 40)

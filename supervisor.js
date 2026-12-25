@@ -6,6 +6,8 @@ import { renderEMQIATForm } from "./emqiat.js";
 import { assessEmqiat } from "./emqiat-shared.js";
 import { db } from "./config.js";
 import { logProjectAccessEvent } from "./audit-log.js";
+import { getMyRoleRequest } from "./role-requests.js";
+import { projectFingerprint, signOffTrustNotes } from "./signoff-trust.js";
 import { computeReadiness, allMeasurePoints, lastActivityDate, reviewRequest, isoAfter, formatUkDate } from "./project-metrics.js";
 
 // ─── Supervisor Overview (shown instead of project list) ─────────────────────
@@ -35,7 +37,7 @@ function supCardHtml(proj) {
     const statusBadge = proj._unavailable
         ? `<span class="inline-flex items-center gap-1 bg-red-100 text-red-700 text-[11px] font-bold px-2 py-0.5 rounded-full"><i data-lucide="alert-circle" class="w-3 h-3"></i> Unavailable</span>`
         : proj._signedOff
-            ? `<span class="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 text-[11px] font-bold px-2 py-0.5 rounded-full" title="${escapeHtml(proj._signedOffBy ? 'Signed off by ' + proj._signedOffBy + (proj._signedOffDate ? ' on ' + proj._signedOffDate : '') : '')}"><i data-lucide="check-circle" class="w-3 h-3"></i> Signed off${proj._signedOffDate ? ' ' + escapeHtml(proj._signedOffDate) : ''}</span>`
+            ? `<span class="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 text-[11px] font-bold px-2 py-0.5 rounded-full" title="${escapeHtml(proj._signedOffBy ? 'Signed off by ' + proj._signedOffBy + (proj._signedOffDate ? ' on ' + proj._signedOffDate : '') : '')}"><i data-lucide="check-circle" class="w-3 h-3"></i> Signed off${proj._signedOffDate ? ' ' + escapeHtml(proj._signedOffDate) : ''}</span>` + (proj._signOffChanged ? ` <span class="inline-flex items-center gap-1 bg-amber-100 text-amber-900 text-[11px] font-bold px-2 py-0.5 rounded-full">Changed since sign-off</span>` : '')
             : proj._reviewAskedAt
                 ? `<span class="inline-flex items-center gap-1 bg-purple-100 text-purple-800 text-[11px] font-bold px-2 py-0.5 rounded-full"><i data-lucide="hand" class="w-3 h-3"></i> Review asked for ${escapeHtml(formatUkDate(proj._reviewAskedAt))}</span>`
             : stalled
@@ -282,6 +284,7 @@ export function renderSupervisorDashboard() {
     const withdrawn = withdrawnLine(assessment);
     const signedOffLine = assessment.signedOff
         ? `Signed off by ${escapeHtml(assessment.signedOffBy || 'supervisor')}${assessment.signedOffGmc ? ' (GMC ' + escapeHtml(assessment.signedOffGmc) + ')' : ''}${assessment.signedOffDate ? ' on ' + escapeHtml(assessment.signedOffDate) : ''}`
+            + signOffTrustHtml(projectData)
         : '';
 
     const asked = reviewRequest(projectData);
@@ -471,6 +474,17 @@ export function renderSignOffSupervisors() {
     if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
+// Who signed, whether their supervisor role was approved, and whether the
+// project has changed since (signoff-trust.js). Shown under "Signed off by".
+function signOffTrustHtml(d) {
+    const notes = signOffTrustNotes(d);
+    if (!notes.length) return '';
+    return `<span class="block text-xs font-normal mt-1" data-signoff-trust>${notes.map(n => {
+        const warn = /^Not an approved|changed since/.test(n);
+        return `<span class="${warn ? 'text-amber-900 font-semibold' : ''}">${escapeHtml(n)}</span>`;
+    }).join(' · ')}</span>`;
+}
+
 // Persists the SLO 11 assessment via the dedicated assessment-only write path,
 // so a reviewing supervisor never writes the rest of the trainee's project.
 // Resolves true only when the save went through. If it was refused (signed out,
@@ -508,7 +522,7 @@ async function persistAssessment(before, keys) {
     }
     return !!ok;
 }
-const SIGNOFF_FIELDS = ['signedOff', 'signedOffBy', 'signedOffByUid', 'signedOffByEmail', 'signedOffGmc', 'signedOffDate'];
+const SIGNOFF_FIELDS = ['signedOff', 'signedOffBy', 'signedOffByUid', 'signedOffByEmail', 'signedOffGmc', 'signedOffDate', 'signedOffByApproved', 'signedOffContent'];
 const assessmentCopy = () => JSON.stringify((state.projectData && state.projectData.assessment) || {});
 
 function requireSupervisor() {
@@ -566,12 +580,21 @@ window.signOffProject = () => {
         `Signing off as ${identity}${gmc ? ' (GMC ' + gmc + ')' : ''}. This records your sign-off in QIP Assist. The formal record is the EM QIAT on risr/advance. It can be revoked, and it is logged against your account.`,
         async () => {
             const a = state.projectData.assessment;
+            // Recorded with the sign-off so others can see whether the signer's
+            // supervisor role was approved, and whether the work changed since.
+            let approved = false;
+            if (!state.isDemoMode) {
+                const req = await getMyRoleRequest(db, state.currentUser.uid, 'supervisor');
+                approved = !!(req && req.status === 'approved');
+            }
             a.signedOff = true;
             a.signedOffBy = identity;
             a.signedOffByUid = state.currentUser.uid || '';
             a.signedOffByEmail = state.currentUser.email || '';
             a.signedOffGmc = gmc;
             a.signedOffDate = new Date().toLocaleDateString('en-GB');
+            a.signedOffByApproved = approved;
+            a.signedOffContent = projectFingerprint(state.projectData);
             if (!(await persistAssessment(before, [...SIGNOFF_FIELDS, ...(typed ? ['supervisorComments'] : [])]))) { renderSupervisorDashboard(); return; }
             logProjectAccessEvent(db, {
                 viewerUid: state.currentUser.uid,
@@ -608,6 +631,8 @@ window.revokeSignOff = () => {
             a.signedOffByEmail = state.currentUser?.email || '';
             a.signedOffGmc = '';
             a.signedOffDate = new Date().toLocaleDateString('en-GB');
+            a.signedOffByApproved = false;
+            a.signedOffContent = '';
             if (!(await persistAssessment(before, SIGNOFF_FIELDS))) { renderSupervisorDashboard(); return; }
             if (state.currentUser) {
                 logProjectAccessEvent(db, {
