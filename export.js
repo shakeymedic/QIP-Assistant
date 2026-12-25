@@ -405,7 +405,10 @@ function paginateForPdf(root, pageH) {
         if (el.tagName === 'TR') {
             const tr = document.createElement('tr');
             tr.className = 'pdf-spacer';
-            tr.innerHTML = `<td colspan="99" style="height:${h}px;padding:0;border:0;background:#fff"></td>`;
+            // Exactly as many columns as the table has: more would squash a
+            // fixed-width table such as the RACI chart.
+            const cols = Math.max(1, ...[...el.closest('table').rows].map(row => [...row.cells].reduce((n, c) => n + c.colSpan, 0)));
+            tr.innerHTML = `<td colspan="${cols}" style="height:${h}px;padding:0;border:0;background:#fff"></td>`;
             return tr;
         }
         const d = document.createElement('div');
@@ -530,6 +533,37 @@ function paginateForPdf(root, pageH) {
         }
     };
 
+    // A table breaks between its rows, and its header row is repeated on the
+    // next page. Returns false (so the whole table moves instead) when the
+    // page has no room for the header and a few rows.
+    const splitTable = (table) => {
+        const rows = [...table.tBodies].flatMap(b => [...b.rows]).filter(row => row.offsetHeight > 0);
+        const start = rows[Math.min(3, rows.length - 1)];
+        if (rows.length < 5 || box(start).bottom > pageEndFor(box(table).top) + 0.5) return false;
+        // A row with a single cell across the table is a group title.
+        const isGroupTitle = (row) => row.cells.length === 1 && row.cells[0].colSpan > 1;
+        for (let i = 1; i < rows.length; i++) {
+            const b = box(rows[i]);
+            const pageEnd = pageEndFor(b.top);
+            if (b.bottom <= pageEnd + 0.5) continue;
+            if (b.h > pageH * 0.5) { visit(rows[i]); continue; }
+            const onThisPage = (k) => pageEndFor(box(rows[k]).top) === pageEnd;
+            let at = i;
+            // Never leave the last row alone on the next page, nor a group
+            // title alone at the foot of this one.
+            if (at === rows.length - 1 && !isGroupTitle(rows[at - 1]) && onThisPage(at - 1)) at--;
+            if (isGroupTitle(rows[at - 1]) && onThisPage(at - 1)) at--;
+            const first = rows[at];
+            const head = table.tHead ? [...table.tHead.rows].map(row => row.cloneNode(true)) : [];
+            head.forEach(row => { row.className += ' pdf-repeated-head'; first.parentNode.insertBefore(row, first); });
+            const top = head[0] || first;
+            const sp = makeSpacer(top, 0);
+            top.parentNode.insertBefore(sp, top);
+            setSpacerHeight(sp, pageEnd + PAD - box(top).top);
+        }
+        return true;
+    };
+
     const visible = (el) => { const r = el.getBoundingClientRect(); return r.height > 0 || r.width > 0; };
 
     const visit = (el, depth = 0) => {
@@ -544,6 +578,9 @@ function paginateForPdf(root, pageH) {
         const isGrid = display.includes('grid');
         const isFlexRow = display.includes('flex') && !getComputedStyle(el).flexDirection.startsWith('column');
         const small = r.h <= pageH * 0.3;
+        if (el.tagName === 'TABLE' && !small && splitTable(el)) return;
+        // The timeline keeps its month headings, unless it is most of a page tall.
+        if (el.hasAttribute('data-pdf-keep') && r.h <= pageH * 0.6) { pushToNextPage(el, pageEnd); return; }
         if (atomicTags.has(el.tagName) ? r.h <= pageH : small) { pushToNextPage(el, pageEnd); return; }
         const isWrapRow = isFlexRow && getComputedStyle(el).flexWrap === 'wrap';
         if (((isFlexRow && !isWrapRow) || (isGrid && el.children.length <= 1)) && r.h <= pageH) { pushToNextPage(el, pageEnd); return; }

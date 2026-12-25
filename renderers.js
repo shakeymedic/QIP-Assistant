@@ -1883,13 +1883,13 @@ export function renderPDSA() {
                 <div class="mt-5 pt-4 border-t border-slate-100">
                     <p class="text-xs font-bold text-slate-500 uppercase mb-2">QI Resources</p>
                     <div class="space-y-1.5">
-                        <a href="https://www.ihi.org/library/model-for-improvement/testing-changes" target="_blank" rel="noopener" class="flex items-center gap-2 text-xs text-indigo-600 hover:text-indigo-800 hover:underline">
+                        <a href="https://www.ihi.org/library/model-for-improvement/testing-changes" target="_blank" rel="noopener" class="flex items-center gap-2 min-h-[24px] text-xs text-indigo-600 hover:text-indigo-800 hover:underline">
                             <i data-lucide="external-link" class="w-3 h-3 flex-shrink-0"></i> IHI — Testing Changes with PDSA
                         </a>
-                        <a href="https://awsem.co.uk/outside-the-ed/quality-improvement/" target="_blank" rel="noopener" class="flex items-center gap-2 text-xs text-indigo-600 hover:text-indigo-800 hover:underline">
+                        <a href="https://awsem.co.uk/outside-the-ed/quality-improvement/" target="_blank" rel="noopener" class="flex items-center gap-2 min-h-[24px] text-xs text-indigo-600 hover:text-indigo-800 hover:underline">
                             <i data-lucide="external-link" class="w-3 h-3 flex-shrink-0"></i> AWSEM — EM QI Hub
                         </a>
-                        <a href="https://rcem.ac.uk/wp-content/uploads/2025/11/SLO11-Participate-in-and-promote-activity-to-improve-the-quality-and-safety-of-patient-care.pdf" target="_blank" rel="noopener" class="flex items-center gap-2 text-xs text-indigo-600 hover:text-indigo-800 hover:underline">
+                        <a href="https://rcem.ac.uk/wp-content/uploads/2025/11/SLO11-Participate-in-and-promote-activity-to-improve-the-quality-and-safety-of-patient-care.pdf" target="_blank" rel="noopener" class="flex items-center gap-2 min-h-[24px] text-xs text-indigo-600 hover:text-indigo-800 hover:underline">
                             <i data-lucide="external-link" class="w-3 h-3 flex-shrink-0"></i> RCEM SLO 11 Guidance
                         </a>
                     </div>
