@@ -2,6 +2,7 @@
     "name": "QIP Assist",
     "short_name": "QIP Assist",
     "description": "Plan, measure and write up a quality improvement project in emergency medicine. By EM Evidence.",
+    "id": "/",
     "start_url": "/",
     "display": "standalone",
     "background_color": "#1e293b",

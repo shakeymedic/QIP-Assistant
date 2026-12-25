@@ -57,11 +57,11 @@
     </div>
 
 
-    <div id="readonly-indicator" class="hidden bg-amber-500 text-white px-4 py-2 text-xs font-bold text-center z-50 shadow-md">
+    <div id="readonly-indicator" class="hidden bg-amber-100 text-amber-900 border-b border-amber-300 px-4 py-2 text-xs font-bold text-center z-50 shadow-md">
         <div class="flex items-center justify-center gap-3 flex-wrap">
             <i data-lucide="eye" class="w-3 h-3"></i>
             <span id="readonly-indicator-label">Read-Only Mode</span>
-            <button id="readonly-indicator-exit" onclick="window.exitReadOnlyReview()" class="hidden bg-white/20 hover:bg-white/30 px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors">Exit</button>
+            <button id="readonly-indicator-exit" onclick="window.exitReadOnlyReview()" class="hidden bg-white text-amber-900 border border-amber-400 hover:bg-amber-50 px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors">Exit</button>
         </div>
     </div>
 
@@ -292,7 +292,7 @@
     <div id="app-container" class="hidden flex flex-col h-screen">
         <a href="#content-area" id="skip-link" onclick="event.preventDefault(); const c = document.getElementById('content-area'); c.focus(); c.scrollIntoView();">Skip to the page</a>
         
-        <div class="lg:hidden bg-slate-900 text-white p-3 flex justify-between items-center z-30 no-print">
+        <div id="phone-bar" class="lg:hidden bg-slate-900 text-white p-3 flex justify-between items-center z-30 no-print">
             <span class="font-bold">QIP Assist</span>
             <button id="mobile-menu-btn" aria-label="Open Navigation Menu" aria-expanded="false" aria-controls="app-sidebar" class="p-2.5 -m-2 rounded hover:bg-white/10"><i data-lucide="menu"></i></button>
         </div>
@@ -505,7 +505,8 @@
                             </button>
                         </div>
                         <span id="demo-watermark" class="hidden flex-shrink-0 bg-amber-500 text-white px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap" title="Demo mode: nothing you change is saved">DEMO<span class="hidden md:inline">: nothing is saved</span></span>
-                        <span id="save-status" role="status" aria-live="polite" class="text-xs text-emerald-600 font-bold transition-opacity opacity-0 flex flex-shrink-0 items-center gap-1 whitespace-nowrap">
+                        <span id="save-status-sr" class="sr-only" role="status" aria-live="polite"></span>
+                        <span id="save-status" class="text-xs text-emerald-600 font-bold transition-opacity opacity-0 flex flex-shrink-0 items-center gap-1 whitespace-nowrap">
                             <i data-lucide="check" class="w-3 h-3"></i> Saved
                         </span>
                     </div>
@@ -1032,7 +1033,7 @@
                                         <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-400 details-chevron"></i>
                                     </summary>
                                     <p class="text-xs text-slate-500 mb-2 mt-2">Precisely define what you are measuring and how — so any team member could collect the same data identically.</p>
-                                    <textarea id="operational-definition" class="w-full p-2 border border-slate-300 rounded text-sm min-h-[70px]" placeholder="e.g. 'Sepsis antibiotic compliance: % of adults with a red-flag sepsis criterion recorded at triage (clinical suspicion) who receive IV antibiotics within 60 minutes of the first documented sepsis trigger time, measured from electronic prescription record.'" onchange="window.saveChecklistField('operational_definition', this.value)"></textarea>
+                                    <textarea id="operational-definition" aria-label="Operational definition" class="w-full p-2 border border-slate-300 rounded text-sm min-h-[70px]" placeholder="e.g. 'Sepsis antibiotic compliance: % of adults with a red-flag sepsis criterion recorded at triage (clinical suspicion) who receive IV antibiotics within 60 minutes of the first documented sepsis trigger time, measured from electronic prescription record.'" onchange="window.saveChecklistField('operational_definition', this.value)"></textarea>
                                 </details>
 
                                 <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
@@ -1046,7 +1047,7 @@
                                         <button type="button" onclick="window.insertInterpretationTemplate('trend')" class="px-2 py-0.5 rounded border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-800">Trend</button>
                                         <button type="button" onclick="window.insertInterpretationTemplate('unusual')" class="px-2 py-0.5 rounded border border-red-200 bg-red-50 hover:bg-red-100 text-red-800">Unusual point</button>
                                     </div>
-                                    <textarea id="results-text" class="w-full p-2 border rounded text-sm" rows="5" placeholder="What does the chart show? The templates above write a first draft from your data; replace everything in square brackets." onchange="window.saveResults(this.value)"></textarea>
+                                    <textarea id="results-text" aria-label="What the results show" class="w-full p-2 border rounded text-sm" rows="5" placeholder="What does the chart show? The templates above write a first draft from your data; replace everything in square brackets." onchange="window.saveResults(this.value)"></textarea>
                                     <button onclick="window.aiAnalyseChart()" id="btn-ai-chart" class="ai-optional w-full mt-2 border border-purple-200 text-purple-700 py-2 rounded-lg font-bold hover:bg-purple-50 transition-colors flex items-center justify-center gap-2">
                                         <i data-lucide="sparkles" class="w-4 h-4"></i> AI Analyse
                                     </button>
@@ -1180,7 +1181,7 @@
                                 <i data-lucide="sparkles" class="w-7 h-7 text-purple-500"></i>
                                 <h1 class="text-2xl font-bold text-slate-800">AI Review Centre</h1>
                             </div>
-                            <p class="text-slate-500 text-sm">Powered by Google Gemini. Analyses every section of your QIP and provides examiner-level feedback and recommendations.</p>
+                            <p class="text-slate-500 text-sm">Powered by Google Gemini. Analyses every section of your QIP and gives supervisor-style feedback and recommendations.</p>
                             <p class="text-amber-700 text-xs mt-2 flex items-center gap-1.5"><i data-lucide="shield-alert" class="w-3.5 h-3.5"></i> Your project text is sent to Google's servers to run this — don't include patient names, dates of birth, or NHS numbers anywhere in your project before using it.</p>
                         </header>
 
@@ -1298,7 +1299,7 @@
                         <div id="aireview-section-output" class="hidden mt-4 bg-white border border-purple-200 rounded-2xl p-6 shadow-sm">
                             <div class="flex items-center justify-between mb-3">
                                 <h4 id="aireview-section-title" class="font-bold text-slate-800"></h4>
-                                <button onclick="document.getElementById('aireview-section-output').classList.add('hidden')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+                                <button type="button" aria-label="Close" onclick="document.getElementById('aireview-section-output').classList.add('hidden')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
                             </div>
                             <div id="aireview-section-content" class="text-slate-700 text-sm leading-relaxed whitespace-pre-wrap"></div>
                         </div>
@@ -1557,14 +1558,14 @@
             </div>
             <div class="space-y-4 overflow-y-auto flex-1 px-6 pb-2">
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">AI help (optional): Google Gemini key</label>
+                    <label for="settings-ai-key" class="block text-sm font-medium text-slate-700 mb-1">AI help (optional): Google Gemini key</label>
                     <div class="flex gap-2">
                         <input type="password" id="settings-ai-key" class="flex-1 p-2 border rounded text-sm font-mono" placeholder="AIza...">
                         <button aria-label="Toggle Password Visibility" onclick="window.toggleKeyVis()" class="text-slate-400 hover:text-slate-700 p-2" title="Show/Hide">
                             <i data-lucide="eye" class="w-4 h-4"></i>
                         </button>
                     </div>
-                    <p class="text-xs text-slate-600 mt-1">Everything else works without this. Get a free key at <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-rcem-purple underline">Google AI Studio</a></p>
+                    <p class="text-xs text-slate-600 mt-1">Everything else works without this. Get a free key at <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-rcem-purple underline">Google AI Studio</a>. The key is kept on this device only, and is removed when you sign out.</p>
                     <div class="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg p-2.5 mt-2">
                         <i data-lucide="shield-alert" class="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5"></i>
                         <p class="text-xs text-amber-800"><strong>Do not include patient-identifiable details</strong> (names, dates of birth, NHS numbers) in any text you send to AI features — problem statements, evidence, PDSA notes, etc. This key sends that text directly to Google's servers from your browser, outside NHS systems.</p>
@@ -1683,7 +1684,7 @@
                     <div class="bg-purple-100 text-purple-600 p-2 rounded-lg shrink-0"><i data-lucide="clipboard-check" class="w-5 h-5"></i></div>
                     <div>
                         <div class="font-bold text-slate-800 text-sm">EM QIAT form (opens to copy or print)</div>
-                        <div class="text-xs text-slate-500 mt-0.5">Your answers under the same questions as the form on Kaizen, each with a Copy button. The same content your supervisor sees on SLO 11 Sign-off.</div>
+                        <div class="text-xs text-slate-500 mt-0.5">Your answers under the same questions as the form on risr/advance, each with a Copy button. The same content your supervisor sees on SLO 11 Sign-off.</div>
                     </div>
                 </button>
                 <button onclick="window.exportToA3(); window.closeExportCenter();" class="w-full flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-rcem-purple hover:bg-indigo-50 text-left transition-all">
@@ -1766,7 +1767,7 @@
         <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-auto flex flex-col max-h-[90vh] animate-fade-in">
             <div class="flex items-center justify-between p-6 pb-4 flex-shrink-0">
                 <h3 id="input-modal-title" class="font-semibold text-slate-900 text-base">Add Entry</h3>
-                <button onclick="window.hideInputModal()" class="text-slate-400 hover:text-slate-600 transition-colors p-1 rounded-lg hover:bg-slate-100">
+                <button type="button" aria-label="Close" onclick="window.hideInputModal()" class="text-slate-400 hover:text-slate-600 transition-colors p-1 rounded-lg hover:bg-slate-100">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
@@ -1793,11 +1794,12 @@
                 </div>
             </div>
             <div class="mb-5">
-                <label class="block text-sm font-medium text-slate-700 mb-2">Project Title <span class="text-red-500">*</span></label>
-                <input id="new-project-title" type="text" maxlength="120"
+                <label for="new-project-title" class="block text-sm font-medium text-slate-700 mb-2">Project Title <span class="text-red-500">*</span></label>
+                <input id="new-project-title" type="text" maxlength="120" aria-required="true" aria-describedby="new-project-title-error"
                     class="w-full p-3 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rcem-purple focus:border-transparent outline-none"
                     placeholder="e.g. Improving Sepsis Recognition in the Emergency Department">
-                <p class="text-xs text-slate-400 mt-1.5">You can always rename it later.</p>
+                <p id="new-project-title-error" class="hidden text-xs text-red-700 font-semibold mt-1.5" role="alert">Enter a title for your project.</p>
+                <p class="text-xs text-slate-500 mt-1.5">You can always rename it later.</p>
             </div>
             <div class="flex gap-2 justify-end">
                 <button onclick="document.getElementById('new-project-modal').classList.add('hidden'); document.getElementById('new-project-modal').classList.remove('flex');" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">Cancel</button>

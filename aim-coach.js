@@ -7,7 +7,7 @@
 
 import { QI } from "./qi-constants.js";
 
-const PLACEHOLDER = /\[(to be measured|baseline|measure|target|timeframe|date|setting)\]/i;
+import { AIM_PLACEHOLDER as PLACEHOLDER } from "./qi-constants.js";
 const MONTHS = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b/i;
 
 function parseLocalDate(s) {
@@ -52,7 +52,12 @@ export function coachAim(aimText, ctx = {}) {
     if (!hasNumber && !PLACEHOLDER.test(aim)) out.push({ level: 'warn', text: 'No numbers. A SMART aim says from what, to what: "from 45% to 90%", "from a median of 70 minutes to under 30".' });
 
     const hasDirection = /\b(increase|decrease|reduce|improve|raise|lower|cut|shorten)\b/.test(low);
-    if (!hasDirection) out.push({ level: 'warn', text: 'Say which way you want the measure to move: increase, reduce or improve.' });
+    if (!hasDirection) out.push({ level: 'warn', text: 'Say which way you want the measure to move: increase or reduce.' });
+    else if (/\bimprove\b/.test(low) && !/\b(increase|decrease|reduce|raise|lower|cut|shorten)\b/.test(low)) out.push({ level: 'tip', text: '"Improve" does not say which way the number moves. Say which measure goes up or down: "increase the percentage of...", "reduce the time to...".' });
+    // Specific: the aim names something that can be counted (25 Dec 2026 review, A15).
+    if (!PLACEHOLDER.test(aim) && !/(%|\b(per ?cent|percentage|proportion|number of|rate|minutes?|hours?|days?|score|median|mean|time to|length of stay|count)\b)/.test(low)) {
+        out.push({ level: 'warn', text: 'Name the measure: what will be counted? For example "the percentage of patients who...", "the median time from triage to...".' });
+    }
 
     // 100% targets are rarely credible
     if (/\b100\s?%/.test(aim) || /\bto 100\b/.test(low) || /\b(all|every) patients?\b/.test(low)) {
@@ -71,6 +76,7 @@ export function coachAim(aimText, ctx = {}) {
     const dt = dateInAim(aim);
     const mentionsTime = !!dt || MONTHS.test(aim) || /\b(by|within|in)\s+\d+\s+(weeks?|months?)\b/.test(low) || /\[(timeframe|date)\]/i.test(aim);
     if (!mentionsTime) out.push({ level: 'warn', text: 'No date. Add "by [month year]"; choose a date before your rotation ends so you can finish and hand over.' });
+    else if (!dt && MONTHS.test(aim) && !/\b20\d\d\b/.test(aim)) out.push({ level: 'warn', text: 'Add the year to the date ("by August 2027"), so the deadline is clear.' });
     const rotEnd = parseLocalDate(ctx.rotationEnd);
     if (dt && rotEnd && dt > rotEnd) out.push({ level: 'warn', text: `Your aim date is after your rotation ends (${rotEnd.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}). Either bring the date forward or plan a handover now.` });
     const arcp = parseLocalDate(ctx.arcpDate);

@@ -46,7 +46,7 @@ function supCardHtml(proj) {
         <div class="bg-gradient-to-r from-slate-700 to-slate-800 px-5 py-4">
             <h3 class="font-bold text-white text-sm leading-tight line-clamp-2" title="${escapeHtml(title)}">${escapeHtml(title)}</h3>
             <p class="text-slate-300 text-xs mt-1 flex items-center gap-2 flex-wrap">
-                <span>Trainee: ${escapeHtml(proj.traineeName || 'Unknown')}</span>
+                <span>Trainee: ${escapeHtml(proj.traineeName || 'Unknown')}${proj.traineeEmail && proj.traineeEmail !== proj.traineeName ? ` <span class="text-slate-300/90">(${escapeHtml(proj.traineeEmail)})</span>` : ''}</span>
                 ${stage ? `<span class="bg-white/15 text-white px-1.5 py-0.5 rounded text-[10px] font-bold">${stage}</span>` : ''}
             </p>
         </div>
@@ -160,14 +160,14 @@ export function renderSupervisorOverview(container, supervisedProjects, opts = {
                             class="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-teal-300">
                     </div>
                     <div class="flex flex-wrap gap-1.5 role-filters" role="group" aria-label="Filter projects">
-                        ${SUP_FILTERS.map(f => `<button onclick="window.supSetFilter('${f.key}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${supView.filter === f.key ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${f.label}</button>`).join('')}
+                        ${SUP_FILTERS.map(f => `<button type="button" aria-pressed="${supView.filter === f.key}" onclick="window.supSetFilter('${f.key}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${supView.filter === f.key ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${f.label}</button>`).join('')}
                     </div>
                     <select onchange="window.supSetSort(this.value)" aria-label="Sort projects" class="border border-slate-200 rounded-lg text-sm px-2 py-2 bg-white">
                         ${[['pending', 'Review asked for, then not signed off'], ['recent', 'Most recently active'], ['readiness-desc', 'Readiness: high to low'], ['title', 'Title A–Z'], ['trainee', 'Trainee A–Z']]
                             .map(([k, l]) => `<option value="${k}" ${supView.sort === k ? 'selected' : ''}>${l}</option>`).join('')}
                     </select>
                 </div>
-                <p id="sup-visible-count" class="text-xs text-slate-400 mb-2"></p>` : ''}
+                <p id="sup-visible-count" class="text-xs text-slate-500 mb-2" aria-live="polite"></p>` : ''}
 
                 <div id="sup-cards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
 
@@ -215,7 +215,7 @@ function supervisorAtAGlance(d) {
                     <button onclick="window.router('data')" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center gap-1"><i data-lucide="line-chart" class="w-3.5 h-3.5"></i> Charts</button>
                     <button onclick="window.router('pdsa')" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center gap-1"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> PDSA cycles</button>
                     <button onclick="window.router('full')" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center gap-1"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> Whole project</button>
-                    <button onclick="document.getElementById('slo11-signoff')?.scrollIntoView({ behavior: 'smooth', block: 'start' })" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-teal-600 text-white hover:bg-teal-700 flex items-center gap-1"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i> Jump to sign-off</button>
+                    <button onclick="document.getElementById('slo11-signoff')?.scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block: 'start' })" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-teal-600 text-white hover:bg-teal-700 flex items-center gap-1"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i> Jump to sign-off</button>
                 </div>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
@@ -356,7 +356,7 @@ export function renderSupervisorDashboard() {
         <div id="slo11-signoff" class="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-slate-200 mb-6 scroll-mt-24">
             <h2 class="text-xl md:text-2xl font-bold text-slate-800 mb-1">SLO 11 Supervisor Review &amp; Sign-off</h2>
             <p class="text-slate-600 mb-6 text-sm md:text-base">${isSupervisor
-                ? 'Read the EM QIAT above, leave any comments, then sign off here when you are satisfied. The formal record is the EM QIAT on Kaizen.'
+                ? 'Read the EM QIAT above, leave any comments, then sign off here when you are satisfied. The formal record is the EM QIAT on risr/advance.'
                 : isOwner
                     ? 'Your Educational or Clinical Supervisor reviews the EM QIAT above and signs off here before your ARCP.'
                     : 'The trainee\'s Educational or Clinical Supervisor reviews the EM QIAT above and signs off here.'}</p>
@@ -434,7 +434,7 @@ function signOffIndex(data, signedOffLine) {
             <p id="signoff-status" class="text-sm font-bold ${signedOffLine ? 'text-emerald-800' : 'text-slate-800'} mb-3">${status}</p>
             <div class="flex flex-wrap gap-2 keep-row">
                 ${links.map(([key, label]) => `<button type="button" onclick="window.jumpToEmqiat('${key}')" class="${cls}">${label}</button>`).join('')}
-                <button type="button" onclick="document.getElementById('slo11-signoff')?.scrollIntoView({ behavior: 'smooth', block: 'start' })" class="${cls}">Supervisor and sign-off</button>
+                <button type="button" onclick="document.getElementById('slo11-signoff')?.scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block: 'start' })" class="${cls}">Supervisor and sign-off</button>
             </div>
         </nav>`;
 }
@@ -487,14 +487,28 @@ window.keepSupervisorDraft = (text) => {
 };
 const clearSupervisorDraft = () => { state._supCommentDraft = null; };
 
-async function persistAssessment(before) {
+// `keys`: the assessment fields this action changes (only those are written).
+async function persistAssessment(before, keys) {
     if (state.projectData && state.projectData.assessment) {
         state.projectData.assessment.lastSupervisorActivityAt = isoAfter(state.projectData.reviewRequest?.at);
     }
-    const ok = await window.saveSupervisorAssessment();
-    if (!ok && before && state.projectData) state.projectData.assessment = JSON.parse(before);
+    const ok = await window.saveSupervisorAssessment([...keys, 'lastSupervisorActivityAt']);
+    if (!ok && before && state.projectData) {
+        const typed = document.getElementById('sup-comments')?.value;
+        state.projectData.assessment = JSON.parse(before);
+        // Someone else changed it first: show their version, keep what was typed.
+        if (state._supConflictServer) {
+            const srv = state._supConflictServer;
+            state._supConflictServer = null;
+            Object.keys(srv).forEach(k => { if (srv[k] !== null) state.projectData.assessment[k] = srv[k]; });
+            window.rememberSupervisorBase && window.rememberSupervisorBase(state.projectData.assessment);
+            if (typed && typed !== (srv.supervisorComments || '')) window.keepSupervisorDraft(typed);
+            renderSupervisorDashboard();
+        }
+    }
     return !!ok;
 }
+const SIGNOFF_FIELDS = ['signedOff', 'signedOffBy', 'signedOffByUid', 'signedOffByEmail', 'signedOffGmc', 'signedOffDate'];
 const assessmentCopy = () => JSON.stringify((state.projectData && state.projectData.assessment) || {});
 
 function requireSupervisor() {
@@ -514,7 +528,7 @@ window.saveSupervisorComments = async () => {
     }
     const before = assessmentCopy();
     state.projectData.assessment.supervisorComments = comments;
-    if (!(await persistAssessment(before))) return;
+    if (!(await persistAssessment(before, ['supervisorComments']))) return;
     clearSupervisorDraft();
     if (state.isDemoMode) return; // the demo has already said nothing is saved
     showToast('Supervisor comments saved.', 'success');
@@ -549,7 +563,7 @@ window.signOffProject = () => {
     const before = assessmentCopy();
     if (typed) { state.projectData.assessment.supervisorComments = typed.value; window.keepSupervisorDraft(typed.value); }
     window.showConfirmDialog(
-        `Signing off as ${identity}${gmc ? ' (GMC ' + gmc + ')' : ''}. This records your sign-off in QIP Assist. The formal record is the EM QIAT on Kaizen. It can be revoked, and it is logged against your account.`,
+        `Signing off as ${identity}${gmc ? ' (GMC ' + gmc + ')' : ''}. This records your sign-off in QIP Assist. The formal record is the EM QIAT on risr/advance. It can be revoked, and it is logged against your account.`,
         async () => {
             const a = state.projectData.assessment;
             a.signedOff = true;
@@ -558,7 +572,7 @@ window.signOffProject = () => {
             a.signedOffByEmail = state.currentUser.email || '';
             a.signedOffGmc = gmc;
             a.signedOffDate = new Date().toLocaleDateString('en-GB');
-            if (!(await persistAssessment(before))) { renderSupervisorDashboard(); return; }
+            if (!(await persistAssessment(before, [...SIGNOFF_FIELDS, ...(typed ? ['supervisorComments'] : [])]))) { renderSupervisorDashboard(); return; }
             logProjectAccessEvent(db, {
                 viewerUid: state.currentUser.uid,
                 viewerEmail: state.currentUser.email,
@@ -572,7 +586,7 @@ window.signOffProject = () => {
             if (window.rememberAccountName) window.rememberAccountName(identity);
             renderSupervisorDashboard();
             if (state.isDemoMode) return; // the demo has already said nothing is saved
-            showToast('Sign-off recorded in QIP Assist. The formal record is the EM QIAT on Kaizen.', 'success');
+            showToast('Sign-off recorded in QIP Assist. The formal record is the EM QIAT on risr/advance.', 'success');
         },
         'Confirm Sign-off',
         'Record Sign-off'
@@ -594,7 +608,7 @@ window.revokeSignOff = () => {
             a.signedOffByEmail = state.currentUser?.email || '';
             a.signedOffGmc = '';
             a.signedOffDate = new Date().toLocaleDateString('en-GB');
-            if (!(await persistAssessment(before))) { renderSupervisorDashboard(); return; }
+            if (!(await persistAssessment(before, SIGNOFF_FIELDS))) { renderSupervisorDashboard(); return; }
             if (state.currentUser) {
                 logProjectAccessEvent(db, {
                     viewerUid: state.currentUser.uid,

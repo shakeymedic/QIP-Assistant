@@ -1,16 +1,33 @@
 import { state } from "./state.js";
-import { showToast, exportFileName } from "./utils.js";
+import { showToast, exportFileName, projectAuthor } from "./utils.js";
 import { formatUkDate, todayLocalIso, pdsaDecision, PDSA_DECISION_LABELS } from "./project-metrics.js";
 import { fitText, paginateRows } from "./pptx-layout.js";
 import { chartImageDataUrl } from "./charts.js";
-import { loadExportLib } from "./export-libs.js";
+import { loadExportLib, isExportLibReady } from "./export-libs.js";
 
 // ==========================================================================
 // POWERPOINT EXPORT (PptxGenJS)
 // ==========================================================================
 
+// "90" and "%" → "90%"; "45" and "minutes" → "45 minutes"; left alone if
+// the target already has a unit.
+function withUnitText(v, unit) {
+    const u = String(unit || '').trim();
+    if (!u || !/^[\d.,\s]+$/.test(String(v))) return v;
+    return u === '%' ? `${String(v).trim()}%` : `${String(v).trim()} ${u}`;
+}
+
+// One export of each kind at a time: a second tap while the first is still
+// loading used to download two files (F6).
+const exportBusy = {};
 export async function exportPPTX() {
+    if (exportBusy.pptx) { showToast('The PowerPoint is already being made.', 'info'); return; }
+    exportBusy.pptx = true;
+    try { await exportPPTXNow(); } finally { exportBusy.pptx = false; }
+}
+async function exportPPTXNow() {
     // 1. Verify Library Availability
+    if (!isExportLibReady('pptx')) showToast('Loading the export tool…', 'info');
     if (!(await loadExportLib('pptx'))) {
         showToast("The export tool could not be loaded. Check your connection and try again.", "error");
         return;
@@ -30,6 +47,8 @@ export async function exportPPTX() {
     pres.layout = 'LAYOUT_16x9';
     pres.title = d.meta?.title || 'QIP';
     pres.subject = "Quality improvement project";
+    pres.author = projectAuthor(d) || 'QIP Assist';
+    pres.company = 'Made with QIP Assist (EM Evidence)';
     
     // --- BRANDING COLORS ---
     const RCEM_PURPLE = "2d2e83";
@@ -68,6 +87,7 @@ export async function exportPPTX() {
     const tableSlides = (titleText, headers, rows, colW, fontSize = 9) => {
         const x = 0.5, y = 1.0, room = 5.35 - y - 0.32;
         const pages = paginateRows(rows, colW, fontSize, room);
+        if (pages.cut) cut.any = true;
         pages.forEach((pg, i) => {
             const s = newSlide(pages.length > 1 ? `${titleText} (${i + 1} of ${pages.length})` : titleText);
             const head = headers.map(h => ({ text: h, options: { bold: true, color: "FFFFFF", fill: { color: RCEM_PURPLE } } }));
@@ -92,6 +112,9 @@ export async function exportPPTX() {
     const mainTitle = fitText(say(d.meta?.title) || "Quality Improvement Project", 8.4, 1.5, 34, 18, true);
     slide.addText(mainTitle.text, { x: 0.8, y: 1.95, w: 8.4, h: 1.5, margin: 0, fontSize: mainTitle.fontSize, bold: true, color: RCEM_PURPLE, valign: 'middle' });
     const team = (d.teamMembers || []).filter(m => m && m.name);
+    if (!team.length && projectAuthor(d)) {
+        slide.addText(projectAuthor(d), { x: 0.8, y: 3.55, w: 8.4, h: 0.5, margin: 0, fontSize: 14, color: RCEM_LIGHT, valign: 'top' });
+    }
     if (team.length) {
         const names = fitText(team.map(m => (m.role ? `${m.name} (${m.role})` : m.name)).join(', '), 8.4, 0.95, 14, 9);
         slide.addText(names.text, { x: 0.8, y: 3.55, w: 8.4, h: 0.95, margin: 0, fontSize: names.fontSize, color: RCEM_LIGHT, valign: 'top' });
@@ -120,7 +143,7 @@ export async function exportPPTX() {
     slide = newSlide("Aim and measures");
     block(slide, "Aim", say(c.aim) || "No aim yet.", { x: 0.5, y: 0.95, w: 9, h: 1.35 }, { max: 16, bold: true, color: RCEM_PURPLE, fill: "EEF2FF", line: "C7D2FE", valign: 'middle' });
     let my = 2.42;
-    if (say(c.aim_target)) { textBox(slide, `Target: ${say(c.aim_target)}`, { x: 0.5, y: my, w: 9, h: 0.34 }, { fill: "DCFCE7", line: "86EFAC", color: "166534", bold: true, valign: 'middle' }); my += 0.46; }
+    if (say(c.aim_target)) { textBox(slide, `Target: ${withUnitText(say(c.aim_target), ((Array.isArray(d.measures) && d.measures[0]) || {}).unit)}`, { x: 0.5, y: my, w: 9, h: 0.34 }, { fill: "DCFCE7", line: "86EFAC", color: "166534", bold: true, valign: 'middle' }); my += 0.46; }
     if (say(c.aim2)) { block(slide, "Second aim", say(c.aim2), { x: 0.5, y: my, w: 9, h: 0.95 }, { fill: "EEF2FF", line: "C7D2FE" }); my += 1.05; }
     [['Outcome measure', c.outcome_measure], ['Process measure', c.process_measure], ['Balancing measure', c.balance_measure]]
         .forEach(([label, value], i) => block(slide, label, say(value) || 'Not set yet', { x: 0.5 + i * 3.05, y: my, w: 2.9, h: 5.35 - my }, {}));
@@ -227,7 +250,7 @@ export async function exportPPTX() {
 
     // Same two places the app itself keeps references.
     const refs = (Array.isArray(c.referencesList) && c.referencesList.length ? c.referencesList : (d.referencesList || [])).filter(Boolean);
-    const refText = refs.map((r, i) => `${i + 1}. ${[say(r.authors), r.year && `(${say(r.year)})`, say(r.title)].filter(Boolean).join(' ')}${r.keyFinding ? `. ${say(r.keyFinding)}` : ''}`).join('\n');
+    const refText = refs.map((r, i) => `${i + 1}. ${[say(r.authors), r.year && (/[()]/.test(say(r.year)) ? say(r.year) : `(${say(r.year)})`), say(r.title)].filter(Boolean).join(' ')}${r.keyFinding ? `. ${say(r.keyFinding)}` : ''}`).join('\n');
     if (refText || say(c.lit_review)) {
         slide = newSlide(refText ? "References" : "Evidence");
         textBox(slide, refText || say(c.lit_review), { x: 0.5, y: 1.0, w: 9, h: 4.35 }, { max: 13, min: 8 });
@@ -237,7 +260,7 @@ export async function exportPPTX() {
     if (say(c.ethics) || hraDone || say(c.operational_definition)) {
         slide = newSlide("Governance and definitions");
         const parts = [
-            ['Ethics and governance', [hraDone ? (hra.q2 === 'yes' ? 'Research checklist: likely to need formal ethics approval.' : 'Research checklist: service evaluation or QI, so no formal ethics approval needed.') : '', say(c.ethics)].filter(Boolean).join('\n')],
+            ['Ethics and governance', [hraDone ? (hra.q1 === 'yes' || hra.q2 === 'yes' ? 'Research checklist: likely to need formal ethics approval.' : 'Research checklist: service evaluation or QI, so no formal ethics approval needed.') : '', say(c.ethics)].filter(Boolean).join('\n')],
             ['How the measure is defined', say(c.operational_definition)]
         ].filter(p => p[1]);
         const w = parts.length === 2 ? 4.4 : 9;
@@ -653,7 +676,10 @@ export function printPosterOnly() {
     setTimeout(async () => {
         const exportTarget = document.getElementById('full-project-container');
         if (!exportTarget) { showToast("Could not locate report content.", "error"); return; }
-        if (!(await loadExportLib('html2pdf'))) { showToast("The export tool could not be loaded. Check your connection and try again.", "error"); goBack(); return; }
+        if (exportBusy.pdf) { showToast('The report PDF is already being made.', 'info'); return; }
+        exportBusy.pdf = true;
+        if (!isExportLibReady('html2pdf')) showToast('Loading the export tool…', 'info');
+        if (!(await loadExportLib('html2pdf'))) { exportBusy.pdf = false; showToast("The export tool could not be loaded. Check your connection and try again.", "error"); goBack(); return; }
 
         const title = state?.projectData?.meta?.title || 'QIP Report';
         const filename = `${exportFileName(title, 'report')}.pdf`;
@@ -684,7 +710,7 @@ export function printPosterOnly() {
             paginateForPdf(built.root, pageH);
 
             await html2pdf().set({ ...PDF_OPTIONS, filename }).from(built.root).toPdf().get('pdf')
-                .then(pdf => addPageFurniture(pdf, title)).save();
+                .then(pdf => { addPageFurniture(pdf, title); try { pdf.setProperties({ title, subject: 'Quality improvement project report', creator: 'QIP Assist (EM Evidence)', author: projectAuthor(state.projectData) || '' }); } catch (e) { /* older jsPDF */ } return pdf; }).save();
             showToast(`PDF saved: ${filename}`, "success");
         } catch (err) {
             console.error("PDF error:", err);
@@ -694,6 +720,7 @@ export function printPosterOnly() {
             if (holder) holder.remove();
             restoreLayout();
             uncover();
+            exportBusy.pdf = false;
             goBack();
         }
     }, wasHidden ? 900 : 200);

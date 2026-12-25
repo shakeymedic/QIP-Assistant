@@ -6,6 +6,7 @@ import { loadExportLib } from "./export-libs.js";
 import { chartImageDataUrl } from "./charts.js";
 import { formatUkDate, todayLocalIso, pdsaDecision, PDSA_DECISION_LABELS } from "./project-metrics.js";
 import { cutAtWord } from "./pptx-layout.js";
+import { projectAuthor } from "./utils.js";
 
 function escapeHtml(value) {
     if (value === null || value === undefined) return '';
@@ -76,7 +77,7 @@ async function logoDataUrl() {
 }
 
 // Builds the page with long text cut at `limit` characters (at a word).
-function pageHtml(data, { logo, chart, fishbone, limit }) {
+function pageHtml(data, { logo, chart, fishbone, limit, maxCycles = 8 }) {
     const c = data.checklist || {}, charter = data.charter || {};
     const t = (v) => escapeHtml(cutAtWord(say(v), limit)).replace(/\n+/g, '<br>');
     const panel = (title, body, cls = '') => (body ? `<section class="panel ${cls}"><h2>${title}</h2>${body}</section>` : '');
@@ -96,22 +97,22 @@ function pageHtml(data, { logo, chart, fishbone, limit }) {
             ${logo ? `<img src="${logo}" alt="EM Evidence">` : ''}
             <div class="grow">
                 <h1>${escapeHtml(say(data.meta?.title) || 'Quality improvement project')}</h1>
-                ${team.length ? `<p class="who">${team.map(m => escapeHtml(m.role ? `${say(m.name)} (${say(m.role)})` : say(m.name))).join(', ')}</p>` : ''}
+                ${team.length ? `<p class="who">${team.map(m => escapeHtml(m.role ? `${say(m.name)} (${say(m.role)})` : say(m.name))).join(', ')}</p>` : (projectAuthor(data) ? `<p class="who">${escapeHtml(projectAuthor(data))}</p>` : '')}
                 <p class="when">${['Quality improvement project summary', dates].filter(Boolean).map(escapeHtml).join(' · ')}</p>
             </div>
         </header>
         <div class="cols">
             <div>
                 ${panel('The problem', p(c.problem_desc) || todo('the problem'))}
-                ${panel('Aim', say(c.aim || charter.aim) ? `<p class="aim">${t(c.aim || charter.aim)}</p>` : todo('the aim'), 'hl')}
+                ${panel('Aim', say(c.aim || charter.aim) ? `<p class="aim">${escapeHtml(say(c.aim || charter.aim)).replace(/\n+/g, '<br>')}</p>` : todo('the aim'), 'hl')}
                 ${panel('How we measured it', measures.map(([l, v]) => `<p><strong>${l}:</strong> ${t(v)}</p>`).join(''))}
                 ${panel('Why it was happening', why.filter(([l]) => !fishbone || /5 whys/.test(l)).map(([l, v]) => `<p><strong>${escapeHtml(l)}:</strong> ${t(v)}</p>`).join(''))}
                 ${fishbone ? panel('Cause and effect (fishbone)', `<img class="fish" src="${fishbone}" alt="Fishbone diagram">`) : ''}
             </div>
             <div class="wide">
                 ${panel('Results', `${chart ? `<img class="chart" src="${chart}" alt="Chart of the main measure">` : '<p class="todo">No chart yet: add data points on the Data page.</p>'}${p(c.results_analysis || c.results_text)}`)}
-                ${panel('What we tested', cycles.length ? `<table><thead><tr><th>PDSA cycle</th><th>What we found</th><th>Decision</th></tr></thead><tbody>${cycles.map((x, i) => `
-                    <tr><td><strong>${t(cycleTitle(x, i))}</strong>${x.startDate || x.start ? `<br>${escapeHtml(formatUkDate(x.startDate || x.start))}` : ''}</td><td>${t(x.study) || 'Not written yet'}</td><td>${PDSA_DECISION_LABELS[pdsaDecision(x)] || 'Not decided'}</td></tr>`).join('')}</tbody></table>` : '')}
+                ${panel('What we tested', cycles.length ? `<table><thead><tr><th>PDSA cycle</th><th>What we found</th><th>Decision</th></tr></thead><tbody>${cycles.slice(-maxCycles).map((x, i, shown) => `
+                    <tr><td><strong>${t(cycleTitle(x, cycles.length - shown.length + i))}</strong>${x.startDate || x.start ? `<br>${escapeHtml(formatUkDate(x.startDate || x.start))}` : ''}</td><td>${t(x.study) || 'Not written yet'}</td><td>${PDSA_DECISION_LABELS[pdsaDecision(x)] || 'Not decided'}</td></tr>`).join('')}</tbody></table>${cycles.length > maxCycles ? `<p class="todo">+ ${cycles.length - maxCycles} earlier cycle${cycles.length - maxCycles > 1 ? 's' : ''}: see the full report.</p>` : ''}` : '')}
             </div>
             <div>
                 ${panel('What we learnt', p(c.learning_points))}
@@ -190,11 +191,18 @@ export async function exportToA3() {
     // Fit one page: smaller text first (never under 8 pt), then without the
     // fishbone picture (its causes are then listed in words), then shorter text.
     let shortened = false, done = false;
-    for (const [limit, fish] of [[4000, fishbone], [4000, null], [900, null], [500, null], [300, null], [160, null], [90, null]]) {
-        sheet.innerHTML = pageHtml(data, { logo, chart, fishbone: fish, limit });
+    // The aim is never shortened. Past 8 cycles only the latest are shown, then
+    // fewer if needed, with a line saying how many are in the full report.
+    // If nothing fits, the last try is kept and the note says so (F1).
+    let left = 0;
+    for (const [limit, fish, maxCycles] of [[4000, fishbone, 8], [4000, null, 8], [900, null, 8], [500, null, 6], [300, null, 6], [160, null, 4], [90, null, 4]]) {
+        sheet.innerHTML = pageHtml(data, { logo, chart, fishbone: fish, limit, maxCycles });
         await loaded();
         for (let pt = 14; pt >= 8 && !done; pt -= 0.5) { sheet.style.fontSize = pt + 'pt'; done = fits(); }
+        left = Math.max(0, ((Array.isArray(data.pdsa) ? data.pdsa : []).filter(Boolean).length) - maxCycles);
         if (done) { shortened = limit < 4000 && / …/.test(sheet.textContent); break; }
     }
-    if (shortened) win.document.getElementById('note').textContent = 'Some long text was shortened to fit one page (look for “…”). Choose A3, landscape.';
+    const note = win.document.getElementById('note');
+    if (!done) note.textContent = 'This project has too much to fit on one A3 page: some text runs off the bottom. Shorten the longest answers (learning, sustainability, PDSA study) or use the full report.';
+    else if (shortened || left) note.textContent = `${shortened ? 'Some long text was shortened to fit one page (look for “…”). ' : ''}${left ? `${left} earlier PDSA cycle${left > 1 ? 's are' : ' is'} left off; the full report has them all. ` : ''}Choose A3, landscape.`;
 }

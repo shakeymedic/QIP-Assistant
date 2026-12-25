@@ -51,10 +51,12 @@ const CHART_EDUCATION = {
         desc: "An XmR (individuals) chart plots your data against the mean with upper and lower control limits (mean ± 2.66 × the average moving range). It helps separate common cause variation from special cause variation. Limits are provisional until you have around " + QI.SPC_MIN + " points.",
         rules: [
             "Rule 1: a single point outside the control limits.",
-            "Rule 2: 8 or more consecutive points on the same side of the mean.",
-            "Rule 3: 2 out of 3 consecutive points beyond 2 sigma on the same side of the mean.",
-            "Rule 4: a moving range (jump between consecutive points) more than 3.27 × the average moving range.",
-            "Caveat: for proportions (e.g. '% compliance') with varying denominators a p-chart is more statistically correct. Treat XmR signals on percentage measures as indicative rather than definitive."
+            "Rule 2 (shift): " + QI.SPC_RUN + " or more consecutive points on the same side of the mean.",
+            "Rule 3 (trend): " + QI.SPC_TREND + " or more consecutive points all rising or all falling.",
+            "Rule 4: 2 out of 3 consecutive points beyond 2 sigma on the same side of the mean.",
+            "Rule 5: a moving range (jump between consecutive points) more than 3.27 × the average moving range.",
+            "Rules 1 to 4 are NHS England's Making Data Count rules (shift and trend at " + QI.SPC_RUN + " points, as in the NHS-R tools); rule 5 is an extra check.",
+            "Percentages: Making Data Count uses the XmR chart for these too. A p-chart is more exact when the number of patients behind each point varies a lot."
         ]
     },
     histogram: {
@@ -864,9 +866,13 @@ function describeChart(ctx) {
 }
 
 function baselineSummary(b) {
-    if (b.source === 'phase') return `${b.count} "${b.phase}" point${b.count !== 1 ? 's' : ''}`;
-    if (b.source === 'pre-pdsa') return `${b.count} point${b.count !== 1 ? 's' : ''} before the first PDSA cycle`;
-    return `the first ${b.count} point${b.count !== 1 ? 's' : ''}`;
+    const n = `${b.count} point${b.count !== 1 ? 's' : ''}`;
+    const end = b.lastDate ? ` (to ${formatUkDate(b.lastDate)})` : '';
+    const weak = b.weak ? `; fewer than ${QI.BASELINE_MIN}, so the baseline is weak` : '';
+    if (b.source === 'phase') return `${b.count} "${b.phase}" point${b.count !== 1 ? 's' : ''}${end}${b.leftOut ? `; ${b.leftOut} later "${b.phase}" point${b.leftOut !== 1 ? 's' : ''} after the first PDSA cycle left out` : ''}${weak}`;
+    if (b.source === 'pre-pdsa') return `${n} before the first PDSA cycle${end}${weak}`;
+    if (b.afterChange) return `the first ${n}, all after the first PDSA cycle started (no data from before it)`;
+    return `the first ${n}${weak}`;
 }
 
 function renderRunChart(ctx, canvasId) {
@@ -882,10 +888,7 @@ function renderRunChart(ctx, canvasId) {
 
     // Last index of the baseline period, for drawing the median solid over
     // the baseline and dashed (extended) beyond it.
-    let baselineEnd = baseline.count - 1;
-    if (baseline.source === 'phase') {
-        pts.forEach((p, i) => { if ((p.grade || 'Ungraded') === baseline.phase) baselineEnd = i; });
-    }
+    const baselineEnd = baseline.lastIndex >= 0 ? baseline.lastIndex : baseline.count - 1;
 
     if (canvasId === 'mainChart' || !window.lastRunChartSignals) {
         window.lastRunChartSignals = {
@@ -1029,7 +1032,7 @@ function renderSPCChart(ctx, canvasId) {
     const spc = spcCalc(values, { floor: allNonNegative ? 0 : null, ceiling: info.isPercent && values.every(v => v <= 100) ? 100 : null, limitFrom: frozen ? spcBaseline.values : null });
     const { mean, ucl, lcl, flags, movingRanges, mrLimit } = spc;
 
-    const colourFor = (f) => f.includes('ooc') ? '#ef4444' : f.includes('run') ? '#f59e0b' : f.includes('twoOfThree') ? '#8b5cf6' : f.includes('movingRange') ? '#0f766e' : '#64748b';
+    const colourFor = (f) => f.includes('ooc') ? '#ef4444' : f.includes('run') ? '#f59e0b' : f.includes('trend') ? '#c2410c' : f.includes('twoOfThree') ? '#8b5cf6' : f.includes('movingRange') ? '#0f766e' : '#64748b';
     const lineLabel = (text, pos, bg) => ({ display: true, content: text, position: pos, backgroundColor: bg, color: '#fff', padding: { x: 6, y: 3 }, borderRadius: 4, font: { size: 10, weight: 'bold', family: CHART_FONT } });
 
     let annotations = {
@@ -1052,7 +1055,8 @@ function renderSPCChart(ctx, canvasId) {
     const present = new Set(flags.flat());
     const legendItems = [
         present.has('ooc') && { text: 'Outside the limits', fillStyle: '#ef4444', strokeStyle: '#ef4444', pointStyle: 'rectRot', signal: true },
-        present.has('run') && { text: '8+ one side of the mean', fillStyle: '#f59e0b', strokeStyle: '#f59e0b', pointStyle: 'triangle', signal: true },
+        present.has('run') && { text: `${QI.SPC_RUN}+ one side of the mean`, fillStyle: '#f59e0b', strokeStyle: '#f59e0b', pointStyle: 'triangle', signal: true },
+        present.has('trend') && { text: `${QI.SPC_TREND}+ rising or falling`, fillStyle: '#c2410c', strokeStyle: '#c2410c', pointStyle: 'triangle', signal: true },
         present.has('twoOfThree') && { text: '2 of 3 near a limit', fillStyle: '#8b5cf6', strokeStyle: '#8b5cf6', pointStyle: 'rect', signal: true },
         present.has('movingRange') && { text: 'Unusually big jump', fillStyle: '#0f766e', strokeStyle: '#0f766e', pointStyle: 'star', signal: true }
     ].filter(Boolean);
@@ -1062,7 +1066,7 @@ function renderSPCChart(ctx, canvasId) {
     opts.plugins.subtitle = {
         display: true,
         text: frozen
-            ? `XmR chart · limits frozen on the ${spcBaseline.count} baseline points; later points are judged against them`
+            ? `XmR chart · limits frozen on the ${spcBaseline.count} baseline points${spcBaseline.count < QI.SPC_MIN ? ` (provisional: fewer than ${QI.SPC_MIN})` : ''}; later points are judged against them`
             : pts.length < QI.SPC_MIN
             ? `XmR chart · limits are provisional with fewer than ${QI.SPC_MIN} points (you have ${pts.length})`
             : `XmR chart · limits from all ${pts.length} points`,
@@ -1083,7 +1087,8 @@ function renderSPCChart(ctx, canvasId) {
             const p = pts[c.dataIndex];
             if (p.grade) lines.push(`Phase: ${p.grade}`);
             if (f.includes('ooc')) lines.push('Outside the control limits');
-            if (f.includes('run')) lines.push('Part of 8+ points on one side of the mean');
+            if (f.includes('run')) lines.push(`Part of ${QI.SPC_RUN}+ points on one side of the mean`);
+            if (f.includes('trend')) lines.push(`Part of ${QI.SPC_TREND}+ points all rising or all falling`);
             if (f.includes('twoOfThree')) lines.push('2 of 3 points beyond 2 sigma on one side');
             if (f.includes('movingRange')) lines.push(`Jump of ${formatValue(movingRanges[c.dataIndex])} is more than 3.27 × the average moving range (${formatValue(mrLimit)})`);
             if (!f.length) lines.push('Common cause variation');
@@ -1233,7 +1238,9 @@ function dedupeLabels(labels) {
 }
 
 function median(values) {
-    const v = values.filter(x => x !== null && x !== undefined && !isNaN(x)).slice().sort((a, b) => a - b);
+    // Numbers only: older projects and imports can hold values as text, and
+    // "40" + "45" would join as text (C9).
+    const v = values.filter(x => x !== null && x !== undefined && x !== '' && !isNaN(Number(x))).map(Number).sort((a, b) => a - b);
     if (!v.length) return null;
     const mid = Math.floor(v.length / 2);
     return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
@@ -1306,12 +1313,9 @@ function renderBeforeAfter(ctx, canvasId) {
     const afterMedian = median(afterValues);
     let changeText = '';
     if (beforeMedian !== null && afterMedian !== null) {
-        if (beforeMedian === 0) {
-            changeText = afterMedian === 0 ? 'No change in median' : 'Median rose from 0';
-        } else {
-            const pct = ((afterMedian - beforeMedian) / beforeMedian) * 100;
-            changeText = `${pct > 0 ? '+' : ''}${pct.toFixed(0)}% median change (N=${pairedLabels.length} pairs)`;
-        }
+        // The same wording as the Results view: percentage points for a
+        // percentage measure, not a relative change (C9).
+        changeText = `Median: ${medianChange(beforeMedian, afterMedian, info.isPercent ? '%' : info.unit)} (N=${pairedLabels.length} pairs)`;
     }
 
     const baChartAnnotations = {};
@@ -1752,6 +1756,9 @@ export function downloadChartPNG() {
     const canvas = document.getElementById('mainChart');
     if (!canvas) { showToast("No chart to export.", "error"); return; }
     const d = state.projectData;
+    if (!(d?.chartData || []).some(p => p && p.date && p.value !== '' && p.value !== null && p.value !== undefined && !isNaN(Number(p.value)))) {
+        showToast("No data points to export yet. Add some on the Data page first.", "error"); return;
+    }
     const title = exportFileName(d?.meta?.title);
     const chartType = typeof chartMode !== 'undefined' ? chartMode : 'chart';
     chartImageBlob(blob => {

@@ -270,12 +270,16 @@ test('only the admin can approve or revoke a QIP Lead; nobody approves themselve
   await assertSucceeds(getDocs(collection(admin(), 'deptQIPLeads')));
   await assertSucceeds(getDoc(doc(lead(), 'deptQIPLeads/lead')));
   await assertFails(getDocs(collection(lead(), 'deptQIPLeads')));
-  await assertFails(deleteDoc(doc(lead(), 'deptQIPLeads/lead')));
+  // Giving the role up deletes the lead's own approval (nobody else's).
+  await assertFails(deleteDoc(doc(stranger(), 'deptQIPLeads/lead')));
+  await assertSucceeds(deleteDoc(doc(lead(), 'deptQIPLeads/lead')));
+  await assertSucceeds(setDoc(doc(admin(), 'deptQIPLeads/lead'), { email: 'lead@nhs.net', displayName: 'Dr L', approvedAt: '2026-10-29' }));
   await assertSucceeds(deleteDoc(doc(admin(), 'deptQIPLeads/lead')));
 });
 
 // ---- audit trail -------------------------------------------------------------------------------
 test('the audit trail can be written by the person it is about and read only by the admin', async () => {
+  await seed('supervisorInvites/sup@nhs.net/invites/trainee_p1', invite('sup@nhs.net'));
   await assertSucceeds(addDoc(collection(lead(), 'roleAuditLog'), { uid: 'lead', email: 'lead@nhs.net', displayName: 'Dr L', role: 'qip_lead', action: 'added', source: 'settings', createdAtIso: '2026-10-29T10:00:00Z', createdAt: serverTimestamp() }));
   await assertSucceeds(addDoc(collection(sup(), 'projectAccessLog'), { viewerUid: 'sup', viewerEmail: 'sup@nhs.net', viaRole: 'supervisor', ownerUid: 'trainee', projectId: 'p1', projectTitle: 'Sepsis QIP', action: 'viewed', createdAtIso: '2026-10-29T10:00:00Z', createdAt: serverTimestamp() }));
   await assertSucceeds(addDoc(collection(admin(), 'roleAuditLog'), { uid: 'lead', email: 'lead@nhs.net', displayName: 'Dr L', role: 'qip_lead', action: 'approved', source: 'admin', createdAtIso: '2026-10-29T10:00:00Z', createdAt: serverTimestamp() }));
@@ -362,7 +366,7 @@ test('a trainee cannot sign off (or un-sign) their own project, but still saves 
   await assertFails(setDoc(doc(trainee(), PROJECT), { meta: { title: 'Restored' } }));
   // Signed off by the supervisor: the trainee can't undo it either.
   await seed('supervisorInvites/sup@nhs.net/invites/trainee_p1', invite('sup@nhs.net'));
-  await assertSucceeds(setDoc(doc(sup(), PROJECT), { assessment: { signedOff: true, signedOffBy: 'Dr S' } }, { merge: true }));
+  await assertSucceeds(setDoc(doc(sup(), PROJECT), { assessment: { signedOff: true, signedOffBy: 'Dr S', signedOffByUid: 'sup', signedOffByEmail: 'sup@nhs.net' } }, { merge: true }));
   await assertFails(setDoc(doc(trainee(), PROJECT), { assessment: { signedOff: false } }, { merge: true }));
   // New projects can't start signed off; a normal new project can.
   await assertFails(setDoc(doc(trainee(), 'users/trainee/projects/p2'), { meta: { title: 'x' }, assessment: { signedOff: true } }));
@@ -422,6 +426,7 @@ test('a sign-off can only name the supervisor who is signing; comments and revok
 });
 
 test('an access log row carries the viewer\'s own email or none', async () => {
+  await seed('supervisorInvites/sup@nhs.net/invites/trainee_p1', invite('sup@nhs.net'));
   const row = (email) => ({ viewerUid: 'sup', viewerEmail: email, viaRole: 'supervisor', ownerUid: 'trainee', projectId: 'p1', projectTitle: 'Sepsis QIP', action: 'viewed', createdAtIso: '2026-11-25T10:00:00Z', createdAt: serverTimestamp() });
   await assertSucceeds(addDoc(collection(sup(), 'projectAccessLog'), row('sup@nhs.net')));
   await assertSucceeds(addDoc(collection(sup(), 'projectAccessLog'), row('')));
@@ -454,4 +459,53 @@ test('a trainee can ask for a review and withdraw it; a supervisor can read it b
   // Asking is no way to touch the sign-off, and the reply still saves.
   await assertFails(setDoc(doc(trainee(), PROJECT), { reviewRequest: { at: 'x', note: '' }, assessment: { signedOff: true } }, { merge: true }));
   await assertSucceeds(setDoc(doc(sup(), PROJECT), { assessment: { supervisorComments: 'Yes', lastSupervisorActivityAt: '2026-12-24T12:00:00.000Z' } }, { merge: true }));
+});
+
+// ---- 25 Dec 2026 committee review -----------------------------------------------------------------
+test('a sign-off names the signer\'s own account and a name; a withdrawal leaves no name; lengths are capped', async () => {
+  await seed(PROJECT, { ...project, assessment: { signedOff: false, signedOffBy: '', supervisorComments: '' } });
+  await seed('supervisorInvites/sup@nhs.net/invites/trainee_p1', invite('sup@nhs.net'));
+  const write = (a) => setDoc(doc(sup(), PROJECT), { assessment: a }, { merge: true });
+  // No account behind it, or a name for someone else with no account: refused.
+  await assertFails(write({ signedOff: true, signedOffBy: 'Dr Alice Sup', signedOffGmc: '1234567', signedOffDate: '01/01/2027' }));
+  await assertFails(write({ signedOff: true, signedOffBy: '', signedOffByUid: 'sup', signedOffByEmail: 'sup@nhs.net' }));
+  await assertFails(write({ signedOff: true, signedOffBy: 'Dr S', signedOffByUid: 'sup', signedOffByEmail: 'sup@nhs.net', signedOffGmc: 'x'.repeat(21) }));
+  await assertFails(write({ signedOff: true, signedOffBy: 'x'.repeat(201), signedOffByUid: 'sup', signedOffByEmail: 'sup@nhs.net' }));
+  await assertSucceeds(write({ signedOff: true, signedOffBy: 'Dr S', signedOffByUid: 'sup', signedOffByEmail: 'sup@nhs.net', signedOffGmc: '1234567', signedOffDate: '25/12/2026' }));
+  // Comments alone leave the sign-off as it is.
+  await assertSucceeds(write({ supervisorComments: 'Good work', lastSupervisorActivityAt: '2026-12-25T10:00:00Z' }));
+  // Withdrawing: no name or GMC number may stay behind.
+  await assertFails(write({ signedOff: false, signedOffBy: 'Dr S', signedOffByUid: 'sup', signedOffByEmail: 'sup@nhs.net' }));
+  await assertSucceeds(write({ signedOff: false, signedOffBy: '', signedOffGmc: '', signedOffByUid: 'sup', signedOffByEmail: 'sup@nhs.net', signedOffDate: '25/12/2026' }));
+});
+
+test('an invite can only carry the trainee\'s own confirmed email', async () => {
+  const inv = (traineeEmail) => ({ email: 'sup@nhs.net', ownerUid: 'trainee', projectId: 'p9', projectTitle: 'x', traineeName: 'Dr T', traineeEmail, addedAt: '2026-12-25' });
+  await assertSucceeds(setDoc(doc(trainee(), 'supervisorInvites/sup@nhs.net/invites/trainee_p9'), inv('trainee@nhs.net')));
+  await assertSucceeds(setDoc(doc(trainee(), 'supervisorInvites/sup@nhs.net/invites/trainee_p9'), inv('')));
+  await assertFails(setDoc(doc(trainee(), 'supervisorInvites/sup@nhs.net/invites/trainee_p9'), inv('victim@nhs.net')));
+  const unverified = as('trainee', 'trainee@nhs.net', false);
+  await assertFails(setDoc(doc(unverified, 'supervisorInvites/sup@nhs.net/invites/trainee_p9'), inv('trainee@nhs.net')));
+  await assertSucceeds(setDoc(doc(unverified, 'supervisorInvites/sup@nhs.net/invites/trainee_p9'), inv('')));
+});
+
+test('audit entries cannot be made up: own email, fixed roles and actions, a reason to have seen the project', async () => {
+  const role = (o) => ({ uid: 'stranger', email: 'stranger@nhs.net', displayName: 'S', role: 'supervisor', action: 'added', source: 'settings', createdAtIso: '2026-12-25T10:00:00Z', createdAt: serverTimestamp(), ...o });
+  await assertSucceeds(addDoc(collection(stranger(), 'roleAuditLog'), role({})));
+  await assertFails(addDoc(collection(stranger(), 'roleAuditLog'), role({ email: 'professor@nhs.net' })));
+  await assertFails(addDoc(collection(stranger(), 'roleAuditLog'), role({ role: '<img src=x>' })));
+  const access = (o) => ({ viewerUid: 'stranger', viewerEmail: 'stranger@nhs.net', viaRole: 'supervisor', ownerUid: 'trainee', projectId: 'p1', projectTitle: 'x', action: 'viewed', createdAtIso: '2026-12-25T10:00:00Z', createdAt: serverTimestamp(), ...o });
+  // Not invited and link off: no entry about someone else's project.
+  await seed(PROJECT, project);
+  await assertFails(addDoc(collection(stranger(), 'projectAccessLog'), access({})));
+  await assertFails(addDoc(collection(stranger(), 'projectAccessLog'), access({ action: 'signed_off' })));
+  // Their own project: fine.
+  await assertSucceeds(addDoc(collection(stranger(), 'projectAccessLog'), access({ ownerUid: 'stranger' })));
+  // Invited supervisor: may log views and sign-offs. A link visitor may log a view, not a sign-off.
+  await seed('supervisorInvites/sup@nhs.net/invites/trainee_p1', invite('sup@nhs.net'));
+  await assertSucceeds(addDoc(collection(sup(), 'projectAccessLog'), access({ viewerUid: 'sup', viewerEmail: 'sup@nhs.net', action: 'signed_off' })));
+  await seed(PROJECT, { ...project, sharing: { linkOff: false } });
+  await assertSucceeds(addDoc(collection(stranger(), 'projectAccessLog'), access({ viaRole: 'share_link' })));
+  await assertFails(addDoc(collection(stranger(), 'projectAccessLog'), access({ viaRole: 'share_link', action: 'signed_off' })));
+  await assertFails(addDoc(collection(stranger(), 'projectAccessLog'), access({ viaRole: 'anything' })));
 });

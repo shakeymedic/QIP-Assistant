@@ -108,7 +108,7 @@ window.setLearnTab = function(tabId) {
         var bar = document.querySelector('.learn-tab');
         if (area && bar && window.innerWidth < 768) {
             var top = content.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop - 12;
-            area.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+            area.scrollTo({ top: Math.max(0, top), behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') });
         }
     }
 };
@@ -238,10 +238,8 @@ function tabRCEM() {
         '<div class="flex items-center gap-2 mb-2">' +
         '<span class="bg-blue-600 text-white text-xs font-bold px-2 py-1 rounded-full">ACCS</span></div>' +
         '<ul class="text-xs text-blue-800 space-y-1.5 leading-relaxed">' +
-        '<li class="flex gap-1.5"><span class="text-blue-500 font-bold mt-0.5">•</span>Contribute to a departmental QI project or clinical audit</li>' +
-        '<li class="flex gap-1.5"><span class="text-blue-500 font-bold mt-0.5">•</span>Understand QI principles and common methods</li>' +
-        '<li class="flex gap-1.5"><span class="text-blue-500 font-bold mt-0.5">•</span>Recognise and report patient safety incidents</li>' +
-        '<li class="flex gap-1.5"><span class="text-blue-500 font-bold mt-0.5">•</span>Reflect on learning from errors and near-misses</li>' +
+        '<li class="flex gap-1.5"><span class="text-blue-500 font-bold mt-0.5">•</span>Key capability: "be able to contribute effectively to a departmental quality improvement project"</li>' +
+        '<li class="flex gap-1.5"><span class="text-blue-500 font-bold mt-0.5">•</span>Satisfactory: involvement in at least one project (audit, re-audit or service evaluation count), and/or a presentation at a local QI meeting, and/or QI education</li>' +
         '</ul></div>' +
 
         // Intermediate
@@ -249,10 +247,8 @@ function tabRCEM() {
         '<div class="flex items-center gap-2 mb-2">' +
         '<span class="bg-indigo-600 text-white text-xs font-bold px-2 py-1 rounded-full">Intermediate</span></div>' +
         '<ul class="text-xs text-indigo-800 space-y-1.5 leading-relaxed">' +
-        '<li class="flex gap-1.5"><span class="text-indigo-500 font-bold mt-0.5">•</span>Apply QI methodology to a clinical problem</li>' +
-        '<li class="flex gap-1.5"><span class="text-indigo-500 font-bold mt-0.5">•</span>Collect, analyse, and interpret project data</li>' +
-        '<li class="flex gap-1.5"><span class="text-indigo-500 font-bold mt-0.5">•</span>Test changes in PDSA cycles and evaluate their impact</li>' +
-        '<li class="flex gap-1.5"><span class="text-indigo-500 font-bold mt-0.5">•</span>Engage stakeholders in change</li>' +
+        '<li class="flex gap-1.5"><span class="text-indigo-500 font-bold mt-0.5">•</span>Key capability: "be able to describe their involvement and show an understanding of QI methods and reflect on a Quality Improvement Project they have been involved in"</li>' +
+        '<li class="flex gap-1.5"><span class="text-indigo-500 font-bold mt-0.5">•</span>You do not have to run your own PDSA cycles at this stage: describing your part and reflecting on the methods is what is asked</li>' +
         '</ul></div>' +
 
         // HST
@@ -271,7 +267,7 @@ function tabRCEM() {
     var slo11 =
         card(
             sectionHead('award', 'SLO 11 — Quality Improvement & Patient Safety', 'rcem-purple') +
-            '<p class="text-sm text-slate-600 mb-4 leading-relaxed">SLO 11 is one of 12 Specialty Learning Outcomes in the <strong>RCEM 2021 Curriculum (2025 update)</strong>: "participate in and promote activity to improve the quality and safety of patient care and clinical outcomes". ' +
+            '<p class="text-sm text-slate-600 mb-4 leading-relaxed">SLO 11 is one of 12 Specialty Learning Outcomes in the <strong>RCEM 2021 Curriculum (2025 update)</strong>: "Participate in and promote activity to improve the quality and safety of patient care". ' +
             'The <strong>EM QIAT (Quality Improvement Assessment Tool)</strong> was updated in 2025 (v7) and is live on risr/advance. It is the only assessed output of your QI work: there is no separate written report.</p>' +
 
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
@@ -294,7 +290,7 @@ function tabRCEM() {
                 '</ul>'
             ) +
             '</div>' +
-            source('RCEM Emergency Medicine Training Curriculum, 2025 update v1.5 (August 2025), and the EM QIAT 2025 v7 form. Stage wording summarised; check the curriculum for the exact descriptors.', 'https://rcem.ac.uk/em-curriculum/'),
+            source('RCEM Emergency Medicine Training Curriculum, 2025 update v1.5 (August 2025), and the EM QIAT 2025 v7 form. ACCS and Intermediate key capabilities quoted from the curriculum (pp. 120 to 128); the Higher satisfactory and excellent lines follow the SLO 11 guidance (Nov 2025), which words the Higher standard slightly differently from the curriculum.', 'https://rcem.ac.uk/em-curriculum/'),
             'mb-6'
         );
 
@@ -362,7 +358,7 @@ function tabNational() {
         '<div class="bg-amber-50 border border-amber-200 rounded-xl p-4">' +
         '<div class="w-9 h-9 bg-amber-600 rounded-lg flex items-center justify-center mb-2">' +
         '<i data-lucide="pill" class="w-4 h-4 text-white"></i></div>' +
-        '<div class="font-bold text-sm text-amber-800">Time Critical Medication <span class="text-xs font-semibold text-amber-500">(year 3)</span></div>' +
+        '<div class="font-bold text-sm text-amber-800">Time Critical Medication <span class="text-xs font-semibold text-amber-500">(year 2 of 3)</span></div>' +
         '<p class="text-xs text-amber-700 mt-1.5 leading-relaxed">Timely administration of medicines where a delay harms patients, such as Parkinson\'s medication and insulin.</p>' +
         '</div>' +
 
@@ -423,14 +419,14 @@ function tabNational() {
     return '<div class="space-y-6">' +
         card(
             '<div class="flex items-start justify-between gap-4 mb-4 flex-wrap">' +
-            '<div>' + sectionHead('building-2', 'RCEM National Quality Improvement Programmes 2026', 'teal') + '</div>' +
+            '<div>' + sectionHead('building-2', 'RCEM National Quality Improvement Programmes (2026 topics)', 'teal') + '</div>' +
             '<a href="https://rcemqip.rcem.ac.uk/" target="_blank" rel="noopener" ' +
             'class="flex-shrink-0 text-xs font-semibold text-teal-600 hover:underline flex items-center gap-1">' +
             '<i data-lucide="external-link" class="w-3 h-3"></i>RCEM QIP Portal</a></div>' +
             '<p class="text-sm text-slate-600 mb-4 leading-relaxed">RCEM runs three national QIP topics each year. ' +
             'All Type 1 EDs in the UK are eligible and encouraged to participate. Each cycle runs for one calendar year with standardised data collection.</p>' +
             topics2026 + dates +
-            source('RCEM QIP Portal, topics as listed in October 2026 (Adolescent Mental Health year 1, Care of Older People year 4, Time Critical Medication year 3). Dates change each cycle, so they are not repeated here.', 'https://rcemqip.rcem.ac.uk/')
+            source('RCEM announcement, 19 November 2025: for 2026, Adolescent Mental Health (new, three years), Care of Older People (fourth year) and Time Critical Medications (second year of three). Topics change each January: check the RCEM QIP Portal for the current list.', 'https://rcem.ac.uk/?p=35580')
         ) + diff + '</div>';
 }
 
@@ -466,9 +462,8 @@ function tabMethods() {
 
         '</div>' +
         infoBox('blue',
-            '<p class="text-xs text-blue-800"><strong>Key principle:</strong> The three questions come first — then test changes with PDSA cycles. ' +
-            'Too many QIPs jump straight to "fixing" the problem without first establishing a clear aim and measurement framework. ' +
-            'Answer all three questions before you test a change. Collecting baseline data is part of answering the second question, so it comes early.</p>'
+            '<p class="text-xs text-blue-800"><strong>Key principle:</strong> IHI says the three questions can be answered in any order, but too many QIPs jump straight to "fixing" the problem without a clear aim and measures. ' +
+            'Agree the aim and measures before you claim a change worked, and get a baseline early, ideally pulled back from the EPR in week 1 or 2. A very small first test can run alongside.</p>'
         ) +
         source('Langley GJ, Moen RD, Nolan KM, Nolan TW, Norman CL, Provost LP. The Improvement Guide, 2nd ed. Jossey-Bass, 2009; IHI, "How to Improve: Model for Improvement".', 'https://www.ihi.org/library/model-for-improvement'),
         'mb-6'
@@ -570,7 +565,7 @@ function tabMethods() {
         '<div class="bg-blue-50 border border-blue-200 rounded-xl p-4">' +
         '<div class="font-bold text-sm text-blue-800 mb-1">Outcome Measure</div>' +
         '<p class="text-xs text-blue-700 leading-relaxed mb-2">Did things improve for the patient?</p>' +
-        '<div class="text-xs text-blue-600 italic">e.g. % of sepsis patients receiving antibiotics within 1 hour</div>' +
+        '<div class="text-xs text-blue-600 italic">e.g. 30-day mortality, length of stay, pain relieved. In most ED projects the primary measure is a process close to the patient, such as % given antibiotics within 1 hour: fine to use, but call it what it is.</div>' +
         '</div>' +
         '<div class="bg-green-50 border border-green-200 rounded-xl p-4">' +
         '<div class="font-bold text-sm text-green-800 mb-1">Process Measure</div>' +
@@ -676,14 +671,14 @@ function tabTools() {
             what: 'A proactive risk assessment tool. Identifies what could go wrong with a proposed change, how likely it is, how severe the impact would be, and how detectable it is. Produces a Risk Priority Number (RPN) for each failure mode.',
             when: 'Before implementing a change, particularly for patient safety-critical interventions.',
             nav: 'Define & Measure → FMEA section',
-            tips: 'Score Likelihood × Severity × Detectability (1–5 each, so the maximum RPN is 125). Address failure modes with the highest RPN first. Document mitigations for each.'
+            tips: 'Score Likelihood × Severity × Detectability (1–5 each, so the maximum RPN is 125: a simplified version of the classic 1–10 scales, maximum 1000). A high detectability score means the failure is hard to detect. Address failure modes with the highest RPN first. Document mitigations for each.'
         },
         {
             icon: 'bar-chart', color: 'orange', name: 'Pareto Chart',
             what: 'A bar chart ranking causes by frequency, with a cumulative percentage line. Based on the Pareto principle (80% of problems come from 20% of causes). Helps focus interventions on the highest-impact causes.',
             when: 'After initial data collection — to prioritise which causes or categories to address first.',
             nav: 'Data → Chart type → Pareto',
-            tips: 'Collect at least 20–30 data points per category. The 80% line shows which categories to focus on. Link these directly to your Change Ideas.'
+            tips: 'Collect enough occurrences in total (roughly 30 to 50 or more) for the ranking to be stable. The 80% line shows which categories to focus on. Link these directly to your Change Ideas.'
         },
         {
             icon: 'trending-up', color: 'blue', name: 'Run Chart',
@@ -694,7 +689,7 @@ function tabTools() {
         },
         {
             icon: 'activity', color: 'indigo', name: 'SPC Chart (Statistical Process Control)',
-            what: 'A run chart with statistically calculated control limits (UCL/LCL, ±3σ). The app checks four standard SPC signals: a point outside limits, ' + QI.SPC_RUN + ' points on one side of the mean, 2 of 3 points beyond 2σ on the same side, and a moving range greater than 3.27 × the average moving range.',
+            what: 'A run chart with statistically calculated control limits (UCL/LCL, ±3σ). The app checks the NHS England Making Data Count signals: a point outside limits, ' + QI.SPC_RUN + ' points on one side of the mean, ' + QI.SPC_TREND + ' points all rising or all falling, and 2 of 3 points beyond 2σ on the same side; it also flags a moving range greater than 3.27 × the average moving range.',
             when: 'When you have ' + QI.SPC_MIN + ' to 20 or more data points and want to show statistical evidence of a change. Limits calculated across all your points will blur a real improvement; the run chart is enough for most first projects.',
             nav: 'Data → Chart type → SPC',
             tips: 'Annotated run or SPC charts are the strongest evidence of improvement. SPC charts are particularly persuasive. Aim for data collected at regular intervals throughout your project and investigate every special-cause signal in context.'
@@ -785,13 +780,15 @@ function tabCharts() {
         bullets('indigo', [
             'One point outside the upper or lower control limit',
             QI.SPC_RUN + ' consecutive points on one side of the mean',
+            QI.SPC_TREND + ' consecutive points all rising or all falling',
             '2 of 3 consecutive points beyond 2 sigma on the same side',
             'A moving range larger than 3.27 × the average moving range'
         ]) + '</div>' +
         '<div>' +
         '<div class="font-semibold text-xs text-slate-700 mb-1">Good practice</div>' +
         bullets('indigo', [
-            'Wait for about ' + QI.SPC_MIN + ' points before trusting the limits; they are provisional below that',
+            'Wait for about ' + QI.SPC_MIN + ' points before trusting the limits; they are provisional below that (the chart says so)',
+            'The SPC signals are NHS England\'s Making Data Count rules (shift and trend at ' + QI.SPC_RUN + ' points, as in the NHS-R tools). The run chart uses the IHI and RCEM QI guide rules (shift 6, trend 5); NHS England\'s QSIR run-chart guide uses 7 for both. Decide which set you use before you look at the data, and say which in your write-up',
             'Freeze the limits on the baseline so a real improvement shows as points beyond them; the app does this once you have ' + QI.BASELINE_MIN + ' baseline points',
             'For a percentage from a varying denominator, a p-chart is more exact; the XmR chart is a reasonable general-purpose approximation and is what the app draws',
             'Investigate every signal in context; a signal in the wrong direction is as important as one in the right direction'
@@ -924,6 +921,32 @@ function tabPeople() {
         '<div class="mt-3 flex flex-wrap gap-3">' + appLink('team', 'Team & Leadership') + appLink('stakeholders', 'Stakeholders') + '</div>'
     );
 
+    var ppi = card(
+        sectionHead('users', 'Involving patients and carers', 'teal') +
+        '<p class="text-sm text-slate-600 leading-relaxed mb-3">RCEM\'s SLO 11 guidance lists patient and public involvement as its own part of the QI journey, and the EM QIAT asks whether you engaged with patients and other users. It is the part ED projects most often leave out, and a light version fits in one rotation.</p>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+        '<div>' +
+        '<div class="font-semibold text-xs text-slate-700 mb-1">Light-touch ways in an ED</div>' +
+        bullets('teal', [
+            'Read the Friends and Family Test comments for your pathway before you choose the aim',
+            'Ask five patients or carers one question in the waiting room ("what would have helped?")',
+            'Show a draft leaflet, poster or sign to patients before it goes up',
+            'Invite a patient representative (through the Trust\'s patient experience team) to one project meeting',
+            'Use the short patient experience survey template on the Surveys page'
+        ]) + '</div>' +
+        '<div>' +
+        '<div class="font-semibold text-xs text-slate-700 mb-1">Doing it properly</div>' +
+        bullets('teal', [
+            'Keep it anonymous: no names, dates of birth or anything that identifies someone',
+            'Say what it is for and that taking part is optional; nobody\'s care changes if they say no',
+            'Check with your patient experience team or governance lead before a survey',
+            'Write down what you changed because of what patients said: that is the evidence assessors look for'
+        ]) + '</div>' +
+        '</div>' +
+        '<div class="mt-3 flex flex-wrap gap-3">' + appLink('surveys', 'Surveys') + '</div>' +
+        source('HQIP: A guide to patient and public involvement in quality improvement; RCEM SLO 11 Quality Improvement Guidance and QIAT Support (Nov 2025). The ED suggestions are this app\'s.', 'https://www.hqip.org.uk/resource/a-guide-to-patient-and-public-involvement-in-quality-improvement/')
+    );
+
     var raci = card(
         sectionHead('grid-3x3', 'RACI chart: who does what', 'indigo') +
         '<p class="text-sm text-slate-600 leading-relaxed mb-3">A RACI chart lists the project\'s tasks, decisions and milestones down the side and the people or groups across the top. Each square says how that person is involved in that task. It is a project-management tool: it makes roles clear, shows gaps and duplication, and helps the people around the project understand how they will be involved.</p>' +
@@ -956,7 +979,7 @@ function tabPeople() {
         source('NHS Education for Scotland, Quality Improvement Zone: RACI matrix (definitions, the one-Accountable and at-least-one-Responsible checks, and the five steps). Safer Care Victoria QI Toolkit, Tool 21: RASCI matrix (adds "Supporting"; also advises limiting Consulted). The ED-specific advice is this app\'s.', 'https://learn.nes.nhs.scot/39904')
     );
 
-    return '<div class="space-y-6">' + ten + kotter + raci + psych + adoption + resistance + '</div>';
+    return '<div class="space-y-6">' + ten + kotter + raci + psych + adoption + resistance + ppi + '</div>';
 }
 
 // ─── Tab: Sustain & spread ────────────────────────────────────────────────────
@@ -1193,7 +1216,7 @@ function tabExample() {
         stepBox(1, 'blue', 'Choose a problem that fits one rotation', 'A junior noticed red-flag sepsis patients waiting for a doctor to prescribe before any antibiotic was given. The EPR already recorded triage time and first antibiotic time, so the data were free. The ED clinical lead agreed to sponsor it.') +
         stepBox(2, 'blue', 'Register and find a sponsor', 'Registered with the audit and QI team; Dr Priya Shah (ED consultant) as sponsor; HRA decision tool: not research. Reference number recorded in Ethics & Governance.') +
         stepBox(3, 'blue', 'Draft the aim, then collect a baseline', 'Aim: increase the percentage of adult red-flag sepsis patients receiving IV antibiotics within 60 minutes of triage from a median of 42% to 90% by 31 May 2026. Thirteen weekly baseline points, median 42%, no shift or trend: a stable, poor process.') +
-        stepBox(4, 'blue', 'Choose three measures', 'Outcome: % within 60 minutes. Process: median triage-to-antibiotic time, and later staff confidence in finding the sepsis kit. Balancing: inappropriate antibiotic starts per month, in case speed cost accuracy.') +
+        stepBox(4, 'blue', 'Choose three measures', 'Primary measure: % within 60 minutes (strictly a process close to the patient). Process: % of red-flag patients for whom the trolley or the PGD was used, and later staff confidence in finding the sepsis kit; median triage-to-antibiotic time as a second view of the primary measure. Balancing: inappropriate antibiotic starts per month, in case speed cost accuracy.') +
         stepBox(5, 'blue', 'Diagnose with the team', 'A process map with nurses and pharmacy showed three waits: finding equipment, waiting for a prescriber, and the prescriber not being prompted. These became the secondary drivers; the change ideas hung off them.') +
         stepBox(6, 'blue', 'Test small, with predictions', 'PDSA 1 (teaching at handover): predicted a rise to 60%; got a brief rise then a return to the median. Abandoned as a stand-alone change. PDSA 2a and 2b (sepsis trolley, then extended to Majors): predicted 65%, got a shift. PDSA 3 (nurse-initiated antibiotics under a PGD, day shifts): predicted 80%; adopted. PDSA 4 (EPR prompt at triage): adopted. Five cycles across four change ideas.') +
         stepBox(7, 'blue', 'Read the chart honestly', 'The outcome run chart shows a shift of more than ' + QI.RUN_SHIFT + ' points above the 42% median starting the week of the trolley, and a second step after the PGD. Median after the changes 91%; triage-to-antibiotic time 94 to 44 minutes. The balancing measure stayed at common-cause variation. The teaching-only period is visible as the one change that faded.') +
@@ -1241,7 +1264,7 @@ function tabFAQ() {
         ['Does a clinical audit count?',
          '<p>An audit and re-audit is a legitimate piece of QI evidence (RCEM lists it for SLO 11) and fits the Understanding Systems and Measurement parts of the QI Journey. It becomes a QIP when the re-audit is replaced by a series of small tests of change measured over time. If you are starting from an audit, keep its data as the baseline and add PDSA cycles.</p>'],
         ['What is the difference between a process measure and an outcome measure?',
-         '<p>The outcome measure is the thing you want to be better for the patient (antibiotics within an hour). The process measure checks whether the change you made is actually happening (the trolley is stocked; the PGD was used). If the process measure moves and the outcome does not, the change is being done but is not the right change. If the outcome moves and the process does not, something else caused it.</p>'],
+         '<p>The outcome measure is the thing you want to be better for the patient (strictly, antibiotics within an hour is a process close to the patient; mortality or length of stay would be true outcomes). The process measure checks whether the change you made is actually happening (the trolley is stocked; the PGD was used). If the process measure moves and the outcome does not, the change is being done but is not the right change. If the outcome moves and the process does not, something else caused it.</p>'],
         ['What should I write in a PDSA prediction?',
          '<p>A number and a reason: "We predict that at least 70% of eligible patients will receive antibiotics within 60 minutes on day shifts, because the nurses will no longer wait for a prescriber." The app will not let you leave the prediction blank, and it shows a hint if the prediction has no number in it.</p>'],
         ['The balancing measure got worse. What now?',
@@ -1319,7 +1342,7 @@ function tabResources() {
             links: [
                 ['https://rcem.ac.uk/quality-improvement/', 'purple', 'RCEM Quality Improvement Hub', 'National QIP information, resources and the RCEM QI Programme overview.', 'RCEM'],
                 ['https://rcemqip.rcem.ac.uk/', 'purple', 'RCEM QIP Portal', 'Registration and data entry for the national QIPs; this year\'s topics and dates.', 'Portal'],
-                ['https://rcem.ac.uk/wp-content/uploads/2022/09/RCEM_Quality_Improvement_Guide_2022_v4.pdf', 'purple', 'RCEM Quality Improvement Guide (2022)', 'The official RCEM guide to running a QIP — methodology, assessment, and portfolio requirements. Essential reading.', 'PDF'],
+                ['https://rcem.ac.uk/wp-content/uploads/2022/09/RCEM_Quality_Improvement_Guide_2022_v4.pdf', 'purple', 'RCEM Quality Improvement Guide (2022)', 'RCEM\'s guide to running a QIP. The method chapters are still useful; its assessment sections describe the old FRCEM QIP exam, which no longer exists. For assessment, use the SLO 11 guidance (Nov 2025).', 'PDF'],
                 ['https://rcem.ac.uk/em-curriculum/', 'purple', 'RCEM Curriculum & SLO 11 Guidance', 'EM Curriculum 2021 (v1.5, updated Aug 2025). Includes SLO 11 guidance, QIAT documentation, and ARCP requirements at each stage.', 'Curriculum'],
                 ['https://rcem.ac.uk/wp-content/uploads/2025/11/SLO11-Participate-in-and-promote-activity-to-improve-the-quality-and-safety-of-patient-care.pdf', 'indigo', 'RCEM SLO 11 Guidance (November 2025)', 'RCEM guidance on SLO 11 — participating in and promoting quality and safety improvement — and what the QIAT needs to show.', 'PDF'],
             ]
@@ -1366,7 +1389,7 @@ function tabResources() {
             head: 'Books (library or Trust QI team)', icon: 'book', color: 'slate',
             links: [
                 ['https://www.ihi.org/library/model-for-improvement', 'slate', 'Langley GJ et al. The Improvement Guide (2nd ed, 2009)', 'The source text for the Model for Improvement; chapters on testing, measurement and spread.', 'Book'],
-                ['https://www.ihi.org/library/model-for-improvement', 'slate', 'Provost LP, Murray SK. The Health Care Data Guide (2011; 2nd ed 2022)', 'Which chart for which data, how to read signals, and how to present improvement data.', 'Book'],
+                ['https://search.worldcat.org/search?q=9781119690139', 'slate', 'Provost LP, Murray SK. The Health Care Data Guide (2011; 2nd ed 2022)', 'Which chart for which data, how to read signals, and how to present improvement data.', 'Book'],
             ]
         },
     ];
@@ -1387,7 +1410,7 @@ function tabResources() {
     return '<div>' +
         '<div class="mb-5">' +
         sectionHead('book-open', 'Curated Learning Resources', 'blue') +
-        '<p class="text-sm text-slate-500">Vetted external links for RCEM trainees at all stages. All free to access unless otherwise noted. The two books link to the IHI page that describes them; ask your library for a copy.</p>' +
+        '<p class="text-sm text-slate-500">Vetted external links for RCEM trainees at all stages. All free to access unless otherwise noted. The Improvement Guide links to the IHI page that describes it and the Health Care Data Guide to its library catalogue entry (WorldCat); ask your library for a copy.</p>' +
         '</div>' + html + '</div>';
 }
 
@@ -1401,7 +1424,7 @@ function tabGlossary() {
         ['Balancing Measure', 'A metric that monitors unintended consequences of your change. Answers: "What might get worse as a result of our improvement?" e.g. If you improve sepsis treatment time, does overall triage throughput decrease?'],
         ['Caldicott Principles', 'The eight principles governing use of confidential patient information in the NHS (National Data Guardian, 2020 revision). For a QIP: no identifiers in project tools, minimum necessary data, and tell patients how information is used.'],
         ['Change Idea', 'A specific intervention to be tested through a PDSA cycle. Linked to a secondary driver in the driver diagram. Multiple change ideas can be tested within one project, each with their own iterative cycles.'],
-        ['Control Chart (SPC Chart)', 'A run chart with statistically calculated upper and lower control limits (UCL/LCL at ±3σ). The app checks four special-cause rules: a point outside limits, ' + QI.SPC_RUN + ' points on one side of the mean, 2 of 3 consecutive points beyond 2σ on the same side, and a moving range greater than 3.27 × the average moving range.'],
+        ['Control Chart (SPC Chart)', 'A run chart with statistically calculated upper and lower control limits (UCL/LCL at ±3σ). The app checks the NHS England Making Data Count rules: a point outside limits, ' + QI.SPC_RUN + ' points on one side of the mean, ' + QI.SPC_TREND + ' points all rising or all falling, and 2 of 3 consecutive points beyond 2σ on the same side, plus a moving range greater than 3.27 × the average moving range.'],
         ['Driver Diagram', 'A visual map connecting the project Aim to Primary Drivers (main categories), Secondary Drivers (specific contributing factors), and Change Ideas (interventions). The backbone of any well-structured QIP.'],
         ['FMEA', 'Failure Mode and Effects Analysis. A proactive risk assessment tool identifying what could go wrong with a proposed change, scored by Likelihood × Severity × Detectability to produce a Risk Priority Number (RPN).'],
         ['Fishbone Diagram', 'Also called an Ishikawa or cause-and-effect diagram. Organises potential root causes into categories (in this app: Patient, Staff, Equipment, Process, Environment, Management) to identify why a problem exists.'],
@@ -1411,7 +1434,7 @@ function tabGlossary() {
         ['Lean', 'An improvement approach that removes waste and waiting from a process by mapping the flow and fixing non-value steps. Process mapping, 5S and visual management come from Lean.'],
         ['Model for Improvement', 'The QI framework developed by Associates in Process Improvement. Built around three questions (Aim, Measurement, Change Ideas) and tested iteratively using PDSA cycles. The standard methodology for healthcare QI.'],
         ['Moving range', 'The absolute difference between each pair of consecutive points. The average moving range sets the control limits on an XmR chart, which is why the limits describe the week-to-week wobble rather than the overall spread.'],
-        ['Outcome Measure', 'The metric that tracks whether things improved for the patient. The primary measure of whether your project achieved its aim. e.g. % of patients receiving the correct treatment within target time.'],
+        ['Outcome Measure', 'The metric that tracks whether things improved for the patient. The primary measure of whether your project achieved its aim. A true outcome is something like mortality, length of stay or pain relieved; in most ED projects the primary measure is a process close to the patient (e.g. % given antibiotics within an hour), which is fine if it is called that.'],
         ['Pareto Chart', 'A bar chart ranking causes by frequency with a cumulative percentage line. Based on the Pareto principle (80% of problems from 20% of causes). Used to prioritise interventions.'],
         ['PDSA Cycle', 'Plan-Do-Study-Act. A structured test of a change idea. Plan: state objective and prediction; Do: implement the test; Study: compare results to prediction; Act: adopt, adapt, or abandon based on learning.'],
         ['Process Map', 'A flow diagram of the steps a patient actually goes through, drawn with the people who do the work. Shows waits, loops and failure points; usually the quickest way to find the drivers.'],
@@ -1420,7 +1443,7 @@ function tabGlossary() {
         ['RACI chart', 'A grid of project tasks against people, marking who is Responsible (does the work), Accountable (owns it and signs it off; one per task), Consulted (asked first) and Informed (told afterwards). A project-management tool for making roles clear; this app has one on Team & Leadership. NHS Education for Scotland\'s QI Zone describes how to build one.'],
         ['RCEM National QIP', 'An annual national quality improvement programme run by RCEM for participating Type 1 EDs. Three topics per year. Provides standardised data collection and national benchmarking.'],
         ['Run Chart', 'A graph of data plotted over time with the median line marked. Non-random patterns (a shift of ' + QI.RUN_SHIFT + ' or more points on one side of the median, a trend of ' + QI.RUN_TREND + ' or more, an astronomical point) indicate genuine change. The standard plotting tool for QI data.'],
-        ['SMART Aim', 'Specific, Measurable, Achievable, Relevant, Time-bound. The required format for your QIP aim statement. "To improve sepsis care" is not SMART; "To increase antibiotic administration within 60 minutes from 45% to 80% by the end of the rotation" is.'],
+        ['SMART Aim', 'Specific, Measurable, Achievable, Relevant, Time-bound. The required format for your QIP aim statement. "To improve sepsis care" is not SMART; "To increase the percentage of adult red-flag sepsis patients receiving IV antibiotics within 60 minutes of triage from 42% to 90% by 31 May 2026 in our ED" is.'],
         ['SLO 11', 'Specialty Learning Outcome 11 in the RCEM 2021 Curriculum (updated Aug 2025). Covers Quality Improvement and Patient Safety. Evidenced each year through the EM QIAT form; leading a project every year is not mandatory.'],
         ['Special Cause Variation', 'A signal in your data (points outside control limits on an SPC chart, or non-random patterns on a run chart) indicating that something has genuinely changed the process — not just random noise.'],
         ['Spread', 'Taking a change that worked in one place to other wards, departments or sites. Different from sustainability (keeping it going where it started). The IHI Framework for Spread lists seven components.'],

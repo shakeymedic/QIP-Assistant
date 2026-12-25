@@ -351,7 +351,7 @@ function renderFullAssessmentResults(result) {
 
     resultsEl.classList.remove('hidden');
     if (typeof lucide !== 'undefined') lucide.createIcons();
-    resultsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    resultsEl.scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block: 'start' });
 }
 
 // ─── Individual section AI (quick actions) ────────────────────────────────────
@@ -455,7 +455,7 @@ For each project-related QIAT section (3.1 to 4.2), say whether this project giv
     titleEl.textContent = config.title;
     contentEl.textContent = 'Asking Gemini...';
     outputEl.classList.remove('hidden');
-    outputEl.scrollIntoView({ behavior: 'smooth' });
+    outputEl.scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') });
 
     const result = await callAI(config.prompt);
     if (result) {

@@ -1,4 +1,4 @@
-import { QI } from "./qi-constants.js";
+import { QI, AIM_PLACEHOLDER } from "./qi-constants.js";
 // project-metrics.js
 //
 // Pure, DOM-free calculations shared by the trainee dashboard, the QIP Lead /
@@ -22,7 +22,7 @@ export function computeReadiness(d) {
     const isHigher = d.meta?.trainingStage === 'higher';
     const criteria = [
         { label: 'Clear Problem Statement', met: !!c.problem_desc },
-        { label: 'SMART Aim', met: !!c.aim },
+        { label: 'SMART Aim', met: !!c.aim && !AIM_PLACEHOLDER.test(c.aim) },
         { label: 'Outcome, process and balancing measures', met: !!(c.outcome_measure && c.process_measure && c.balance_measure) },
         { label: 'Driver Diagram', met: (d.drivers?.primary?.length > 0) },
         { label: isHigher ? `${QI.PDSA_TYPICAL}+ PDSA cycles (iterative testing)` : '1+ PDSA cycle', met: isHigher ? pdsa.length >= QI.PDSA_TYPICAL : pdsa.length >= 1 },
@@ -105,29 +105,52 @@ export function median(values) {
 //  3. the classic convention of the first 12 points.
 // `points` must already be sorted chronologically. Returns { values, count, source }.
 export function chooseBaseline(points, pdsa) {
-    const pts = (points || []).filter(p => p && p.value !== null && p.value !== undefined && !isNaN(Number(p.value)));
-    if (!pts.length) return { values: [], count: 0, source: 'none' };
+    // Indices refer to `points` as given, so a chart can tell where the
+    // baseline ends (lastIndex).
+    const pts = (points || []).map((p, i) => ({ p, i }))
+        .filter(({ p }) => p && p.value !== null && p.value !== undefined && p.value !== '' && !isNaN(Number(p.value)));
+    if (!pts.length) return { values: [], count: 0, source: 'none', lastIndex: -1 };
+    const starts = (pdsa || []).map(p => p && (p.startDate || p.start)).filter(Boolean).sort();
+    const firstStart = starts[0] || null;
+    const pack = (list, extra) => ({
+        values: list.map(({ p }) => Number(p.value)), count: list.length,
+        lastIndex: list.length ? list[list.length - 1].i : -1,
+        lastDate: list.length ? list[list.length - 1].p.date : '', ...extra
+    });
 
-    if (pts.some(p => p.grade)) {
+    if (pts.some(({ p }) => p.grade)) {
         const earliest = {};
-        pts.forEach(p => {
+        pts.forEach(({ p }) => {
             const g = p.grade || 'Ungraded';
             const t = new Date(p.date).getTime() || 0;
             if (!(g in earliest) || t < earliest[g]) earliest[g] = t;
         });
         const first = Object.keys(earliest).sort((a, b) => earliest[a] - earliest[b])[0];
-        const values = pts.filter(p => (p.grade || 'Ungraded') === first).map(p => Number(p.value));
-        return { values, count: values.length, source: 'phase', phase: first };
+        let list = pts.filter(({ p }) => (p.grade || 'Ungraded') === first);
+        // A baseline is what came before the first change. The phase box
+        // carries the last phase forward, so points after the first PDSA cycle
+        // can still say "Baseline"; they are left out (25 Dec 2026 review, C2).
+        let leftOut = 0;
+        if (firstStart) {
+            const pre = list.filter(({ p }) => String(p.date) < firstStart);
+            if (pre.length && pre.length < list.length) { leftOut = list.length - pre.length; list = pre; }
+        }
+        return pack(list, { source: 'phase', phase: first, leftOut, weak: list.length < QI.BASELINE_MIN });
     }
 
-    const starts = (pdsa || []).map(p => p && (p.startDate || p.start)).filter(Boolean).sort();
-    if (starts.length) {
-        const before = pts.filter(p => String(p.date) < starts[0]).map(p => Number(p.value));
-        if (before.length >= 2) return { values: before, count: before.length, source: 'pre-pdsa' };
+    if (firstStart) {
+        // Only the points before the first change, however few: mixing in
+        // later points can hide the very change being tested (C3).
+        const before = pts.filter(({ p }) => String(p.date) < firstStart);
+        if (before.length) return pack(before, { source: 'pre-pdsa', weak: before.length < QI.BASELINE_MIN });
+        // No point before the first change at all: the first points are all
+        // that can be used, and the label says so.
+        const list = pts.slice(0, Math.min(QI.BASELINE_TARGET, pts.length));
+        return pack(list, { source: 'first-points', afterChange: true, weak: true });
     }
 
-    const values = pts.slice(0, Math.min(QI.BASELINE_TARGET, pts.length)).map(p => Number(p.value));
-    return { values, count: values.length, source: 'first-points' };
+    const list = pts.slice(0, Math.min(QI.BASELINE_TARGET, pts.length));
+    return pack(list, { source: 'first-points', weak: list.length < QI.BASELINE_MIN });
 }
 
 export function baselineMedian(points, pdsa) {
@@ -186,9 +209,15 @@ export function normaliseDateInput(raw) {
 
 // Parses a number the way people type it in the UK: tolerates "85%", "1,234",
 // "12.5s" and surrounding whitespace. Returns NaN when there is no number.
-export function parseNumericInput(raw) {
+// opts.percent: the measure is a percentage, so "7/10" means 7 of 10, that is
+// 70 (it used to be read as 7, a false dip on the chart).
+export function parseNumericInput(raw, opts = {}) {
     if (raw === null || raw === undefined) return NaN;
     const s = String(raw).trim().replace(/^"|"$/g, '').replace(/,(?=\d{3}(\D|$))/g, '');
+    if (opts.percent) {
+        const f = s.match(/^(\d*\.?\d+)\s*\/\s*(\d*\.?\d+)$/);
+        if (f) { const d = parseFloat(f[2]); return d > 0 ? Math.round(1000 * parseFloat(f[1]) / d) / 10 : NaN; }
+    }
     // A number optionally followed by a unit ("85%", "12.5s", "7/10"). Anything
     // else after it (e.g. the decimal comma in "1,05") makes it unreadable
     // rather than silently taking the first part.
@@ -214,7 +243,7 @@ export function splitDelimitedLine(line, delim) {
 // Turns pasted spreadsheet text or a CSV file into data points. Detects the
 // delimiter (tab/comma/semicolon), an optional header row, and which columns
 // hold the date, value, phase and note. Returns { rows, errors, columns }.
-export function parseTabularData(text) {
+export function parseTabularData(text, opts = {}) {
     const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').filter(l => l.trim() !== '');
     if (!lines.length) return { rows: [], errors: [], columns: null };
     const first = lines[0];
@@ -242,7 +271,7 @@ export function parseTabularData(text) {
     table.slice(looksLikeHeader ? 1 : 0).forEach((cells, i) => {
         const lineNo = i + (looksLikeHeader ? 2 : 1);
         const date = normaliseDateInput(cells[cols.date]);
-        const value = parseNumericInput(cells[cols.value]);
+        const value = parseNumericInput(cells[cols.value], opts);
         if (!date && isNaN(value)) return;
         if (!date) { errors.push(`Line ${lineNo}: couldn't read the date "${cells[cols.date] || ''}"`); return; }
         if (isNaN(value)) { errors.push(`Line ${lineNo}: couldn't read the value "${cells[cols.value] || ''}"`); return; }
@@ -270,7 +299,9 @@ export function todayLocalIso(now = new Date()) {
 
 export function formatUkDate(iso, short = false) {
     const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (!m) return String(iso || '');
+    // Anything that is not a date gives '' (never the raw text: it can come from a
+    // stored project and must never reach the page as HTML).
+    if (!m) return '';
     const y = short ? m[1].slice(2) : m[1];
     return `${+m[3]} ${MONTHS_SHORT[+m[2] - 1]} ${y}`;
 }
@@ -344,7 +375,9 @@ export function dateToAxisPosition(sortedDates, date) {
     return ts.length - 1;
 }
 
-// Run chart rules as taught by IHI / NHS England "Making Data Count":
+// Run chart rules as taught by IHI and RCEM's QI guide (Perla, Provost and
+// Murray 2011). NHS England's QSIR and Making Data Count material use 7 points
+// for a shift and a trend; Learn says so.
 //  - shift: 6+ consecutive points all above or all below the median
 //    (points exactly on the median neither count nor break the run);
 //  - trend: 5+ consecutive points all going up or all going down
@@ -402,8 +435,12 @@ export function runChartSignals(values, med) {
     };
 }
 
-// XmR (individuals) chart limits and the four special-cause tests the app
-// shows. Limits come from all the points supplied.
+// XmR (individuals) chart limits and the special-cause tests of NHS England's
+// "Making Data Count": a point outside the limits, a shift (QI.SPC_RUN points
+// on one side of the mean), a trend (QI.SPC_TREND points all rising or all
+// falling), two of three points near a limit; plus the moving-range test
+// (Wheeler), shown as "an unusually big jump". Limits come from all the
+// points supplied, or from opts.limitFrom.
 // opts.limitFrom: values the mean and limits are computed from (e.g. the
 // baseline), so later points are judged against the process as it was.
 export function spcCalc(values, opts = {}) {
@@ -424,7 +461,7 @@ export function spcCalc(values, opts = {}) {
     values.forEach((v, i) => { if (avgMR > 0 && (v > ucl || v < lcl)) add(i, 'ooc'); });
 
     let side = 0, run = [];
-    const closeRun = () => { if (run.length >= 8) run.forEach(i => add(i, 'run')); };
+    const closeRun = () => { if (run.length >= QI.SPC_RUN) run.forEach(i => add(i, 'run')); };
     values.forEach((v, i) => {
         const s = v > mean ? 1 : v < mean ? -1 : 0;
         if (s === 0) { closeRun(); side = 0; run = []; return; }
@@ -432,6 +469,16 @@ export function spcCalc(values, opts = {}) {
         else { closeRun(); side = s; run = [i]; }
     });
     closeRun();
+
+    // Trend: every step in one direction (a repeated value ends it, as in MDC).
+    let tStart = 0;
+    const closeTrendSpc = (end) => { if (end - tStart + 1 >= QI.SPC_TREND) for (let k = tStart; k <= end; k++) add(k, 'trend'); };
+    for (let i = 1; i < n; i++) {
+        const d = Math.sign(values[i] - values[i - 1]);
+        const prev = i >= 2 ? Math.sign(values[i - 1] - values[i - 2]) : d;
+        if (d === 0 || (i >= 2 && d !== prev)) { closeTrendSpc(i - 1); tStart = d === 0 ? i : i - 1; }
+    }
+    closeTrendSpc(n - 1);
 
     if (sigma > 0) {
         for (let i = 0; i + 2 < n; i++) {

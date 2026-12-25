@@ -60,11 +60,23 @@ export function fitText(text, widthIn, heightIn, maxPt, minPt, bold = false) {
 export function paginateRows(rows, colW, pt, availableIn, minRowIn = 0.3) {
     const pages = [];
     let page = { rows: [], heights: [] }, used = 0;
+    let cut = false;
     rows.forEach(r => {
-        const h = Math.min(availableIn, Math.max(minRowIn, ...r.map((cell, i) => textHeight(cell, colW[i] - 0.2, pt) + 0.12)));
+        const need = Math.max(minRowIn, ...r.map((cell, i) => textHeight(cell, colW[i] - 0.2, pt) + 0.12));
+        // A row taller than a whole slide: its longest cells are cut at a word
+        // so the text ends inside the slide instead of running off it (F3).
+        if (need > availableIn) {
+            r = r.map((cell, i) => {
+                if (textHeight(cell, colW[i] - 0.2, pt) + 0.12 <= availableIn) return cell;
+                cut = true;
+                return fitText(cell, colW[i], availableIn - 0.02, pt, pt).text;
+            });
+        }
+        const h = Math.min(availableIn, need);
         if (page.rows.length && used + h > availableIn) { pages.push(page); page = { rows: [], heights: [] }; used = 0; }
         page.rows.push(r); page.heights.push(h); used += h;
     });
     if (page.rows.length) pages.push(page);
+    pages.cut = cut;
     return pages;
 }

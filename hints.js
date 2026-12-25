@@ -88,14 +88,14 @@ export const HINTS = {
     },
     'outcome measure': {
         title: 'Outcome measure',
-        what: 'How the system is performing for patients: the result you are trying to improve. Usually the measure in your aim.',
+        what: 'How the system is performing for patients: the result you are trying to improve. Usually the measure in your aim. In most ED projects this is strictly a process close to the patient (such as time to antibiotics); a true outcome is mortality, length of stay, pain relieved or experience. Either is fine as the primary measure; just call it what it is.',
         tips: ['Write it as a measurable quantity (%, minutes, rate).', 'Say how often it is collected and from where.'],
         examples: ['% of adult red-flag sepsis patients receiving IV antibiotics within 60 minutes of triage (weekly, all eligible patients, from the EPR sepsis flag).']
     },
     'process measure': {
         title: 'Process measure',
         what: 'Whether the steps you changed are actually happening. It explains why the outcome moved (or did not).',
-        examples: ['Median minutes from triage to first antibiotic; % of days the sepsis trolley check was completed; % of eligible nurses trained in the PGD.']
+        examples: ['% of eligible patients for whom the sepsis trolley or the PGD was used; % of days the sepsis trolley check was completed; % of eligible nurses trained in the PGD.']
     },
     'balancing measure': {
         title: 'Balancing measure',
@@ -174,7 +174,7 @@ export const HINTS = {
     },
     'failure mode & effect analysis': {
         title: 'Failure Mode and Effects Analysis (FMEA)',
-        what: 'A structured look at each step of a process: how it could fail, what the effect would be, and how likely, severe and detectable each failure is. Score each from 1 to 5 and multiply the three to get a risk priority number (RPN, maximum 125); tackle the highest first.',
+        what: 'A structured look at each step of a process: how it could fail, what the effect would be, and how likely, severe and detectable each failure is. Score each from 1 to 5 (a simplified version of the classic 1 to 10 scales) and multiply the three to get a risk priority number (RPN, maximum 125); tackle the highest first. A high detectability score means the failure is hard to spot.',
         examples: ['Step: prescribe first dose. Failure: no prescriber available. Effect: delay of 30+ minutes. Likelihood 4, severity 4, detectability 3 (RPN 48). Mitigation: nurse PGD.']
     },
     'patient and public involvement': {
@@ -332,7 +332,7 @@ export const HINTS = {
     'emqiat:background': { title: 'Background', what: 'One or two sentences on the problem and your baseline data.', examples: ['A median of 42% of red-flag sepsis patients in our ED received IV antibiotics within 60 minutes of triage (13 weeks of baseline data, 247 patients).'] },
     'emqiat:aim': { title: 'Aim', what: 'Your SMART aim, as in Define & Measure.', examples: ['Increase this from 42% to 90% by 31 May 2026.'] },
     'emqiat:understanding the problem': { title: 'Understanding the problem', what: 'The diagnostic work you did (process map, fishbone, 5 Whys, Pareto, surveys) and what it showed.', examples: ['Process mapping, a fishbone and a Pareto chart of 120 late cases showed the main causes were waiting for a prescriber and finding equipment.'] },
-    'emqiat:measures': { title: 'Measures', what: 'Your outcome, process and balancing measures.', examples: ['Outcome: % within 60 minutes (weekly). Process: median time to antibiotics. Balancing: inappropriate antibiotic starts per month.'] },
+    'emqiat:measures': { title: 'Measures', what: 'Your outcome, process and balancing measures.', examples: ['Outcome: % within 60 minutes (weekly). Process: % of eligible patients for whom the trolley or PGD was used. Balancing: inappropriate antibiotic starts per month.'] },
     'emqiat:interventions': { title: 'Interventions', what: 'Each PDSA cycle and whether you adopted, adapted or abandoned it.', examples: ['PDSA 1 teaching (abandoned); PDSA 2 sepsis trolley (adopted); PDSA 3 nurse PGD (adapted, then adopted); PDSA 4 EPR prompt (adopted).'] },
     'emqiat:results': { title: 'Results', what: 'What your run or SPC chart showed, with numbers.', examples: ['Shifts after the trolley and the PGD; median 91% over the final 12 weeks, with no rise in inappropriate starts.'] },
     'emqiat:next steps': { title: 'Next steps', what: 'How the change will be sustained and spread.', examples: ['Changes embedded in checklists, competencies and the EPR; spreading to the second ED in the Trust.'] }

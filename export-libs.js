@@ -25,6 +25,11 @@ const pending = {};
 
 // Resolves true once the library is ready to use, false if it could not be
 // fetched (offline before the app has cached it, or the file was refused).
+export function isExportLibReady(name) {
+    const lib = LIBS[name];
+    return !!lib && typeof window[lib.global] !== 'undefined';
+}
+
 export function loadExportLib(name) {
     const lib = LIBS[name];
     if (!lib) return Promise.resolve(false);
@@ -35,8 +40,11 @@ export function loadExportLib(name) {
         s.src = lib.src;
         s.integrity = lib.integrity;
         s.crossOrigin = 'anonymous';
-        s.onload = () => resolve(typeof window[lib.global] !== 'undefined');
-        s.onerror = () => { s.remove(); resolve(false); };
+        // A request that hangs (a slow or filtering hospital network) gives
+        // up after 25 seconds instead of leaving the export waiting for ever.
+        const timer = setTimeout(() => { s.remove(); resolve(false); }, 25000);
+        s.onload = () => { clearTimeout(timer); resolve(typeof window[lib.global] !== 'undefined'); };
+        s.onerror = () => { clearTimeout(timer); s.remove(); resolve(false); };
         document.head.appendChild(s);
     }).then(ok => { if (!ok) delete pending[name]; return ok; });
     return pending[name];

@@ -1,5 +1,5 @@
 import { state, safeStorage, getDemoData } from "./state.js";
-import { escapeHtml, jsArg, showToast, autoResizeTextarea, formatDate } from "./utils.js";
+import { escapeHtml, jsArg, showToast, autoResizeTextarea, formatDate, projectAuthor } from "./utils.js";
 import { 
     renderChart, deleteDataPoint, downloadCSVTemplate, renderTools, 
     setToolMode, renderFullViewChart, makeDraggable, chartMode, toolMode
@@ -9,7 +9,7 @@ import {
 import { runFullAIAssessment, runSectionAI } from "./ai-review.js";
 import { renderGreenCalculator, calculateCarbonSavings } from "./green-calculator.js";
 import { renderSurveys } from "./surveys.js";
-import { primaryChartData, computeReadiness, baselineMedian, formatUkDate, withUnit, chooseBaseline, todayLocalIso, pdsaDecision, medianChange } from "./project-metrics.js";
+import { primaryChartData, computeReadiness, baselineMedian, formatUkDate, withUnit, chooseBaseline, todayLocalIso, pdsaDecision, medianChange, PDSA_DECISION_LABELS } from "./project-metrics.js";
 import { renderDataTable, refreshEntryForm } from "./data-entry.js";
 import { renderEMQIATForm, emqiatPlainText } from "./emqiat.js";
 import { assessEmqiat } from "./emqiat-shared.js";
@@ -67,9 +67,11 @@ export function updateNavigationUI(currentView) {
         if (hasProject) {
             btn.classList.remove('nav-btn-disabled');
             btn.removeAttribute('title');
+            btn.removeAttribute('aria-disabled');
         } else {
             btn.classList.add('nav-btn-disabled');
             btn.title = 'Select a project first';
+            btn.setAttribute('aria-disabled', 'true'); // dimmed, and now said so (E7)
         }
     });
 
@@ -80,7 +82,8 @@ export function updateNavigationUI(currentView) {
         
         let status = '';
         const d = state.projectData;
-        if (!d) return;
+        // No project open: the last project's ticks go too (E7).
+        if (!d) { btn.querySelector('.status-badge')?.remove(); if (btn.dataset.baseLabel) btn.setAttribute('aria-label', btn.dataset.baseLabel); return; }
         
         if(id === 'checklist' && d.checklist && d.checklist.aim && d.checklist.problem_desc) status = '✓';
         else if(id === 'data' && primaryChartData(d).length >= QI.BASELINE_MIN) status = '✓';
@@ -97,7 +100,14 @@ export function updateNavigationUI(currentView) {
             const badge = document.createElement('span');
             badge.className = 'status-badge ml-auto text-emerald-400 font-bold text-xs';
             badge.textContent = status;
+            badge.setAttribute('aria-hidden', 'true');
             btn.appendChild(badge);
+        }
+        // The button's aria-label hides the tick from screen readers, so the
+        // label says it instead.
+        if (btn.hasAttribute('aria-label')) {
+            if (!btn.dataset.baseLabel) btn.dataset.baseLabel = btn.getAttribute('aria-label');
+            btn.setAttribute('aria-label', status ? `${btn.dataset.baseLabel}, done` : btn.dataset.baseLabel);
         }
     });
 
@@ -369,7 +379,9 @@ function renderMiniChart() {
     if (!container) return;
     
     const d = state.projectData;
-    const data = d.chartData || [];
+    // Readable points only: a blank or text value from an older project or an
+    // import would make the whole drawing fail (C10).
+    const data = (d.chartData || []).filter(p => p && p.date && p.value !== '' && p.value !== null && p.value !== undefined && !isNaN(Number(p.value)));
     
     if (data.length === 0) {
         container.innerHTML = '<div class="text-center text-slate-400 py-12 text-sm">No data yet. Add data points in the Data view.</div>';
@@ -377,7 +389,7 @@ function renderMiniChart() {
     }
     
     const sorted = [...data].sort((a, b) => new Date(a.date) - new Date(b.date));
-    const values = sorted.map(x => x.value);
+    const values = sorted.map(x => Number(x.value));
     const max = Math.max(...values);
     const min = Math.min(...values);
     const range = max - min || 1;
@@ -406,7 +418,7 @@ function renderMiniChart() {
     const yTickSvg = yTicks.map(v => {
         const y = (MT + chartH - ((v - min) / range) * chartH).toFixed(1);
         return `<line x1="${ML - 4}" y1="${y}" x2="${ML}" y2="${y}" stroke="#cbd5e1" stroke-width="1"/>
-                <text x="${ML - 6}" y="${y}" dominant-baseline="middle" text-anchor="end" font-size="10" fill="#94a3b8">${Number(v.toFixed(2))}</text>
+                <text x="${ML - 6}" y="${y}" dominant-baseline="middle" text-anchor="end" font-size="10" fill="#64748b">${Number(v.toFixed(2))}</text>
                 <line x1="${ML}" y1="${y}" x2="${W - MR}" y2="${y}" stroke="#f1f5f9" stroke-width="1"/>`;
     }).join('');
     
@@ -418,7 +430,7 @@ function renderMiniChart() {
     
     const xLabelSvg = xLabels.map(({ i, label, anchor }) => {
         const x = (ML + (i / (values.length - 1 || 1)) * chartW).toFixed(1);
-        return `<text x="${x}" y="${H - MB + 14}" text-anchor="${anchor}" font-size="10" fill="#94a3b8">${escapeHtml(label)}</text>`;
+        return `<text x="${x}" y="${H - MB + 14}" text-anchor="${anchor}" font-size="10" fill="#64748b">${escapeHtml(label)}</text>`;
     }).join('');
     
     const settings = d.chartSettings || {};
@@ -429,7 +441,7 @@ function renderMiniChart() {
             <span class="text-xs text-slate-500 font-medium">${sorted.length} data point${sorted.length !== 1 ? 's' : ''}</span>
             <span class="text-xs text-slate-400">Baseline median: <strong class="text-slate-600">${Number(median.toFixed(2))}</strong></span>
         </div>
-        <svg width="100%" viewBox="0 0 ${W} ${H}" class="overflow-visible">
+        <svg width="100%" viewBox="0 0 ${W} ${H}" class="overflow-visible" role="img" aria-label="${escapeHtml(`Quick chart: ${sorted.length} points, latest ${sorted[sorted.length - 1].value} on ${formatUkDate(sorted[sorted.length - 1].date)}`)}">
             <!-- Y-axis -->
             <line x1="${ML}" y1="${MT}" x2="${ML}" y2="${MT + chartH}" stroke="#cbd5e1" stroke-width="1"/>
             <!-- X-axis -->
@@ -449,7 +461,7 @@ function renderMiniChart() {
             <!-- X-axis date labels -->
             ${xLabelSvg}
             <!-- Y-axis label -->
-            <text x="12" y="${MT + chartH / 2}" transform="rotate(-90, 12, ${MT + chartH / 2})" text-anchor="middle" font-size="10" fill="#94a3b8" font-weight="500">${escapeHtml(yLabel)}</text>
+            <text x="12" y="${MT + chartH / 2}" transform="rotate(-90, 12, ${MT + chartH / 2})" text-anchor="middle" font-size="10" fill="#64748b" font-weight="500">${escapeHtml(yLabel)}</text>
         </svg>
     `;
 }
@@ -543,7 +555,7 @@ function renderMeasureDefinitionBlock(d, c) {
                         ${kinds.map(([v, l]) => `<option value="${v}" ${kind === v ? 'selected' : ''}>${l}</option>`).join('')}
                     </select>
                 </div>
-                <textarea id="check-opdef" onchange="window.saveChecklistField('operational_definition', this.value)"
+                <textarea id="check-opdef" aria-label="Operational definition" onchange="window.saveChecklistField('operational_definition', this.value)"
                     class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[80px]"
                     placeholder="Choose the kind of number above to get a template with the gaps to fill.">${escapeHtml(c.operational_definition || '')}</textarea>
             </div>
@@ -749,7 +761,7 @@ export function renderChecklist() {
                     <div class="flex-1">
                         <label class="block text-xs font-semibold text-indigo-800 mb-1">Numeric Target — draws a dashed line on your run chart</label>
                         <div class="flex items-center gap-2">
-                            <input type="number" id="check-aim-target" step="any" min="0" max="100"
+                            <input type="number" id="check-aim-target" aria-label="Numeric target" step="any" min="0" max="100"
                                 onchange="window.saveChecklistField('aim_target', this.value); if(window.renderChart) setTimeout(window.renderChart, 50);"
                                 value="${escapeHtml(String(c.aim_target || ''))}"
                                 class="w-28 p-1.5 border border-indigo-300 rounded text-sm bg-white focus:ring-2 focus:ring-indigo-400"
@@ -783,11 +795,11 @@ export function renderChecklist() {
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-sm font-medium text-slate-700 mb-1">
-                        <span class="text-emerald-600">●</span> Outcome Measure *
+                        <span class="text-emerald-600">●</span> Outcome (primary) measure *
                     </label>
                     <textarea id="check-outcome" onchange="window.saveChecklistField('outcome_measure', this.value)"
                         class="w-full p-3 border border-slate-300 rounded-lg text-sm min-h-[80px]"
-                        placeholder="The voice of the patient - what result matters?">${escapeHtml(c.outcome_measure || '')}</textarea>
+                        placeholder="Usually the measure in your aim, e.g. % of red-flag sepsis patients given IV antibiotics within 60 minutes">${escapeHtml(c.outcome_measure || '')}</textarea>
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-slate-700 mb-1">
@@ -821,19 +833,19 @@ export function renderChecklist() {
                 <i data-lucide="chevron-down" id="cs-chevron-4" class="w-4 h-4 text-slate-400 flex-shrink-0"></i>
             </h2>
             <div class="space-y-3 mb-4">
-                <p class="text-xs text-slate-500 bg-slate-50 p-3 rounded-lg border border-slate-200">Complete the HRA Decision Tool online, then answer these questions. Your answers determine whether this is service evaluation (no ethics needed) or research (ethics required).</p>
+                <p class="text-xs text-slate-500 bg-slate-50 p-3 rounded-lg border border-slate-200">Complete the HRA Decision Tool online, then answer these questions. They give a rough guide to whether this is service evaluation or QI (no research ethics needed) or research (ethics needed). The HRA tool's answer is the one to record.</p>
                 ${[{
-                    key: 'q1', label: 'Is the primary purpose to generate new generalisable knowledge (research), or to evaluate/improve a local service?',
-                    hint: 'If evaluating/improving local service → likely Service Evaluation'
+                    key: 'q1', label: 'Is the main purpose to produce new knowledge that applies beyond your own service (research)?',
+                    hint: 'Most QI projects answer No: they improve or evaluate care in your own department.'
                 }, {
-                    key: 'q2', label: 'Are participants randomised or given an intervention outside normal care?',
-                    hint: 'If yes → more likely to require ethics approval'
+                    key: 'q2', label: 'Are patients randomised, or given a treatment or test outside normal care?',
+                    hint: 'Most QI projects answer No. Yes makes it more likely to need ethics approval.'
                 }, {
                     key: 'q3', label: 'Is this registered with your Trust\'s Audit/QI department or Clinical Governance?',
                     hint: 'All QI projects should be registered locally regardless of HRA outcome'
                 }, {
-                    key: 'q4', label: 'Has Caldicott/IG approval been obtained for any identifiable data extraction?',
-                    hint: 'Required whenever you access patient-identifiable records'
+                    key: 'q4', label: 'Have you asked your Trust information governance lead or Caldicott Guardian about the data you will collect?',
+                    hint: 'Ask before you extract identifiable data, and always if data will leave the care team (HQIP, 2021).'
                 }].map(q => {
                     const val = (c.hraChecklist || {})[q.key] || '';
                     return `<div class="border border-slate-200 rounded-lg p-3">
@@ -841,16 +853,16 @@ export function renderChecklist() {
                         <p class="text-xs text-slate-400 italic mb-2">${q.hint}</p>
                         <div class="flex gap-4">
                             <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="radio" name="hra-${q.key}" value="yes" ${val === 'yes' ? 'checked' : ''} onchange="window.saveHRAField('${q.key}', 'yes')" class="text-emerald-500">
-                                <span class="text-sm text-emerald-700 font-medium">Yes</span>
+                                <input type="radio" name="hra-${q.key}" value="yes" ${val === 'yes' ? 'checked' : ''} onchange="window.saveHRAField('${q.key}', 'yes')">
+                                <span class="text-sm text-slate-700 font-medium">Yes</span>
                             </label>
                             <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="radio" name="hra-${q.key}" value="no" ${val === 'no' ? 'checked' : ''} onchange="window.saveHRAField('${q.key}', 'no')" class="text-red-500">
-                                <span class="text-sm text-red-700 font-medium">No</span>
+                                <input type="radio" name="hra-${q.key}" value="no" ${val === 'no' ? 'checked' : ''} onchange="window.saveHRAField('${q.key}', 'no')">
+                                <span class="text-sm text-slate-700 font-medium">No</span>
                             </label>
                             <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="radio" name="hra-${q.key}" value="pending" ${val === 'pending' ? 'checked' : ''} onchange="window.saveHRAField('${q.key}', 'pending')" class="text-amber-500">
-                                <span class="text-sm text-amber-700 font-medium">Pending</span>
+                                <input type="radio" name="hra-${q.key}" value="pending" ${val === 'pending' ? 'checked' : ''} onchange="window.saveHRAField('${q.key}', 'pending')">
+                                <span class="text-sm text-slate-700 font-medium">Not sure yet</span>
                             </label>
                         </div>
                     </div>`;
@@ -1029,15 +1041,19 @@ export function renderChecklist() {
                         <tbody id="fmea-body">
                             ${fmea.length === 0 ? '<tr><td colspan="9" class="border border-slate-200 px-3 py-4 text-center text-slate-400">No rows yet — click &quot;Add Row&quot; to begin</td></tr>' :
                             fmea.map((row, i) => {
-                                const rpn = (parseInt(row.likelihood)||1) * (parseInt(row.severity)||1) * (parseInt(row.detectability)||1);
+                                // Scores are forced to whole numbers 1-5 here, because a stored project is not
+                                // checked by the database and the values go into the page.
+                                const sc = v => Math.min(5, Math.max(1, parseInt(v, 10) || 1));
+                                const L = sc(row.likelihood), S = sc(row.severity), D = sc(row.detectability);
+                                const rpn = L * S * D;
                                 const rpnClass = rpn >= 50 ? 'bg-red-100 text-red-700 font-bold' : rpn >= 20 ? 'bg-amber-100 text-amber-700 font-bold' : 'bg-green-100 text-green-700 font-bold';
                                 return `<tr>
                                     <td class="border border-slate-200 px-1 py-1"><input type="text" value="${escapeHtml(row.step||'')}" aria-label="Process step (row ${i + 1})" onchange="window.updateFMEARow(${i},'step',this.value)" class="w-full p-1 text-xs border-0 focus:ring-1 focus:ring-rcem-purple rounded" placeholder="Step..."/></td>
                                     <td class="border border-slate-200 px-1 py-1"><input type="text" value="${escapeHtml(row.failureMode||'')}" aria-label="Failure mode (row ${i + 1})" onchange="window.updateFMEARow(${i},'failureMode',this.value)" class="w-full p-1 text-xs border-0 focus:ring-1 focus:ring-rcem-purple rounded" placeholder="What could go wrong?"/></td>
                                     <td class="border border-slate-200 px-1 py-1"><input type="text" value="${escapeHtml(row.effect||'')}" aria-label="Effect (row ${i + 1})" onchange="window.updateFMEARow(${i},'effect',this.value)" class="w-full p-1 text-xs border-0 focus:ring-1 focus:ring-rcem-purple rounded" placeholder="Impact..."/></td>
-                                    <td class="border border-slate-200 px-1 py-1 text-center"><input type="number" min="1" max="5" data-fmea="likelihood" aria-label="Likelihood, 1 to 5 (row ${i + 1})" value="${row.likelihood||1}" onchange="window.updateFMEARow(${i},'likelihood',this.value)" class="w-10 p-1 text-xs text-center border border-slate-200 rounded"/></td>
-                                    <td class="border border-slate-200 px-1 py-1 text-center"><input type="number" min="1" max="5" data-fmea="severity" aria-label="Severity, 1 to 5 (row ${i + 1})" value="${row.severity||1}" onchange="window.updateFMEARow(${i},'severity',this.value)" class="w-10 p-1 text-xs text-center border border-slate-200 rounded"/></td>
-                                    <td class="border border-slate-200 px-1 py-1 text-center"><input type="number" min="1" max="5" data-fmea="detectability" aria-label="Detectability, 1 to 5 (row ${i + 1})" value="${row.detectability||1}" onchange="window.updateFMEARow(${i},'detectability',this.value)" class="w-10 p-1 text-xs text-center border border-slate-200 rounded"/></td>
+                                    <td class="border border-slate-200 px-1 py-1 text-center"><input type="number" min="1" max="5" data-fmea="likelihood" aria-label="Likelihood, 1 to 5 (row ${i + 1})" value="${L}" onchange="window.updateFMEARow(${i},'likelihood',this.value)" class="w-10 p-1 text-xs text-center border border-slate-200 rounded"/></td>
+                                    <td class="border border-slate-200 px-1 py-1 text-center"><input type="number" min="1" max="5" data-fmea="severity" aria-label="Severity, 1 to 5 (row ${i + 1})" value="${S}" onchange="window.updateFMEARow(${i},'severity',this.value)" class="w-10 p-1 text-xs text-center border border-slate-200 rounded"/></td>
+                                    <td class="border border-slate-200 px-1 py-1 text-center"><input type="number" min="1" max="5" data-fmea="detectability" aria-label="Detectability, 1 to 5 (row ${i + 1})" value="${D}" onchange="window.updateFMEARow(${i},'detectability',this.value)" class="w-10 p-1 text-xs text-center border border-slate-200 rounded"/></td>
                                     <td class="border border-slate-200 px-1 py-1 text-center"><span class="rpn-badge px-2 py-1 rounded ${rpnClass}">${rpn}</span></td>
                                     <td class="border border-slate-200 px-1 py-1"><input type="text" value="${escapeHtml(row.mitigation||'')}" aria-label="Mitigation (row ${i + 1})" onchange="window.updateFMEARow(${i},'mitigation',this.value)" class="w-full p-1 text-xs border-0 focus:ring-1 focus:ring-rcem-purple rounded" placeholder="Action to reduce risk..."/></td>
                                     <td class="border border-slate-200 px-1 py-1 text-center"><button onclick="window.deleteFMEARow(${i})" class="text-red-400 hover:text-red-600 p-1" title="Delete row" aria-label="Delete row ${i + 1}"><i data-lucide="trash-2" class="w-3 h-3"></i></button></td>
@@ -1298,7 +1314,7 @@ function _resultsSparklineSVG(chartData) {
     const linePath = `M${coords.join(' L')}`;
     const lastPoint = coords[coords.length - 1].split(',');
     return `
-        <svg viewBox="0 0 ${w} ${h}" class="w-full h-16" preserveAspectRatio="none">
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-16" preserveAspectRatio="none" aria-hidden="true" focusable="false">
             <path d="${linePath}" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
             <circle cx="${lastPoint[0]}" cy="${lastPoint[1]}" r="3" fill="#4f46e5"/>
         </svg>
@@ -1813,7 +1829,7 @@ export function renderAllPDSACycles() {
                                         <td class="px-4 py-3 text-slate-500">${escapeHtml(cycle.owner || '—')}</td>
                                         <td class="px-4 py-3"><span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${statusCls}">${escapeHtml(cycle.status || 'planning')}</span></td>
                                         <td class="px-4 py-3 text-right">
-                                            <button onclick="window.R.renderPDSA(); setTimeout(() => { const b = document.getElementById('ci-body-${ideaIdx}'); if (b) b.classList.remove('hidden'); document.getElementById('ci-card-${ideaIdx}')?.scrollIntoView({behavior:'smooth', block:'center'}); }, 50)" class="text-indigo-600 hover:text-indigo-800 text-xs font-bold">
+                                            <button onclick="window.R.renderPDSA(); setTimeout(() => { const b = document.getElementById('ci-body-${ideaIdx}'); if (b) b.classList.remove('hidden'); document.getElementById('ci-card-${ideaIdx}')?.scrollIntoView({behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block:'center'}); }, 50)" class="text-indigo-600 hover:text-indigo-800 text-xs font-bold">
                                                 View in idea →
                                             </button>
                                         </td>
@@ -3173,7 +3189,7 @@ export function renderFullProject() {
                 <h1 class="text-3xl font-bold">${escapeHtml(d.meta?.title || 'Untitled QIP')}</h1>
                 <p class="text-indigo-200 mt-2">Quality Improvement Project Report</p>
                 <div class="mt-4 flex flex-wrap gap-4 text-sm">
-                    ${team.length > 0 ? `<span><i data-lucide="user" class="w-4 h-4 inline mr-1"></i> ${escapeHtml(team[0].name)}</span>` : ''}
+                    ${projectAuthor(d) ? `<span><i data-lucide="user" class="w-4 h-4 inline mr-1"></i> ${escapeHtml(projectAuthor(d))}</span>` : ''}
                     <span><i data-lucide="calendar" class="w-4 h-4 inline mr-1"></i> ${new Date().toLocaleDateString('en-GB')}</span>
                     <span><i data-lucide="activity" class="w-4 h-4 inline mr-1"></i> ${(() => { const ms = fullViewMeasures(d); return `${ms.reduce((n, m) => n + m.chartData.length, 0)} data points${ms.length > 1 ? ` across ${ms.length} measures` : ''}`; })()}</span>
                     <span><i data-lucide="refresh-cw" class="w-4 h-4 inline mr-1"></i> ${pdsa.length} PDSA cycles</span>
@@ -3419,8 +3435,9 @@ export function renderFullProject() {
                                 <div class="border border-slate-200 rounded-lg overflow-hidden">
                                     <div class="bg-slate-50 px-4 py-2 border-b border-slate-200 flex justify-between items-center gap-3">
                                         <h4 class="font-bold text-slate-800">${escapeHtml(heading)}</h4>
-                                        <span class="text-xs text-slate-500 whitespace-nowrap">${escapeHtml([PDSA_STATUS_LABELS[p.status] || '', (p.startDate || p.start) ? formatUkDate(p.startDate || p.start) : ''].filter(Boolean).join(' \u00b7 '))}</span>
+                                        <span class="text-xs text-slate-500 whitespace-nowrap">${escapeHtml([PDSA_STATUS_LABELS[p.status] || '', (p.startDate || p.start) ? formatUkDate(p.startDate || p.start) : '', PDSA_DECISION_LABELS[pdsaDecision(p)] ? 'Decision: ' + PDSA_DECISION_LABELS[pdsaDecision(p)] : ''].filter(Boolean).join(' \u00b7 '))}</span>
                                     </div>
+                                    ${String(p.prediction || '').trim() ? `<div class="px-3 py-2 border-b border-slate-200 bg-white"><span class="text-[10px] font-bold text-slate-500 uppercase">Prediction</span> <span class="text-xs text-slate-600 whitespace-pre-line">${escapeHtml(p.prediction)}</span></div>` : ''}
                                     <div class="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 divide-slate-200">
                                         ${[['Plan', p.plan || p.desc, 'blue'], ['Do', p.do, 'amber'], ['Study', p.study, 'purple'], ['Act', p.act, 'emerald']].map(([label, text, col], k) => `
                                         <div class="p-3 bg-${col}-50/30 ${k % 2 === 0 ? 'sm:border-r' : ''} ${k < 2 ? 'sm:border-b' : ''} border-slate-200">
@@ -3441,7 +3458,7 @@ export function renderFullProject() {
                     </h2>
                     ${fullViewMeasures(d).map((m, i) => `
                         <div class="bg-slate-50 rounded-lg p-4 mb-4">
-                            ${fullViewMeasures(d).length > 1 ? `<div class="text-sm font-bold text-slate-700 mb-2">${escapeHtml(m.name || 'Measure ' + (i + 1))}</div>` : ''}
+                            ${fullViewMeasures(d).length > 1 ? `<h4 class="text-sm font-bold text-slate-700 mb-2">${escapeHtml(m.name || 'Measure ' + (i + 1))}</h4>` : ''}
                             <div class="relative h-[360px]"><canvas id="full-view-chart-canvas-${i}"></canvas></div>
                         </div>`).join('') || '<div class="bg-slate-50 rounded-lg p-6 text-sm text-slate-400 text-center mb-4">No data collected yet.</div>'}
                     ${c.results_analysis ? `
@@ -3452,13 +3469,18 @@ export function renderFullProject() {
                     ` : ''}
                 </section>
                 
-                ${c.lit_review ? `
+                ${(c.lit_review || (c.referencesList || []).some(r => r && (r.title || r.authors))) ? `
                     <section>
                         <h2 class="text-xl font-bold text-slate-800 mb-3 flex items-center gap-2">
                             <span class="w-8 h-8 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-sm">8</span>
                             Literature Review
                         </h2>
-                        <p class="text-slate-600 leading-relaxed whitespace-pre-line">${escapeHtml(c.lit_review)}</p>
+                        ${c.lit_review ? `<p class="text-slate-600 leading-relaxed whitespace-pre-line">${escapeHtml(c.lit_review)}</p>` : ''}
+                        ${(c.referencesList || []).some(r => r && (r.title || r.authors)) ? `
+                        <h4 class="font-bold text-slate-700 text-sm mt-4 mb-2">References</h4>
+                        <ol class="list-decimal pl-5 space-y-1.5 text-sm text-slate-600">
+                            ${(c.referencesList || []).filter(r => r && (r.title || r.authors)).map(r => `<li>${escapeHtml([r.authors, r.year ? (/[()]/.test(String(r.year)) ? String(r.year).trim() : '(' + String(r.year).trim() + ')') : '', r.title].filter(Boolean).join(' '))}${r.keyFinding ? `<span class="block text-xs text-slate-500">${escapeHtml(r.keyFinding)}</span>` : ''}</li>`).join('')}
+                        </ol>` : ''}
                     </section>
                 ` : ''}
                 
@@ -4146,8 +4168,8 @@ window.jumpToChecklistSection = function(n) {
     const area = document.getElementById('content-area');
     if (area) {
         const top = header.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop - offset;
-        area.scrollTo({ top, behavior: 'smooth' });
-    } else header.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        area.scrollTo({ top, behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') });
+    } else header.scrollIntoView({ behavior: (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'), block: 'start' });
 };
 
 // The later sections (evidence, results, learning) are folded while empty, so a
@@ -4511,7 +4533,7 @@ window.showExample = function(section) {
                     <h3 class="font-bold text-slate-800">${escapeHtml(ex.title)}</h3>
                     <p class="text-xs text-slate-500 mt-0.5">From the fictional demo sepsis project — for illustration only</p>
                 </div>
-                <button onclick="document.getElementById('example-modal').remove()" class="text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-100">
+                <button type="button" aria-label="Close" onclick="document.getElementById('example-modal').remove()" class="text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-100">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
