@@ -1,6 +1,6 @@
 import { auth, db, getFirebaseStatus } from "./config.js";
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, sendEmailVerification, updateProfile } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { doc, setDoc, getDocs, collection, collectionGroup, onSnapshot, addDoc, deleteDoc, getDoc, arrayUnion, query, where, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { doc, setDoc, getDocs, collection, collectionGroup, onSnapshot, addDoc, deleteDoc, getDoc, arrayUnion, query, where, deleteField, FieldPath, runTransaction, terminate, clearIndexedDbPersistence, waitForPendingWrites } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { state, emptyProject, getDemoData, getDemoCohort, safeStorage } from "./state.js";
 import { escapeHtml, jsArg, updateOnlineStatus, showToast, showInputModal, showConfirmDialog, exportFileName } from "./utils.js";
 window.showToast = showToast; // expose for non-module files (e.g. patient-tracker.js)
@@ -225,6 +225,17 @@ function normaliseProjectData(d) {
     if (!d.leadershipLogs) d.leadershipLogs = [];
     if (!d.patientFeedback) d.patientFeedback = [];
     if (!d.surveys) d.surveys = [];
+    // FMEA scores are whole numbers 1-5. The database does not check a project's
+    // shape, so anything else (text from a hand-made write or an edited backup)
+    // is put right here, before any view draws it.
+    if (Array.isArray(d.fmea)) {
+        d.fmea.forEach(row => {
+            if (!row || typeof row !== 'object') return;
+            ['likelihood', 'severity', 'detectability'].forEach(k => {
+                if (row[k] !== undefined) row[k] = Math.min(5, Math.max(1, parseInt(row[k], 10) || 1));
+            });
+        });
+    }
     migrateProjectData(d);
     return d;
 }
@@ -2309,7 +2320,21 @@ window.saveData = async function(skipHistory = false) {
 // write a reviewing supervisor makes, and it only ever persists the `assessment`
 // field, never the trainee's checklist/PDSA/chart content, so browsing the rest of
 // the project in "View Full Project" mode stays genuinely read-only.
-window.saveSupervisorAssessment = async function() {
+// `keys` names the assessment fields this action changes; only those are
+// written, so saving comments can never touch a sign-off and the reverse. The
+// write runs in a transaction that first reads the server copy: if another
+// supervisor (or this one in another tab) has changed the sign-off or the
+// comments since this page was loaded, nothing is written, the page shows the
+// newer copy, and the supervisor is told why (25 Dec 2026 review, B2).
+const SIGNOFF_KEYS = ['signedOff', 'signedOffBy', 'signedOffByUid', 'signedOffByEmail', 'signedOffGmc', 'signedOffDate'];
+const supervisorPart = (a) => {
+    const out = {};
+    SUPERVISOR_ASSESSMENT_FIELDS.forEach(k => { out[k] = (a && a[k] !== undefined) ? a[k] : null; });
+    return out;
+};
+function rememberSupervisorBase(a) { state._supAssessmentBase = JSON.stringify(supervisorPart(a)); }
+window.rememberSupervisorBase = rememberSupervisorBase;
+window.saveSupervisorAssessment = async function(keys) {
     // Returns true when saved (or shown in the demo), false when it was not.
     if (state.isDemoMode) { showToast('Demo: shown here only, nothing is saved.', 'info'); return true; }
     if (!state.isSupervisorViewing || !state.supervisorTargetUid || !state.currentProjectId || !state.projectData) return false;
@@ -2317,17 +2342,63 @@ window.saveSupervisorAssessment = async function() {
     // Offline the database never answers, so the button used to do nothing
     // visible and the sign-off appeared later without warning. Refuse plainly.
     if (navigator.onLine === false) { showToast('You are offline, so this was not saved. Try again when you are connected.', 'error'); return false; }
+    const fields = (Array.isArray(keys) && keys.length ? keys : SUPERVISOR_ASSESSMENT_FIELDS).filter(k => SUPERVISOR_ASSESSMENT_FIELDS.includes(k));
+    // Only the supervisor-owned fields: traineeSeenAt belongs to the trainee,
+    // and writing our (possibly older) copy of it would resurrect their badge.
+    const a = state.projectData.assessment || {};
+    const supervisorFields = {};
+    fields.forEach(k => { supervisorFields[k] = a[k] !== undefined ? a[k] : ''; });
+    const base = state._supAssessmentBase ? JSON.parse(state._supAssessmentBase) : null;
+    const ref = doc(db, 'users/' + state.supervisorTargetUid + '/projects', state.currentProjectId);
+    let conflict = null;
     try {
-        // Only the supervisor-owned fields: traineeSeenAt belongs to the trainee,
-        // and writing our (possibly older) copy of it would resurrect their badge.
-        const a = state.projectData.assessment || {};
-        const supervisorFields = {};
-        SUPERVISOR_ASSESSMENT_FIELDS.forEach(k => { if (a[k] !== undefined) supervisorFields[k] = a[k]; });
-        await setDoc(
-            doc(db, 'users/' + state.supervisorTargetUid + '/projects', state.currentProjectId),
-            { assessment: supervisorFields },
-            { merge: true }
-        );
+        await runTransaction(db, async (tx) => {
+            const snap = await tx.get(ref);
+            if (!snap.exists()) { conflict = { gone: true }; return; }
+            const server = supervisorPart((snap.data() || {}).assessment);
+            if (base) {
+                // Which parts does this save depend on? A sign-off or revoke
+                // depends on the sign-off state; comments depend on the comments.
+                const watch = fields.some(k => SIGNOFF_KEYS.includes(k)) ? [...SIGNOFF_KEYS, 'supervisorComments'] : ['supervisorComments'];
+                const moved = watch.filter(k => String(server[k] ?? '') !== String(base[k] ?? ''));
+                if (moved.length) { conflict = { server, moved }; return; }
+            }
+            const update = {};
+            Object.entries(supervisorFields).forEach(([k, v]) => { update['assessment.' + k] = v; });
+            tx.update(ref, update);
+        });
+    } catch (e) {
+        if (e && e.code === 'permission-denied') {
+            // Tell the supervisor why: the project went, or their access did.
+            let msg = 'Not saved: the trainee has removed you as a supervisor on this project, so you can no longer change it.';
+            try {
+                const still = await fetchProjectDoc(state.supervisorTargetUid, state.currentProjectId);
+                if (still) msg = saveErrorMessage(e);
+            } catch (err) { /* keep the message above */ }
+            showToast(msg, 'error');
+            return false;
+        }
+        showToast(saveErrorMessage(e), "error");
+        return false;
+    }
+    if (conflict && conflict.gone) {
+        showToast('Not saved: the trainee has deleted this project.', 'error');
+        return false;
+    }
+    if (conflict) {
+        // Show the newer copy. The caller restores the screen from it; comments
+        // the supervisor typed are kept as a draft, not lost.
+        const s = conflict.server;
+        const who = s.signedOff ? `${s.signedOffBy || s.signedOffByEmail || 'another supervisor'} signed this project off${s.signedOffDate ? ' on ' + s.signedOffDate : ''}`
+            : (conflict.moved.some(k => SIGNOFF_KEYS.includes(k)) ? 'the sign-off was changed by another supervisor' : 'another supervisor changed the comments');
+        state._supConflictServer = s;
+        showToast(`Not saved, because ${who} after you opened this page. The page now shows the latest version; anything you typed is still in the comments box.`, 'warning');
+        return false;
+    }
+    try {
+        Object.assign(a, supervisorFields);
+        state.projectData.assessment = a;
+        rememberSupervisorBase(a);
         // The read-only snapshot must include the sign-off too, or the next
         // refused edit elsewhere would roll the screen back to before it.
         if (state._readOnlySnapshot) {
@@ -3462,6 +3533,7 @@ window.addQIPLeadBtn = async function() {
     const d = state.projectData;
     if (!d || !state.currentUser || !canManageAccess()) return;
     if ((d.qipLeads || []).some(l => (l.email || l) === email)) { showToast('That email is already listed as a QIP Lead', 'info'); return; }
+    if (email === String(state.currentUser?.email || '').toLowerCase()) { showToast('That is your own email address. Add your department\'s QIP Lead instead.', 'error'); return; }
     const success = await addQIPLeadToProject(
         db, state.currentUser.uid, state.currentProjectId,
         email,
@@ -3484,11 +3556,14 @@ window.removeQIPLeadBtn = async function(idx) {
     if (!d?.qipLeads || !canManageAccess()) return;
     const lead = d.qipLeads[idx];
     if (!lead || !canRemoveAccessNow()) return;
-    if (!(await removeQIPLeadFromProject(db, state.currentUser.uid, state.currentProjectId, lead.email || lead))) return;
-    dropFromAccessList('qipLeads', lead);
-    if (window.saveData) window.saveData();
-    const panel = document.getElementById('qip-lead-panel');
-    if (panel) renderQIPLeadPanel(panel, db, state.currentUser.uid, state.currentProjectId);
+    // Same confirmation as removing a supervisor (25 Dec 2026 review, B10).
+    window.showConfirmDialog(`Remove ${lead.email || lead} as QIP Lead? They will no longer be able to open this project.`, async () => {
+        if (!(await removeQIPLeadFromProject(db, state.currentUser.uid, state.currentProjectId, lead.email || lead))) return;
+        dropFromAccessList('qipLeads', lead);
+        if (window.saveData) window.saveData();
+        const panel = document.getElementById('qip-lead-panel');
+        if (panel) renderQIPLeadPanel(panel, db, state.currentUser.uid, state.currentProjectId);
+    }, 'Remove', 'Remove QIP Lead');
 };
 
 async function loadProjectList() {
@@ -3948,7 +4023,29 @@ function initAuthHandlers() {
     if(logoutBtn) {
         logoutBtn.addEventListener('click', async () => { 
             try {
+                // Shared ED computers: nothing of this account may stay behind.
+                // Changes not yet sent are given a few seconds to reach the
+                // database; if they cannot (offline), ask before throwing them away.
+                if (db && !state.isDemoMode) {
+                    const sent = await Promise.race([
+                        waitForPendingWrites(db).then(() => true).catch(() => true),
+                        new Promise(r => setTimeout(() => r(false), 4000))
+                    ]);
+                    if (!sent) {
+                        // Cancel leaves this waiting for ever, which simply means: not signed out.
+                        await new Promise(r => window.showConfirmDialog(
+                            'Some of your latest changes have not reached the database yet (you may be offline). If you sign out now they will be lost. Sign out anyway?',
+                            () => r(true), 'Sign out anyway', 'Changes not saved yet'));
+                    }
+                }
                 if(auth) await signOut(auth);
+                // The offline copy of every project this browser opened, and the
+                // AI key, are removed (25 Dec 2026 review, D6).
+                try { safeStorage.remove('rcem_qip_ai_key'); state.aiKey = null; } catch (e) { /* ignore */ }
+                if (db) {
+                    try { await terminate(db); await clearIndexedDbPersistence(db); }
+                    catch (e) { console.warn('[Sign out] offline copy not cleared (another tab may be open):', e); }
+                }
                 showToast("Signed out successfully", "info");
                 state.currentUser = null;
                 state.currentProjectId = null;
@@ -4556,8 +4653,8 @@ async function loadMasterAdminDashboard() {
                 const title = escapeHtml(data.meta?.title || 'Untitled');
                 // Same figures as the QIP Lead and Supervisor overviews.
                 const summary = summariseProject(data);
-                const created = formatUkDate(data.meta?.created || '') || '?';
-                const updated = summary._lastActivity ? formatUkDate(summary._lastActivity.slice(0, 10)) : '?';
+                const created = escapeHtml(formatUkDate(data.meta?.created || '') || '?');
+                const updated = escapeHtml(summary._lastActivity ? (formatUkDate(String(summary._lastActivity).slice(0, 10)) || '?') : '?');
                 const pdsaCount = summary._pdsaCount;
                 const dataPoints = summary._dataPoints;
                 const progress = summary._progress;
@@ -5117,6 +5214,13 @@ window.toggleSettingsRole = async function(role, btnEl) {
         // it withdraws the request so it leaves the administrator's list.
         if (wasActive) withdrawRoleRequest(db, state.currentUser.uid, role);
         else askForRoleDetails(state.currentUser, [role]);
+        // Giving up the QIP Lead role also ends the department-wide access,
+        // which comes from the administrator's approval, not from the role
+        // ticked here (25 Dec 2026 review, B4).
+        if (wasActive && role === 'qip_lead') {
+            try { await deleteDoc(doc(db, 'deptQIPLeads', state.currentUser.uid)); }
+            catch (e) { console.warn('[Roles] could not remove the QIP Lead approval:', e); }
+        }
 
         // Refresh the role list UI
         await loadRolesIntoSettings();
@@ -5221,7 +5325,9 @@ async function addSupervisorByEmail(rawEmail) {
             projectId: state.currentProjectId,
             projectTitle: state.projectData.meta?.title || 'Untitled QIP',
             traineeName: state.currentUser.displayName || state.currentUser.email,
-            traineeEmail: state.currentUser.email
+            // Only a confirmed address is passed on (the database refuses any
+            // other), so a supervisor can trust the email shown on the card.
+            traineeEmail: state.currentUser.emailVerified ? state.currentUser.email : ''
         });
     } catch (e) {
         console.warn('[Access] supervisor invite write failed:', e);
@@ -5240,7 +5346,11 @@ async function addSupervisorByEmail(rawEmail) {
 // Re-draw the supervisor box on the SLO 11 Sign-off page (does nothing if
 // that page isn't on screen), so it shows the change straight away.
 function refreshSignOffPageIfOpen() {
-    renderSignOffSupervisors();
+    // The whole page, not just the list: the status line and the "Ask for a
+    // review" box depend on whether a supervisor is listed (B7).
+    const page = document.getElementById('view-supervisor');
+    if (page && !page.classList.contains('hidden')) renderSupervisorDashboard();
+    else renderSignOffSupervisors();
 }
 
 window.addSupervisorFromSettings = async function() {
@@ -5289,6 +5399,7 @@ window.addLeadFromSettings = async function() {
         showToast('No project loaded', 'error'); return;
     }
     if (!canManageAccess()) return;
+    if (email === String(state.currentUser?.email || '').toLowerCase()) { showToast('That is your own email address. Add your department\'s QIP Lead instead.', 'error'); return; }
     if (!state.projectData.qipLeads) state.projectData.qipLeads = [];
     if (state.projectData.qipLeads.some(l => l.email === email)) {
         showToast('That email is already listed as a QIP Lead', 'info'); return;
@@ -5311,10 +5422,12 @@ window.removeSettingsLead = async function(index) {
     const leads = state.projectData?.qipLeads || [];
     const removed = leads[index];
     if (!removed || !canRemoveAccessNow()) return;
-    if (!(await removeQIPLeadFromProject(db, state.currentUser?.uid, state.currentProjectId, removed.email || removed))) return;
-    dropFromAccessList('qipLeads', removed);
-    window.saveData();
-    loadProjectAccessIntoSettings();
+    window.showConfirmDialog(`Remove ${removed.email || removed} as QIP Lead? They will no longer be able to open this project.`, async () => {
+        if (!(await removeQIPLeadFromProject(db, state.currentUser?.uid, state.currentProjectId, removed.email || removed))) return;
+        dropFromAccessList('qipLeads', removed);
+        window.saveData();
+        loadProjectAccessIntoSettings();
+    }, 'Remove', 'Remove QIP Lead');
 };
 
 // Check if logged-in user is a supervisor for any projects
@@ -5472,6 +5585,8 @@ async function enterSupervisedProject(idx, action) {
     state.currentProjectId = p.projectId;
     state.supervisorTargetUid = p.ownerUid;
     state.projectData = data;
+    rememberSupervisorBase(data.assessment);
+    state._supConflictServer = null;
     state.isLeadViewing = true;
     state.isSupervisorViewing = true;
     state.isReadOnly = true;

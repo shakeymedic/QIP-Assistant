@@ -46,7 +46,7 @@ function supCardHtml(proj) {
         <div class="bg-gradient-to-r from-slate-700 to-slate-800 px-5 py-4">
             <h3 class="font-bold text-white text-sm leading-tight line-clamp-2" title="${escapeHtml(title)}">${escapeHtml(title)}</h3>
             <p class="text-slate-300 text-xs mt-1 flex items-center gap-2 flex-wrap">
-                <span>Trainee: ${escapeHtml(proj.traineeName || 'Unknown')}</span>
+                <span>Trainee: ${escapeHtml(proj.traineeName || 'Unknown')}${proj.traineeEmail && proj.traineeEmail !== proj.traineeName ? ` <span class="text-slate-300/90">(${escapeHtml(proj.traineeEmail)})</span>` : ''}</span>
                 ${stage ? `<span class="bg-white/15 text-white px-1.5 py-0.5 rounded text-[10px] font-bold">${stage}</span>` : ''}
             </p>
         </div>
@@ -487,14 +487,28 @@ window.keepSupervisorDraft = (text) => {
 };
 const clearSupervisorDraft = () => { state._supCommentDraft = null; };
 
-async function persistAssessment(before) {
+// `keys`: the assessment fields this action changes (only those are written).
+async function persistAssessment(before, keys) {
     if (state.projectData && state.projectData.assessment) {
         state.projectData.assessment.lastSupervisorActivityAt = isoAfter(state.projectData.reviewRequest?.at);
     }
-    const ok = await window.saveSupervisorAssessment();
-    if (!ok && before && state.projectData) state.projectData.assessment = JSON.parse(before);
+    const ok = await window.saveSupervisorAssessment([...keys, 'lastSupervisorActivityAt']);
+    if (!ok && before && state.projectData) {
+        const typed = document.getElementById('sup-comments')?.value;
+        state.projectData.assessment = JSON.parse(before);
+        // Someone else changed it first: show their version, keep what was typed.
+        if (state._supConflictServer) {
+            const srv = state._supConflictServer;
+            state._supConflictServer = null;
+            Object.keys(srv).forEach(k => { if (srv[k] !== null) state.projectData.assessment[k] = srv[k]; });
+            window.rememberSupervisorBase && window.rememberSupervisorBase(state.projectData.assessment);
+            if (typed && typed !== (srv.supervisorComments || '')) window.keepSupervisorDraft(typed);
+            renderSupervisorDashboard();
+        }
+    }
     return !!ok;
 }
+const SIGNOFF_FIELDS = ['signedOff', 'signedOffBy', 'signedOffByUid', 'signedOffByEmail', 'signedOffGmc', 'signedOffDate'];
 const assessmentCopy = () => JSON.stringify((state.projectData && state.projectData.assessment) || {});
 
 function requireSupervisor() {
@@ -514,7 +528,7 @@ window.saveSupervisorComments = async () => {
     }
     const before = assessmentCopy();
     state.projectData.assessment.supervisorComments = comments;
-    if (!(await persistAssessment(before))) return;
+    if (!(await persistAssessment(before, ['supervisorComments']))) return;
     clearSupervisorDraft();
     if (state.isDemoMode) return; // the demo has already said nothing is saved
     showToast('Supervisor comments saved.', 'success');
@@ -558,7 +572,7 @@ window.signOffProject = () => {
             a.signedOffByEmail = state.currentUser.email || '';
             a.signedOffGmc = gmc;
             a.signedOffDate = new Date().toLocaleDateString('en-GB');
-            if (!(await persistAssessment(before))) { renderSupervisorDashboard(); return; }
+            if (!(await persistAssessment(before, [...SIGNOFF_FIELDS, ...(typed ? ['supervisorComments'] : [])]))) { renderSupervisorDashboard(); return; }
             logProjectAccessEvent(db, {
                 viewerUid: state.currentUser.uid,
                 viewerEmail: state.currentUser.email,
@@ -594,7 +608,7 @@ window.revokeSignOff = () => {
             a.signedOffByEmail = state.currentUser?.email || '';
             a.signedOffGmc = '';
             a.signedOffDate = new Date().toLocaleDateString('en-GB');
-            if (!(await persistAssessment(before))) { renderSupervisorDashboard(); return; }
+            if (!(await persistAssessment(before, SIGNOFF_FIELDS))) { renderSupervisorDashboard(); return; }
             if (state.currentUser) {
                 logProjectAccessEvent(db, {
                     viewerUid: state.currentUser.uid,

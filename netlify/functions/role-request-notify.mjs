@@ -64,13 +64,20 @@ export default async (req) => {
     if (!lookup.ok) return reply(401, { error: 'Sign-in token not accepted' });
     const account = ((await lookup.json()).users || [])[0];
     if (!account || !account.localId) return reply(401, { error: 'Sign-in token not accepted' });
+    // Only a confirmed email address can trigger an email, so throwaway
+    // accounts cannot be used to fill the administrator's inbox. The request
+    // itself is still on the Admin page either way.
+    if (account.emailVerified !== true) return reply(200, { sent: false, reason: 'Email address not confirmed yet' });
 
     // What they asked for: their saved request, read as them.
     const docUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT}/databases/(default)/documents/roleRequests/${encodeURIComponent(account.localId + '_' + role)}`;
     const saved = await fetch(docUrl, { headers: { Authorization: `Bearer ${token}` } });
     if (!saved.ok) return reply(404, { error: 'No saved request found' });
-    const r = plainFields(await saved.json());
-    const savedAt = Date.parse(r.updatedAtIso || r.createdAtIso || '');
+    const savedJson = await saved.json();
+    const r = plainFields(savedJson);
+    // When the database last saved it (its own clock), not a date the browser
+    // wrote, which the person could set to anything.
+    const savedAt = Date.parse(savedJson.updateTime || '');
     if (r.status !== 'pending' || !savedAt || Date.now() - savedAt > FRESH_MS) {
         return reply(200, { sent: false, reason: 'Not a new request' });
     }

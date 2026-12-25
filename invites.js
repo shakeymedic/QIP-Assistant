@@ -95,7 +95,7 @@ export async function syncProjectInvites(db, user, projectId, data) {
         projectId,
         projectTitle: data.meta?.title || 'Untitled QIP',
         traineeName: user.displayName || user.email || '',
-        traineeEmail: user.email || ''
+        traineeEmail: user.emailVerified ? (user.email || '') : '' // only a confirmed address (the rules check it)
     };
     const jobs = [];
     (data.supervisors || []).forEach(s => {

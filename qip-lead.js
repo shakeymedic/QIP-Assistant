@@ -34,8 +34,8 @@ export async function addQIPLeadToProject(db, ownerUid, projectId, leadEmail, tr
 }
 
 // ─── Remove a QIP Lead from a project ────────────────────────────────────────
-// Removing them from the project's list is what ends their access; deleting the
-// invite just stops the project appearing on their dashboard straight away.
+// Deleting the invite is what ends their access (the database rules check the
+// invite); taking them off the project's list keeps the list honest.
 export async function removeQIPLeadFromProject(db, ownerUid, projectId, leadEmail) {
     if (!db || !leadEmail) return false;
     if (!(await deleteInvite(db, LEAD_INVITES, leadEmail, ownerUid, projectId))) {
@@ -262,7 +262,7 @@ function leadCardHtml(proj) {
         <div class="bg-gradient-to-r from-slate-700 to-slate-800 px-5 py-4">
             <h3 class="font-bold text-white text-sm leading-tight line-clamp-2" title="${escapeHtml(title)}">${escapeHtml(title)}</h3>
             <p class="text-slate-300 text-xs mt-1 flex items-center gap-2 flex-wrap">
-                <span>Trainee: ${escapeHtml(proj.traineeName || 'Unknown')}</span>
+                <span>Trainee: ${escapeHtml(proj.traineeName || 'Unknown')}${proj.traineeEmail && proj.traineeEmail !== proj.traineeName ? ` <span class="text-slate-300/90">(${escapeHtml(proj.traineeEmail)})</span>` : ''}</span>
                 ${proj._isOwn ? '<span class="bg-white/15 text-white px-1.5 py-0.5 rounded text-[10px] font-bold">You</span>' : ''}
                 ${stage ? `<span class="bg-white/15 text-white px-1.5 py-0.5 rounded text-[10px] font-bold">${stage}</span>` : ''}
             </p>

@@ -270,7 +270,9 @@ export function todayLocalIso(now = new Date()) {
 
 export function formatUkDate(iso, short = false) {
     const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (!m) return String(iso || '');
+    // Anything that is not a date gives '' (never the raw text: it can come from a
+    // stored project and must never reach the page as HTML).
+    if (!m) return '';
     const y = short ? m[1].slice(2) : m[1];
     return `${+m[3]} ${MONTHS_SHORT[+m[2] - 1]} ${y}`;
 }
