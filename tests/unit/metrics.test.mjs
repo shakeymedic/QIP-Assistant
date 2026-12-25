@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {
     median, chooseBaseline, baselineMedian, normaliseDateInput, parseNumericInput,
     dateToAxisPosition, runChartSignals, spcCalc, histogramBins, paretoData,
-    pdsaDecision, medianChange, summariseSurvey
+    pdsaDecision, medianChange, summariseSurvey, newRowsOnly
 } from '../../project-metrics.js';
 import { cutAtWord, fitText, textHeight, paginateRows } from '../../pptx-layout.js';
 
@@ -266,4 +266,11 @@ test('a review request waits until the supervisor next replies, whatever their c
     const future = new Date(Date.now() + 600000).toISOString();
     assert.ok(isoAfter(future) > future);
     assert.ok(isoAfter('') <= new Date().toISOString());
+});
+
+test('paste: repeats within one paste are kept, the same file twice adds nothing', () => {
+    const file = [{ date: '2026-01-01', value: 30 }, { date: '2026-01-01', value: 30 }, { date: '2026-01-02', value: 40 }];
+    assert.equal(newRowsOnly(file, []).length, 3);
+    assert.equal(newRowsOnly(file, file).length, 0);
+    assert.deepEqual(newRowsOnly(file, [{ date: '2026-01-01', value: '30' }]), [file[1], file[2]]);
 });

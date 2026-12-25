@@ -84,7 +84,7 @@ const CHART_EDUCATION = {
             "Grey bars = your earliest Phase (Before). Green bars = your latest Phase (After).",
             "Dashed lines show the median for each phase.",
             "Best for small samples (e.g. N<20) being compared before vs after a single change — for larger continuous datasets, use the Run or SPC chart instead.",
-            "If pairing fails (labels don't match 1:1), points are compared in entry order instead."
+            "If the labels don't match one to one, the points are not paired: each phase is shown as a group, with its median and every point."
         ]
     }
 };
@@ -739,6 +739,18 @@ function wrapWords(text, width) {
     return lines;
 }
 
+// Chart.js squeezes a title that is too wide until it cannot be read, so long
+// titles and subtitles are broken into lines that fit the chart instead.
+function fitHeadings(ctx, opts) {
+    const width = ctx.parentElement?.clientWidth || 1000;
+    const { title, subtitle } = opts.plugins;
+    if (title?.display) {
+        if (isCompact(ctx)) title.font = { ...title.font, size: 13 };
+        title.text = wrapWords(title.text, Math.floor(width / 9));
+    }
+    if (subtitle?.display) subtitle.text = wrapWords(subtitle.text, Math.floor(width / 6.5));
+}
+
 // Room above the plot for the short codes, so they sit clear of the data.
 function fitCompact(opts) {
     opts.plugins.subtitle.display = true;
@@ -965,7 +977,6 @@ function renderRunChart(ctx, canvasId) {
     if (markersOutside && canvasId === 'mainChart') subtitleBits.push(`${markersOutside} marker${markersOutside !== 1 ? 's' : ''} outside the data range not shown`);
 
     const opts = baseOptions(info);
-    if (isCompact(ctx) && opts.plugins.title.display) { opts.plugins.title.text = wrapWords(opts.plugins.title.text, 34); opts.plugins.title.font = { ...opts.plugins.title.font, size: 13 }; }
     opts.plugins.subtitle = { display: subtitleBits.length > 0, text: subtitleBits.join(' · '), color: '#64748b', font: { size: 11, family: CHART_FONT }, padding: { bottom: 8 } };
     if (compactKey.length) fitCompact(opts);
     opts.plugins.legend = {
@@ -996,6 +1007,7 @@ function renderRunChart(ctx, canvasId) {
         }
     };
 
+    fitHeadings(ctx, opts);
     ctx.chartInstance = new Chart(ctx, {
         type: 'line',
         data: {
@@ -1062,7 +1074,6 @@ function renderSPCChart(ctx, canvasId) {
     ].filter(Boolean);
 
     const opts = baseOptions(info);
-    if (isCompact(ctx) && opts.plugins.title.display) { opts.plugins.title.text = wrapWords(opts.plugins.title.text, 34); opts.plugins.title.font = { ...opts.plugins.title.font, size: 13 }; }
     opts.plugins.subtitle = {
         display: true,
         text: frozen
@@ -1072,7 +1083,6 @@ function renderSPCChart(ctx, canvasId) {
             : `XmR chart · limits from all ${pts.length} points`,
         color: '#64748b', font: { size: 11, family: CHART_FONT }, padding: { bottom: 8 }
     };
-    if (isCompact(ctx)) opts.plugins.subtitle.text = wrapWords(opts.plugins.subtitle.text, 46);
     if (compactKey.length) fitCompact(opts);
     opts.plugins.legend = {
         display: legendItems.length > 0, position: 'bottom', onClick: () => {},
@@ -1105,6 +1115,7 @@ function renderSPCChart(ctx, canvasId) {
         }
     };
 
+    fitHeadings(ctx, opts);
     ctx.chartInstance = new Chart(ctx, {
         type: 'line',
         data: {
@@ -1114,7 +1125,7 @@ function renderSPCChart(ctx, canvasId) {
                 borderColor: '#64748b', borderWidth: 2, backgroundColor: 'transparent',
                 pointBackgroundColor: flags.map(colourFor), pointBorderColor: '#fff', pointBorderWidth: 2,
                 pointRadius: flags.map(f => f.length ? 7 : (pts.length > 40 ? 3 : 5)), pointHoverRadius: 8,
-                pointStyle: flags.map(f => f.includes('ooc') ? 'rectRot' : f.includes('run') ? 'triangle' : f.includes('twoOfThree') ? 'rect' : f.includes('movingRange') ? 'star' : 'circle'),
+                pointStyle: flags.map(f => f.includes('ooc') ? 'rectRot' : f.includes('run') || f.includes('trend') ? 'triangle' : f.includes('twoOfThree') ? 'rect' : f.includes('movingRange') ? 'star' : 'circle'),
                 tension: 0, fill: false
             }]
         },
@@ -1142,7 +1153,6 @@ function renderHistogram(ctx, canvasId) {
     const lineLabel = (text, where, bg) => ({ display: true, content: text, position: where, backgroundColor: bg, color: '#fff', padding: { x: 6, y: 3 }, borderRadius: 4, font: { size: 10, weight: 'bold', family: CHART_FONT } });
 
     const opts = baseOptions(info);
-    if (isCompact(ctx) && opts.plugins.title.display) { opts.plugins.title.text = wrapWords(opts.plugins.title.text, 34); opts.plugins.title.font = { ...opts.plugins.title.font, size: 13 }; }
     opts.plugins.title = { display: true, text: info.settings.title || 'How your values are spread', font: { size: 15, weight: 'bold', family: CHART_FONT }, color: '#1e293b', padding: { bottom: 4 } };
     opts.plugins.subtitle = { display: true, text: `n = ${values.length} · mean ${withUnit(mean, info.unit)} · median ${withUnit(med, info.unit)}`, color: '#64748b', font: { size: 11, family: CHART_FONT }, padding: { bottom: 8 } };
     opts.plugins.annotation = {
@@ -1160,6 +1170,7 @@ function renderHistogram(ctx, canvasId) {
         y: { title: { display: true, text: 'Number of points', font: { weight: 'bold', family: CHART_FONT }, color: '#475569' }, beginAtZero: true, ticks: { precision: 0, font: { size: 11, family: CHART_FONT }, color: '#64748b' }, grid: { color: 'rgba(148,163,184,0.18)' } }
     };
 
+    fitHeadings(ctx, opts);
     ctx.chartInstance = new Chart(ctx, {
         type: 'bar',
         data: { labels, datasets: [{ label: 'Points', data: bins.map(b => b.count), backgroundColor: 'rgba(79, 70, 229, 0.75)', hoverBackgroundColor: '#4f46e5', borderRadius: 6, categoryPercentage: 0.96, barPercentage: 0.96 }] },
@@ -1181,7 +1192,6 @@ function renderPareto(ctx, canvasId) {
     const colours = categories.map((_, i) => i <= vital ? 'rgba(45, 46, 131, 0.9)' : 'rgba(45, 46, 131, 0.35)');
 
     const opts = baseOptions(info);
-    if (isCompact(ctx) && opts.plugins.title.display) { opts.plugins.title.text = wrapWords(opts.plugins.title.text, 34); opts.plugins.title.font = { ...opts.plugins.title.font, size: 13 }; }
     opts.plugins.title = { display: true, text: info.settings.title || 'Pareto: where to focus first', font: { size: 15, weight: 'bold', family: CHART_FONT }, color: '#1e293b', padding: { bottom: 4 } };
     opts.plugins.subtitle = { display: true, text: `${vital + 1} of ${categories.length} categor${categories.length !== 1 ? 'ies' : 'y'} account for ${Math.round(cumulative[vital])}% of ${formatValue(total)} in total`, color: '#64748b', font: { size: 11, family: CHART_FONT }, padding: { bottom: 8 } };
     opts.plugins.legend = { display: true, position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11, family: CHART_FONT } } };
@@ -1202,6 +1212,7 @@ function renderPareto(ctx, canvasId) {
         y1: { position: 'right', min: 0, max: 100, title: { display: true, text: 'Cumulative %', font: { weight: 'bold', family: CHART_FONT }, color: '#475569' }, grid: { drawOnChartArea: false }, ticks: { callback: v => v + '%', font: { size: 11, family: CHART_FONT }, color: '#64748b' } }
     };
 
+    fitHeadings(ctx, opts);
     ctx.chartInstance = new Chart(ctx, {
         type: 'bar',
         data: {
@@ -1224,17 +1235,6 @@ function extractPairLabel(point, fallback) {
         if (m && m[1].trim()) return m[1].trim();
     }
     return fallback;
-}
-
-// De-duplicates repeated labels within a group (e.g. two points both
-// labelled "ST4") by appending an occurrence count, so paired bars stay
-// distinguishable on the x-axis.
-function dedupeLabels(labels) {
-    const seen = {};
-    return labels.map(l => {
-        seen[l] = (seen[l] || 0) + 1;
-        return seen[l] > 1 ? `${l} (${seen[l]})` : l;
-    });
 }
 
 function median(values) {
@@ -1281,33 +1281,28 @@ function renderBeforeAfter(ctx, canvasId) {
     const beforePts = raw.filter(p => (p.grade || 'Ungraded') === beforePhase);
     const afterPts = raw.filter(p => (p.grade || 'Ungraded') === afterPhase);
 
-    const beforeLabels = dedupeLabels(beforePts.map((p, i) => extractPairLabel(p, `Point ${i + 1}`)));
-    const afterLabels = dedupeLabels(afterPts.map((p, i) => extractPairLabel(p, `Point ${i + 1}`)));
+    const beforeLabels = beforePts.map(p => extractPairLabel(p, ''));
+    const afterLabels = afterPts.map(p => extractPairLabel(p, ''));
 
     const beforeMap = {}; beforePts.forEach((p, i) => beforeMap[beforeLabels[i]] = p.value);
     const afterMap = {}; afterPts.forEach((p, i) => afterMap[afterLabels[i]] = p.value);
-    const labelsMatch = beforeLabels.length === afterLabels.length && beforeLabels.every(l => l in afterMap);
+    // Paired only when every point's note gives its own label and the labels
+    // match. One note repeated on every point ("Monthly review") names nobody.
+    const distinct = pts => { const l = pts.map(p => extractPairLabel(p, '')); return !l.includes('') && new Set(l).size === l.length; };
+    const labelsMatch = distinct(beforePts) && distinct(afterPts)
+        && beforeLabels.length === afterLabels.length && beforeLabels.every(l => l in afterMap);
 
-    // Different numbers of points and no matching IDs: this isn't paired
-    // data, so compare the two groups (median bar + every point) instead of
+    // No matching IDs: this isn't paired data (two groups of different patients,
+    // say, even if they happen to be the same size), so compare the two groups (median bar + every point) instead of
     // inventing pairs.
-    if (!labelsMatch && beforePts.length !== afterPts.length) {
+    if (!labelsMatch) {
         renderGroupComparison(ctx, info, beforePhase, afterPhase, beforePts.map(p => Number(p.value)), afterPts.map(p => Number(p.value)));
         return;
     }
 
-    let pairedLabels, beforeValues, afterValues;
-    if (labelsMatch) {
-        pairedLabels = beforeLabels;
-        beforeValues = pairedLabels.map(l => beforeMap[l]);
-        afterValues = pairedLabels.map(l => afterMap[l]);
-    } else {
-        // Labels didn't line up 1:1 — fall back to pairing by entry order.
-        const n = Math.max(beforePts.length, afterPts.length);
-        pairedLabels = Array.from({ length: n }, (_, i) => `#${i + 1}`);
-        beforeValues = Array.from({ length: n }, (_, i) => beforePts[i] ? beforePts[i].value : null);
-        afterValues = Array.from({ length: n }, (_, i) => afterPts[i] ? afterPts[i].value : null);
-    }
+    const pairedLabels = beforeLabels;
+    const beforeValues = pairedLabels.map(l => beforeMap[l]);
+    const afterValues = pairedLabels.map(l => afterMap[l]);
 
     const beforeMedian = median(beforeValues);
     const afterMedian = median(afterValues);
@@ -1336,6 +1331,33 @@ function renderBeforeAfter(ctx, canvasId) {
         };
     }
 
+    const pairedOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: animateCurrent ? { duration: 350 } : false,
+        plugins: {
+            title: { display: true, text: settings.title || `${beforePhase} vs ${afterPhase}`, font: { size: 16, weight: 'bold' }, color: '#1e293b', padding: { bottom: 4 } },
+            subtitle: { display: !!changeText, text: changeText, font: { size: 12, weight: 'normal' }, color: '#475569', padding: { bottom: 12 } },
+            legend: { display: true, position: 'top' },
+            annotation: { annotations: baChartAnnotations },
+            tooltip: {
+                callbacks: {
+                    afterBody: function() {
+                        return [
+                            `${beforePhase} median: ${beforeMedian ?? 'n/a'}`,
+                            `${afterPhase} median: ${afterMedian ?? 'n/a'}`,
+                            'Paired by ID from data point notes'
+                        ];
+                    }
+                }
+            }
+        },
+        scales: {
+            x: { title: { display: true, text: 'Paired data points' }, grid: { display: false } },
+            y: { title: { display: true, text: info.yLabel || 'Value' }, beginAtZero: true, ticks: { callback: valueTick(info.unit) }, grid: { color: 'rgba(148,163,184,0.18)' } }
+        }
+    };
+    fitHeadings(ctx, pairedOptions);
     const chart = new Chart(ctx, {
         type: 'bar',
         data: {
@@ -1345,32 +1367,7 @@ function renderBeforeAfter(ctx, canvasId) {
                 { label: afterPhase, data: afterValues, backgroundColor: '#10b981', borderRadius: 6, minBarLength: 3 }
             ]
         },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: animateCurrent ? { duration: 350 } : false,
-            plugins: {
-                title: { display: true, text: settings.title || `${beforePhase} vs ${afterPhase}`, font: { size: 16, weight: 'bold' }, color: '#1e293b', padding: { bottom: 4 } },
-                subtitle: { display: !!changeText, text: changeText, font: { size: 12, weight: 'normal' }, color: '#475569', padding: { bottom: 12 } },
-                legend: { display: true, position: 'top' },
-                annotation: { annotations: baChartAnnotations },
-                tooltip: {
-                    callbacks: {
-                        afterBody: function() {
-                            return [
-                                `${beforePhase} median: ${beforeMedian ?? 'n/a'}`,
-                                `${afterPhase} median: ${afterMedian ?? 'n/a'}`,
-                                labelsMatch ? 'Paired by ID from data point notes' : 'Paired by entry order (labels did not match)'
-                            ];
-                        }
-                    }
-                }
-            },
-            scales: {
-                x: { title: { display: true, text: 'Paired data points' }, grid: { display: false } },
-                y: { title: { display: true, text: info.yLabel || 'Value' }, beginAtZero: true, ticks: { callback: valueTick(info.unit) }, grid: { color: 'rgba(148,163,184,0.18)' } }
-            }
-        }
+        options: pairedOptions
     });
     ctx.chartInstance = chart;
 }
@@ -1387,7 +1384,6 @@ function renderGroupComparison(ctx, info, beforePhase, afterPhase, before, after
         change = `Median: ${medianChange(mb, ma, info.unit)}`;
     }
     const opts = baseOptions(info);
-    if (isCompact(ctx) && opts.plugins.title.display) { opts.plugins.title.text = wrapWords(opts.plugins.title.text, 34); opts.plugins.title.font = { ...opts.plugins.title.font, size: 13 }; }
     opts.plugins.title = { display: true, text: info.settings.title || `${beforePhase} vs ${afterPhase}`, font: { size: 15, weight: 'bold', family: CHART_FONT }, color: '#1e293b', padding: { bottom: 4 } };
     opts.plugins.subtitle = { display: true, text: `${change} · ${before.length} vs ${after.length} points (not paired)`, color: '#64748b', font: { size: 11, family: CHART_FONT }, padding: { bottom: 8 } };
     opts.plugins.legend = { display: true, position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11, family: CHART_FONT } } };
@@ -1398,6 +1394,7 @@ function renderGroupComparison(ctx, info, beforePhase, afterPhase, before, after
         x: { grid: { display: false }, ticks: { font: { size: 12, weight: 'bold', family: CHART_FONT }, color: '#334155' } },
         y: { title: { display: !!info.yLabel, text: info.yLabel, font: { weight: 'bold', family: CHART_FONT }, color: '#475569' }, beginAtZero: true, ticks: { callback: valueTick(info.unit) }, grid: { color: 'rgba(148,163,184,0.18)' } }
     };
+    fitHeadings(ctx, opts);
     ctx.chartInstance = new Chart(ctx, {
         type: 'bar',
         data: {

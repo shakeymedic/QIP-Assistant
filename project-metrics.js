@@ -292,6 +292,22 @@ const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 // isn't an ISO date is returned unchanged so nothing is ever hidden.
 // Today's date where the user is, as YYYY-MM-DD. (toISOString() gives the UTC
 // date, which is yesterday between midnight and 1 am in British Summer Time.)
+// Which rows of a paste or import are new. The same file pasted twice adds
+// nothing, but two patients with the same value on the same day are two points:
+// each row uses up one matching point already in the data, and any beyond that
+// number are added (25 Dec 2026 recheck: repeats used to be dropped, which
+// moved the median of patient-level data).
+export function newRowsOnly(rows, existing) {
+    const key = r => `${r.date}|${Number(r.value)}`;
+    const left = {};
+    (existing || []).forEach(p => { left[key(p)] = (left[key(p)] || 0) + 1; });
+    return (rows || []).filter(r => {
+        if (!left[key(r)]) return true;
+        left[key(r)]--;
+        return false;
+    });
+}
+
 export function todayLocalIso(now = new Date()) {
     const p = n => String(n).padStart(2, '0');
     return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;

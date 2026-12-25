@@ -58,3 +58,26 @@ test('notes say who signed, whether they were approved, and whether it changed',
     assert.deepEqual(signOffTrustNotes(d), ['Signed in as sup@nhs.net', 'Approved Clinical Supervisor in QIP Assist', 'Project changed since sign-off']);
     assert.deepEqual(signOffTrustNotes(project()), []);
 });
+
+test('looking at another measure, or opening an older project, is not an edit', () => {
+    const a = { ...project(), measures: [{ id: 'm1', chartData: [{ id: 'x', date: '2026-10-01', value: 5 }] }, { id: 'm2', chartData: [] }],
+        chartData: [{ id: 'x', date: '2026-10-01', value: 5 }], changeIdeas: [{ id: 'i1', cycles: [{ plan: 'Poster' }] }], teamMembers: [{ name: 'Sam' }] };
+    const b = JSON.parse(JSON.stringify(a));
+    b.chartData = []; b.activeMeasureId = 'm2'; b.pdsa = []; b.snapshots = [{ at: 1 }];
+    b.charter = { aim: b.checklist.aim, rationale: '' }; b.fishbone = { categories: [{ text: 'Patient', causes: [] }] };
+    b.teamMembers[0].id = 'abc'; b.measures[0].chartData[0].id = 'y';
+    assert.equal(projectFingerprint(a), projectFingerprint(b));
+    b.measures[0].chartData[0].value = 6;
+    assert.notEqual(projectFingerprint(a), projectFingerprint(b));
+    const c = JSON.parse(JSON.stringify(a)); c.changeIdeas[0].cycles[0].plan = 'Email';
+    assert.notEqual(projectFingerprint(a), projectFingerprint(c));
+});
+
+test('a first-version fingerprint can say "unchanged" but never "changed"', () => {
+    const d = project();
+    d.assessment = { signedOff: true, signedOffBy: 'Dr S', signedOffContent: projectFingerprint(d, 1) };
+    assert.match(d.assessment.signedOffContent, /^v1:/);
+    assert.equal(changedSinceSignOff(d), false);
+    d.checklist.aim = 'Something else';
+    assert.equal(changedSinceSignOff(d), null);
+});
