@@ -24,7 +24,7 @@
     <script src="https://unpkg.com/lucide@1.59.0/dist/umd/lucide.min.js" integrity="sha384-4VQAGBhahgTiMVvXUqbh6qcs45zGzR/8znv7XORRfWkxZfzRbhLL5Uh+fSdvdqdM" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js" integrity="sha384-oNtu+d18330MVFpltUTve1DatxCkkctlpA2AC3GulbVFOSqhHdDat3qHse/Lbuek" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/driver.js@1.0.1/dist/driver.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/driver.js@1.0.1/dist/driver.css" integrity="sha384-bovbcpDBo0pTIhd7ws6ebPh1PG31ubAHcX2pv8Tcu5EtFHNl5FBciYFtS/e2SN66" crossorigin="anonymous">
     <script src="https://cdn.jsdelivr.net/npm/driver.js@1.0.1/dist/driver.js.iife.js" integrity="sha384-yPK823YWGKpXfBT8wLqUXmrB5ejcI7sgGBIary/01UavNc1bD92AOUBCBzjXQS/s" crossorigin="anonymous"></script>
     <!-- The export libraries (PowerPoint, PDF, image capture) are fetched on first
          use by export-libs.js, not on every visit. -->
@@ -884,8 +884,8 @@
                             <h4 class="text-sm font-bold text-blue-800 mb-2">Clinical Standard References</h4>
                             <p class="text-xs text-blue-700 mb-2">Ground your project in current evidence to justify your problem analysis.</p>
                             <ul class="list-disc pl-5 text-sm text-blue-600">
-                                <li><a href="https://www.nice.org.uk/guidance" target="_blank" class="font-bold hover:underline inline-block py-1">NICE Guidelines Database</a></li>
-                                <li><a href="https://rightdecisions.scot.nhs.uk/" target="_blank" class="font-bold hover:underline inline-block py-1">Right Decision Service</a></li>
+                                <li><a href="https://www.nice.org.uk/guidance" target="_blank" rel="noopener" class="font-bold hover:underline inline-block py-1">NICE Guidelines Database</a></li>
+                                <li><a href="https://rightdecisions.scot.nhs.uk/" target="_blank" rel="noopener" class="font-bold hover:underline inline-block py-1">Right Decision Service</a></li>
                                 <li><a href="https://rcem.ac.uk/clinical-standards-and-guidance/" target="_blank" rel="noopener" class="font-bold hover:underline inline-block py-1">RCEM Clinical Standards and Guidance</a></li>
                             </ul>
                         </div>
@@ -1190,7 +1190,7 @@
                             <i data-lucide="key" class="w-5 h-5 text-amber-500 mt-0.5 flex-shrink-0"></i>
                             <div>
                                 <p class="font-semibold text-amber-800 text-sm">Google Gemini API key required</p>
-                                <p class="text-amber-700 text-xs mt-1">Add your key in <button onclick="window.openGlobalSettings()" class="underline font-semibold">Settings</button> to unlock AI features. Get a free key at <a href="https://aistudio.google.com" target="_blank" class="underline">Google AI Studio</a>.</p>
+                                <p class="text-amber-700 text-xs mt-1">Add your key in <button onclick="window.openGlobalSettings()" class="underline font-semibold">Settings</button> to unlock AI features. Get a free key at <a href="https://aistudio.google.com" target="_blank" rel="noopener" class="underline">Google AI Studio</a>.</p>
                             </div>
                         </div>
 
@@ -1565,7 +1565,7 @@
                             <i data-lucide="eye" class="w-4 h-4"></i>
                         </button>
                     </div>
-                    <p class="text-xs text-slate-600 mt-1">Everything else works without this. Get a free key at <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-rcem-purple underline">Google AI Studio</a>. The key is kept on this device only, and is removed when you sign out.</p>
+                    <p class="text-xs text-slate-600 mt-1">Everything else works without this. Get a free key at <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="text-rcem-purple underline">Google AI Studio</a>. The key is kept on this device only, and is removed when you sign out.</p>
                     <div class="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg p-2.5 mt-2">
                         <i data-lucide="shield-alert" class="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5"></i>
                         <p class="text-xs text-amber-800"><strong>Do not include patient-identifiable details</strong> (names, dates of birth, NHS numbers) in any text you send to AI features — problem statements, evidence, PDSA notes, etc. This key sends that text directly to Google's servers from your browser, outside NHS systems.</p>
@@ -1748,7 +1748,8 @@
     <!-- ============================================================
          CONFIRM DIALOG — replaces all browser confirm() calls
          ============================================================ -->
-    <div id="confirm-modal" class="hidden fixed inset-0 bg-black/60 z-[9999] items-center justify-center p-4">
+    <!-- One layer above every other pop-up, because some of them (Version History) ask a question from inside. -->
+    <div id="confirm-modal" class="hidden fixed inset-0 bg-black/60 z-[9999] items-center justify-center p-4" style="z-index: 10000">
         <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-auto p-6 animate-fade-in">
             <div class="flex items-start gap-3 mb-5">
                 <div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0 mt-0.5">

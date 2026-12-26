@@ -21,6 +21,7 @@ function daysUntil(iso) {
     return Math.round((t - today) / 86400000);
 }
 
+// Plain text only: whoever shows it on a page escapes it.
 export function nextStep(d) {
     d = d || {};
     const c = d.checklist || {};
@@ -54,7 +55,7 @@ export function nextStep(d) {
     }
     if (!(Array.isArray(drivers.primary) && drivers.primary.length)) return step(9, 'Work out why it happens', 'Build a driver diagram with the team: what has to be true for the aim to be met, and which change ideas address each driver. The fishbone and 5 whys help if you are stuck.', 'tools', 'Open the diagnosis tools', 'git-branch');
     if (pdsa.length === 0) return step(10, 'Plan the first PDSA cycle', 'Pick one change idea and test it small: one shift, one desk, five patients. Write a prediction before you start, so the Study step has something to compare against.', 'pdsa', 'Plan the first cycle', 'refresh-cw', 'emerald');
-    if (latestCycle && !String(latestCycle.prediction || '').trim()) return step(11, 'Write a prediction for the current cycle', `"${escapeHtml((latestCycle.title || 'The latest cycle').slice(0, 60))}" has no prediction. A prediction is a number and a reason: "screening on that desk will reach 50% because the prompt removes the need to remember". "It will improve" is not a prediction.`, 'pdsa', 'Add the prediction', 'refresh-cw');
+    if (latestCycle && !String(latestCycle.prediction || '').trim()) return step(11, 'Write a prediction for the current cycle', `"${(latestCycle.title || 'The latest cycle').slice(0, 60)}" has no prediction. A prediction is a number and a reason: "screening on that desk will reach 50% because the prompt removes the need to remember". "It will improve" is not a prediction.`, 'pdsa', 'Add the prediction', 'refresh-cw');
     if (rotDays !== null && rotDays <= 56 && !String(c.sustainability || '').trim()) return step(12, rotDays < 0 ? 'Your rotation has ended: write the handover' : `Rotation ends in ${rotDays} days: plan the handover`, 'Write who owns each change after you leave, how the measure will keep being collected and who will see the run chart. Then export the handover note and give it to your sponsor and your successor.', 'checklist', 'Write the sustainability plan', 'rocket', 'rose');
     if (total >= QI.BASELINE_MIN && !String(c.results_analysis || '').trim()) return step(13, 'Interpret the run chart', 'Say what the chart shows, in words: the baseline median, whether there is a shift or trend, and which cycle it lines up with. "No change yet" is a valid interpretation and the templates on Data & SPC write it for you.', 'data', 'Interpret the chart', 'activity', 'blue');
     const readiness = computeReadiness(d);
@@ -64,7 +65,7 @@ export function nextStep(d) {
     if (readyToSign && asked && asked.waiting) return step(16, 'Waiting for your supervisor', `You asked for a review on ${formatUkDate(asked.at)}. Every other project element is in place. The app does not email your supervisor, so check that they know.`, 'supervisor', 'Open the sign-off page', 'clock', 'purple');
     if (readyToSign) return step(16, 'Ask your supervisor to sign it off', 'Every other project element is in place, so sign-off is the one thing left. Read your EM QIAT answers through first, then press "Ask for a review" on the sign-off page. The app does not email your supervisor, so let them know too.', 'supervisor', 'Open the sign-off page', 'trophy', 'purple');
     if (allAdopted) return step(14, 'Scale up what worked', 'Every cycle so far was adopted. The next cycle should test the same change at a bigger scale: more shifts, the whole week, a second area. Keep the measure running so the run chart shows whether the gain holds.', 'pdsa', 'Plan the next cycle', 'trending-up', 'emerald');
-    if (latestCycle && !String(latestCycle.study || '').trim()) return step(15, 'Study the current cycle', `Compare what happened in "${escapeHtml((latestCycle.title || 'the latest cycle').slice(0, 60))}" with the prediction, then decide: adopt, adapt or abandon.`, 'pdsa', 'Complete the Study step', 'refresh-cw');
+    if (latestCycle && !String(latestCycle.study || '').trim()) return step(15, 'Study the current cycle', `Compare what happened in "${(latestCycle.title || 'the latest cycle').slice(0, 60)}" with the prediction, then decide: adopt, adapt or abandon.`, 'pdsa', 'Complete the Study step', 'refresh-cw');
     return step(16, 'Keep the cycles going', 'Test, study, decide, repeat. When the run chart shows a sustained shift, move to sustainability and the EM QIAT sign-off. The Golden Thread Validator checks the story hangs together.', 'supervisor', 'Open the sign-off page', 'trophy', 'purple');
 }
 

@@ -358,8 +358,8 @@ function renderQICoachBanner() {
             </div>
             <div class="flex-1 min-w-0">
                 <div class="text-xs font-bold text-slate-500 uppercase mb-1">Your next step <span class="font-normal normal-case text-slate-400">· step ${ns.stage} of 16</span></div>
-                <p class="text-sm font-bold text-slate-800">${ns.title}</p>
-                <p class="text-sm text-slate-700 mt-0.5">${ns.text}</p>
+                <p class="text-sm font-bold text-slate-800">${escapeHtml(ns.title)}</p>
+                <p class="text-sm text-slate-700 mt-0.5">${escapeHtml(ns.text)}</p>
                 <button type="button" onclick="${go}" class="mt-2 text-xs bg-rcem-purple text-white px-3 py-1.5 rounded-lg font-medium hover:bg-indigo-800 inline-flex items-center gap-1">${escapeHtml(ns.action.label)} <i data-lucide="arrow-right" class="w-3 h-3"></i></button>
                 ${wizardHelps ? '<button type="button" onclick="window.startOnboarding()" class="mt-2 ml-2 text-xs text-rcem-purple font-bold underline">Or carry on with the set-up wizard</button>' : ''}
             </div>
@@ -827,7 +827,7 @@ export function renderChecklist() {
                 <span class="w-8 h-8 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center text-sm font-bold">4</span>
                 Ethics & Governance
                 ${csDot(!!(c.ethics || Object.values(c.hraChecklist||{}).some(v=>v)))}</button>
-                <button onclick="window.open('https://www.hra-decisiontools.org.uk/research/',\'_blank\');event.stopPropagation();" class="ml-auto text-xs text-indigo-600 border border-indigo-200 bg-indigo-50 px-2 py-1 rounded hover:bg-indigo-100 flex items-center gap-1">
+                <button onclick="window.open('https://www.hra-decisiontools.org.uk/research/',\'_blank\',\'noopener,noreferrer\');event.stopPropagation();" class="ml-auto text-xs text-indigo-600 border border-indigo-200 bg-indigo-50 px-2 py-1 rounded hover:bg-indigo-100 flex items-center gap-1">
                     <i data-lucide="external-link" class="w-3 h-3"></i> HRA Decision Tool
                 </button>
                 <i data-lucide="chevron-down" id="cs-chevron-4" class="w-4 h-4 text-slate-400 flex-shrink-0"></i>
@@ -2334,7 +2334,7 @@ export function renderStakeholders() {
                     <p class="text-slate-500 text-sm">Map stakeholder power vs interest. Drag a card to move it, or edit it to choose high or low.</p>
                 </div>
                 <div class="flex gap-2">
-                    <button onclick="window.toggleStakeView()" class="bg-slate-100 text-slate-700 px-3 py-1.5 rounded text-sm flex items-center gap-1">
+                    <button onclick="window._stakeMatrixChosen = false; window.toggleStakeView()" class="bg-slate-100 text-slate-700 px-3 py-1.5 rounded text-sm flex items-center gap-1">
                         <i data-lucide="list" class="w-4 h-4"></i> List View
                     </button>
                     <button onclick="window.addStarterStakeholders()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded text-sm flex items-center gap-1" title="Add the usual ED stakeholders, then drag them into position">

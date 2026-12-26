@@ -2,7 +2,7 @@
 // every logged version string below derives from this constant, so the two can
 // never drift out of sync the way they previously did (constant said v3.24.0,
 // the install/load log lines still said v3.15.17/v3.15.19).
-const SW_VERSION = 'v3.68.0';
+const SW_VERSION = 'v3.69.0';
 const CACHE_NAME = `rcem-qip-${SW_VERSION}`;
 const STATIC_CACHE = `rcem-qip-static-${SW_VERSION}`;
 const DYNAMIC_CACHE = `rcem-qip-dynamic-${SW_VERSION}`;
@@ -63,6 +63,10 @@ const STATIC_ASSETS = [
     '/icon-512-maskable.png'
 ];
 
+// What the app cannot start without: its page, code and styles. (Icons and the
+// two notice pages can be fetched later.)
+const STARTUP_ASSETS = STATIC_ASSETS.filter(url => url === '/' || url === '/index.html' || /\.(js|css)$/.test(url));
+
 const CDN_ASSETS = [
     'https://unpkg.com/lucide@1.59.0/dist/umd/lucide.min.js',
     'https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js',
@@ -114,9 +118,17 @@ self.addEventListener('install', (event) => {
                 console.log('[SW] Caching static assets');
                 // One at a time: addAll() stores nothing at all if a single file
                 // fails, which would leave the app unable to open offline.
+                const missing = [];
                 return Promise.allSettled(STATIC_ASSETS.map(url =>
-                    cache.add(url).catch(err => console.warn(`[SW] Failed to cache ${url}:`, err))
-                ));
+                    cache.add(url).catch(err => { missing.push(url); console.warn(`[SW] Failed to cache ${url}:`, err); })
+                )).then(() => {
+                    // An update with part of the app missing must not replace a
+                    // version that works offline: stop here, and the browser
+                    // keeps the old one and tries again later. (On a first
+                    // visit there is nothing to protect, so keep what came.)
+                    const needed = missing.filter(url => STARTUP_ASSETS.includes(url));
+                    if (needed.length && self.registration.active) throw new Error(`Update not installed, could not fetch: ${needed.join(', ')}`);
+                });
             }),
             // Kept with the app's own files, not in the trimmed dynamic cache, so they are never
             // evicted while the app is in use.
@@ -126,12 +138,13 @@ self.addEventListener('install', (event) => {
                     CDN_ASSETS.map(url => 
                         fetch(url, { mode: 'cors' })
                             .then(response => {
-                                if (response.ok) {
-                                    return cache.put(url, response);
-                                }
+                                if (!response.ok) throw new Error(`status ${response.status}`);
+                                return cache.put(url, response);
                             })
                             .catch(err => {
                                 console.warn(`[SW] Failed to cache ${url}:`, err);
+                                // Same address, same file: keep the copy an earlier version holds.
+                                return caches.match(url).then(hit => hit ? cache.put(url, hit) : null);
                             })
                     )
                 );
@@ -227,8 +240,11 @@ self.addEventListener('fetch', (event) => {
                 .then((response) => {
                     if (response.ok) {
                         const responseClone = response.clone();
+                        // Stored without what follows the "?": a share link's
+                        // address names the project and its owner, and must
+                        // not stay behind on a shared computer.
                         caches.open(STATIC_CACHE).then((cache) => {
-                            cache.put(request, responseClone);
+                            cache.put(url.pathname, responseClone);
                         });
                     }
                     return response;

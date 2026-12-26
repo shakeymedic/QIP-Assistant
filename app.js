@@ -1226,7 +1226,7 @@ window.showEventMarkersPanel = function() {
                     ${d.chartEvents.length === 0 ? '<p class="text-xs text-slate-400 italic text-center py-2">No custom markers yet</p>' :
                     d.chartEvents.map((ev, i) => `
                     <div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0">
-                        <span class="w-3 h-3 rounded-full flex-shrink-0" style="background:${escapeHtml(String(ev.color || "#14b8a6"))}"></span>
+                        <span class="w-3 h-3 rounded-full flex-shrink-0" style="background:${/^#[0-9a-f]{3,8}$/i.test(ev.color || '') ? ev.color : '#14b8a6'}"></span>
                         <span class="text-xs font-mono text-slate-500 flex-shrink-0">${escapeHtml(formatUkDate(ev.date))}</span>
                         <span class="text-xs text-slate-700 flex-1 truncate">${escapeHtml(ev.label)}</span>
                         <button aria-label="Delete marker: ${escapeHtml(ev.label)}" title="Delete" onclick="window.deleteEventMarker(${i})" class="text-red-400 hover:text-red-600 flex-shrink-0 readonly-hide"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
@@ -1264,22 +1264,23 @@ window.deleteEventMarker = function(idx) {
 // ─── Project Snapshots ────────────────────────────────────────────────────────
 window.takeProjectSnapshot = function(label) {
     const d = state.projectData; if (!d) return;
-    if (!Array.isArray(d.snapshots)) d.snapshots = [];
-    if (d.snapshots.length >= 10) d.snapshots.shift();
+    // Worked out on a copy of the list, so a snapshot that turns out not to fit
+    // leaves the earlier ones as they were.
+    const kept = (Array.isArray(d.snapshots) ? d.snapshots : []).slice(-9);
+    const bytes = () => projectBytes({ ...d, snapshots: kept });
     const snapLabel = label || ('Snapshot — ' + new Date().toLocaleString('en-GB', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }));
-    d.snapshots.push({ id: Date.now().toString(), label: snapLabel, timestamp: new Date().toISOString(),
+    kept.push({ id: Date.now().toString(), label: snapLabel, timestamp: new Date().toISOString(),
         data: JSON.parse(JSON.stringify({ checklist: d.checklist, changeIdeas: d.changeIdeas, pdsa: d.pdsa, chartData: d.chartData,
             measures: d.measures, activeMeasureId: d.activeMeasureId })) }); // measures/activeMeasureId captured so multi-measure projects restore fully, not just the active measure
     // Snapshots live inside the project, which can't pass 1 MiB. Drop the
     // oldest ones to stay well under; if even one won't fit, don't keep it.
     let dropped = 0;
-    while (d.snapshots.length > 1 && projectBytes(d) > SNAPSHOT_BUDGET) { d.snapshots.shift(); dropped++; }
-    if (projectBytes(d) > SNAPSHOT_BUDGET) {
-        d.snapshots.pop();
+    while (kept.length > 1 && bytes() > SNAPSHOT_BUDGET) { kept.shift(); dropped++; }
+    if (bytes() > SNAPSHOT_BUDGET) {
         showToast('This project is too big for snapshots. Use Export → backup file instead.', 'error');
-        if (window.saveData) window.saveData();
         return;
     }
+    d.snapshots = kept;
     if (window.saveData) window.saveData();
     showToast('Snapshot saved: ' + snapLabel + (dropped ? ` (oldest ${dropped} removed to stay under the size limit)` : ''), 'success');
 };
@@ -1958,8 +1959,10 @@ function setSaveStatus(kind) {
     const looks = {
         saving:  ['loader', 'Saving…', 'text-slate-500', 'Saving your changes'],
         saved:   ['check-circle', 'Saved', 'text-emerald-600', 'All changes saved'],
-        offline: ['cloud-off', 'Offline: kept on this device', 'text-amber-600', 'You are offline. Changes are kept on this device and sent when you reconnect.']
+        offline: ['cloud-off', 'Offline: kept on this device', 'text-amber-600', 'You are offline. Changes are kept on this device and sent when you reconnect.'],
+        unstored: ['alert-triangle', 'Offline: keep this page open', 'text-red-600', 'You are offline and this device\'s storage is full. Your latest changes are lost if this page is closed before you reconnect.']
     };
+    if (kind === 'offline' && unstoredLists.size) kind = 'unstored';
     const [icon, words, colour, label] = looks[kind] || looks.saved;
     window._saveStatusKind = kind;
     s.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4" aria-hidden="true"></i><span class="hidden sm:inline">${words}</span>`;
@@ -1970,7 +1973,7 @@ function setSaveStatus(kind) {
     // 3m ago") and its words are hidden on phones (25 Dec 2026 review, E5).
     const sr = document.getElementById('save-status-sr');
     if (sr && sr.dataset.kind !== kind) { sr.dataset.kind = kind; sr.textContent = label; }
-    s.classList.remove('opacity-0', 'text-slate-400', 'text-slate-500', 'text-emerald-600', 'text-amber-600');
+    s.classList.remove('opacity-0', 'text-slate-400', 'text-slate-500', 'text-emerald-600', 'text-amber-600', 'text-red-600');
     s.classList.add(colour);
     if (typeof lucide !== 'undefined') lucide.createIcons();
 }
@@ -2061,7 +2064,7 @@ window.addEventListener('beforeunload', (e) => {
     const waiting = !!(_typingEl && _typingEl.isConnected && _typingEl._typedCommitted !== _typingEl.value) || !!_saveDebounceTimer
         || (_savesInFlight > 0 && navigator.onLine !== false);
     flushPendingSave();
-    if (waiting && state.projectData && !state.isReadOnly && !state.isDemoMode && state.currentUser) { e.preventDefault(); e.returnValue = ''; }
+    if ((waiting && state.projectData && !state.isReadOnly && !state.isDemoMode && state.currentUser) || unstoredLists.size) { e.preventDefault(); e.returnValue = ''; }
 });
 
 window.saveChecklist = (key, val) => { 
@@ -2274,6 +2277,7 @@ window.saveData = async function(skipHistory = false) {
     recordHistory();
     markSavePending();
     _savesInFlight++;
+    let outcome = 'failed'; // what the save shortcut reports: 'saved', 'held' (kept on this device) or 'failed'
     
     try {
         const ownerUid = (state.isSupervisorViewing && state.supervisorTargetUid)
@@ -2311,6 +2315,7 @@ window.saveData = async function(skipHistory = false) {
                 changes = changedFieldsForSave(state.projectData);
             }
             const { sets, dels, keys, clean } = changes;
+            dropRevertedLists(heldKey, keys);
             if (sets.length || dels.length) {
                 const body = {};
                 const put = (path, value) => {
@@ -2340,11 +2345,12 @@ window.saveData = async function(skipHistory = false) {
                 const fieldsFor = (extra) => [...writeSets.map(x => x[0]), ...dels, ...extra.map(k => [k])].map(path => new FieldPath(...path));
                 const sendingLists = listKeys.length && navigator.onLine !== false;
                 let merged = null;
+                const sent = {}; // each list exactly as this save sent it
                 if (sendingLists) listSavesRunning++;
                 try {
                     if (sendingLists) {
                         try {
-                            merged = await saveListsMerged(ref, body, listKeys, clean, fieldsFor, { stillOpen, heldKey, baseThen });
+                            merged = await saveListsMerged(ref, body, listKeys, clean, fieldsFor, { stillOpen, heldKey, baseThen, sent });
                         } catch (e) {
                             // The device says it is online but the database cannot
                             // be reached: keep the lists here, as when offline.
@@ -2365,7 +2371,11 @@ window.saveData = async function(skipHistory = false) {
                         dels.forEach(path => { if (path.length === 1) delete state._serverBase[path[0]]; });
                     }
                     if (sendingLists && !listsHeld) clearHeldLists(heldKey);
-                    if (merged && Object.keys(merged).length && stillOpen()) applyMergedLists(merged);
+                    if (merged && Object.keys(merged).length && stillOpen() && applyMergedLists(merged, sent) && listSavesRunning === 1 && !_saveDebounceTimer) {
+                        // Changed again while this save was running, with no
+                        // other save waiting to carry it (an Undo, say).
+                        setTimeout(() => { if (stillOpen()) window.saveData(true); }, 0);
+                    }
                 } finally {
                     if (sendingLists) {
                         listSavesRunning--;
@@ -2377,6 +2387,7 @@ window.saveData = async function(skipHistory = false) {
             }
         }
         
+        outcome = listsHeld ? 'held' : 'saved';
         const s = document.getElementById('save-status');
         if (listsHeld) {
             // Not in the database yet, so never "Saved". If the device thinks it
@@ -2411,6 +2422,7 @@ window.saveData = async function(skipHistory = false) {
     } finally {
         _savesInFlight = Math.max(0, _savesInFlight - 1);
     }
+    return outcome;
 };
 
 // Dedicated save path for a supervisor's SLO 11 sign-off/comments (supervisor.js).
@@ -2634,10 +2646,25 @@ function keepSupervisorFields(from, to) {
 const heldListKey = () => state.currentUser && state.currentProjectId ? `qip_offline_lists_${state.currentUser.uid}_${state.currentProjectId}` : null;
 // Every project of this account with lists still waiting on this device.
 function heldListKeysFor(uid) {
-    try { return Object.keys(localStorage).filter(k => uid && k.startsWith(`qip_offline_lists_${uid}_`)); } catch (e) { return []; }
+    let stored = [];
+    try { stored = Object.keys(localStorage); } catch (e) { /* storage blocked */ }
+    return [...new Set([...stored, ...unstoredLists.keys()])].filter(k => uid && k.startsWith(`qip_offline_lists_${uid}_`));
+}
+// Lists the device had no room to store, one JSON string per project: they last
+// only as long as this page, so the person is told and asked before it closes.
+const unstoredLists = new Map();
+function storeHeldLists(key, stash) {
+    const json = JSON.stringify(stash);
+    try { localStorage.setItem(key, json); unstoredLists.delete(key); }
+    catch (e) {
+        if (!unstoredLists.has(key)) showToast('Your latest changes could not be sent and this device\'s storage is full, so they are only kept while this page stays open. Reconnect before you close it, or save a backup file from Export.', 'error');
+        unstoredLists.set(key, json);
+        if (key === heldListKey()) setSaveStatus('offline'); // says "keep this page open"
+    }
 }
 function heldListsStash(key = heldListKey()) {
     if (!key) return null;
+    if (unstoredLists.has(key)) return JSON.parse(unstoredLists.get(key));
     try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
 }
 function holdListsOffline(key, listKeys, clean, base) {
@@ -2649,10 +2676,22 @@ function holdListsOffline(key, listKeys, clean, base) {
         // first offline edit, so the merge on reconnecting knows what changed.
         if (!(k in stash.base)) stash.base[k] = base && base[k] !== undefined ? JSON.parse(base[k]) : null;
     });
-    try { localStorage.setItem(key, JSON.stringify(stash)); } catch (e) { /* storage full: still held in memory */ }
+    storeHeldLists(key, stash);
     if (key === heldListKey()) state._heldLists = true;
 }
+// Takes out lists that are back to what the database holds (an offline edit
+// taken back by Undo), or they would return the next time the project opens.
+// `changed` names the lists that still differ.
+function dropRevertedLists(key, changed) {
+    const stash = heldListsStash(key);
+    if (!stash || !stash.sections) return;
+    const reverted = Object.keys(stash.sections).filter(k => !changed.includes(k));
+    if (!reverted.length) return;
+    reverted.forEach(k => { delete stash.sections[k]; if (stash.base) delete stash.base[k]; });
+    if (Object.keys(stash.sections).length) storeHeldLists(key, stash); else clearHeldLists(key);
+}
 function clearHeldLists(key) {
+    if (key) unstoredLists.delete(key);
     if (key) { try { localStorage.removeItem(key); } catch (e) { /* ignore */ } }
     if (key === heldListKey()) state._heldLists = false;
 }
@@ -2708,6 +2747,7 @@ async function saveListsMergedNow(ref, body, listKeys, clean, fieldsFor, at) {
         listKeys.forEach(k => {
             const base = bases[k];
             const mine = JSON.parse(JSON.stringify(now[k] !== undefined ? now[k] : clean[k]));
+            at.sent[k] = JSON.parse(JSON.stringify(mine));
             const value = (server[k] === undefined || stableJson(server[k]) === stableJson(base)) ? mine : mergeChanges(base, mine, server[k]).value;
             out[k] = value;
             mergedOut[k] = value;
@@ -2722,17 +2762,27 @@ async function saveListsMergedNow(ref, body, listKeys, clean, fieldsFor, at) {
     });
     return mergedOut;
 }
-function applyMergedLists(merged) {
+// Puts the saved lists on screen. `sent` is what the save sent: anything changed
+// here since then is kept on top (it used to be replaced by the older, saved
+// list, so a point added during a slow save vanished). Returns true if there
+// was such a change.
+function applyMergedLists(merged, sent) {
     const d = state.projectData;
-    if (!d) return;
+    if (!d) return false;
+    const later = Object.keys(sent).filter(k => stableJson(d[k]) !== stableJson(sent[k]));
+    const next = {};
+    Object.entries(merged).forEach(([k, v]) => { next[k] = later.includes(k) ? mergeChanges(sent[k], d[k], v).value : v; });
+    // The flat PDSA list is only a copy of the cycles inside the change ideas.
+    if (next.changeIdeas) next.pdsa = next.changeIdeas.flatMap(i => (i && i.pdsaCycles) || []);
     // Only lists that differ from the screen (another device added to them).
-    const changed = Object.entries(merged).filter(([k, v]) => stableJson(d[k]) !== stableJson(v));
-    if (!changed.length) return;
+    const changed = Object.entries(next).filter(([k, v]) => stableJson(d[k]) !== stableJson(v));
+    if (!changed.length) return later.length > 0;
     changed.forEach(([k, v]) => { d[k] = JSON.parse(JSON.stringify(v)); });
     migrateProjectData(d); // chartData points at the active measure again
     state._historyBase = JSON.stringify(d);
     showToast('Changes made on another device have been added to this project.', 'info');
     if (!isTypingInProject()) setTimeout(rerenderCurrentView, 0); else rerenderWhenIdle = true;
+    return later.length > 0;
 }
 // Back online with lists kept on this device: send them (merged).
 window.addEventListener('online', () => {
@@ -3004,7 +3054,8 @@ if (auth) {
         if (user) {
             // An admin account opens the read-only Admin view unless it has
             // switched to working on its own projects (remembered per device).
-            state.isAdminAccount = !!(user.email && ADMIN_EMAILS.includes(user.email.toLowerCase()));
+            // (As in the database rules, the address must have been confirmed.)
+            state.isAdminAccount = !!(user.email && user.emailVerified && ADMIN_EMAILS.includes(user.email.toLowerCase()));
             state.isMasterAdmin = state.isAdminAccount && safeStorage.get('qip_admin_mode') !== 'own';
             document.getElementById('sidebar-admin-switch')?.classList.toggle('hidden', !state.isAdminAccount || state.isMasterAdmin);
 
@@ -3060,6 +3111,7 @@ if (auth) {
             }
         } else {
             document.getElementById('auth-screen').classList.remove('hidden');
+            clearLeftoverCopy();
             // The installed app's "Demo Mode" shortcut (manifest.json) opens /?demo=true
             if (takeStartupParam('demo') === 'true') {
                 const demoBtn = document.getElementById('demo-auth-btn');
@@ -4201,6 +4253,34 @@ function isTypingInProject() {
     return !!(el && el.closest && el.closest('.view-section') && (el.matches('textarea, select, [contenteditable="true"]') || (el.matches('input') && !['button', 'submit', 'checkbox', 'radio', 'range'].includes(el.type))));
 }
 
+// Sign-out: what this browser remembers about the account (its roles, which
+// projects it had open). Settings that say nothing about anyone, such as which
+// tips have been read, are kept.
+function forgetAccountOnThisDevice() {
+    ['rcem_is_supervisor', 'rcem_is_qip_lead', 'qip_admin_mode'].forEach(k => safeStorage.remove(k));
+    try { Object.keys(localStorage).filter(k => k.startsWith('qip_active_measure_')).forEach(k => localStorage.removeItem(k)); } catch (e) { /* storage blocked */ }
+    try { sessionStorage.removeItem(PLACE_KEY); } catch (e) { /* storage blocked */ }
+}
+// The offline copy could not be removed at sign-out: try again now that the
+// page has reloaded and, if it still cannot be, say so until it is.
+const COPY_LEFT_KEY = 'qip_offline_copy_left';
+async function clearLeftoverCopy() {
+    try { if (!db || !sessionStorage.getItem(COPY_LEFT_KEY)) return; } catch (e) { return; }
+    try {
+        await clearIndexedDbPersistence(db);
+        sessionStorage.removeItem(COPY_LEFT_KEY);
+    } catch (e) {
+        console.warn('[Sign out] offline copy still not cleared:', e);
+        if (document.getElementById('offline-copy-warning')) return;
+        const box = document.createElement('div');
+        box.id = 'offline-copy-warning';
+        box.setAttribute('role', 'alert');
+        box.className = 'bg-amber-50 border border-amber-300 text-amber-900 rounded-lg p-3 mb-4 text-sm';
+        box.textContent = 'You are signed out, but a copy of the projects you opened is still on this computer. Close any other QIP Assist tabs, then reload this page to remove it.';
+        document.getElementById('auth-form')?.before(box);
+    }
+}
+
 function initAuthHandlers() {
     const authForm = document.getElementById('auth-form');
     
@@ -4295,14 +4375,20 @@ function initAuthHandlers() {
                             () => r(true), 'Sign out anyway', 'Changes not saved yet'));
                     }
                 }
+                const uid = state.currentUser?.uid; // gone once signed out
                 if(auth) await signOut(auth);
                 // The offline copy of every project this browser opened, and the
                 // AI key, are removed (25 Dec 2026 review, D6).
                 try { safeStorage.remove('rcem_qip_ai_key'); state.aiKey = null; } catch (e) { /* ignore */ }
-                heldListKeysFor(state.currentUser?.uid).forEach(k => safeStorage.remove(k));
+                heldListKeysFor(uid).forEach(k => clearHeldLists(k));
+                forgetAccountOnThisDevice();
                 if (db) {
                     try { await terminate(db); await clearIndexedDbPersistence(db); }
-                    catch (e) { console.warn('[Sign out] offline copy not cleared (another tab may be open):', e); }
+                    catch (e) {
+                        // Tried again, with a warning, when the page reloads below.
+                        console.warn('[Sign out] offline copy not cleared (another tab may be open):', e);
+                        try { sessionStorage.setItem(COPY_LEFT_KEY, '1'); } catch (err) { /* storage blocked */ }
+                    }
                 }
                 showToast("Signed out successfully", "info");
                 state.currentUser = null;
@@ -4493,8 +4579,21 @@ document.addEventListener('keydown', (e) => {
         e.preventDefault();
         if (!state.projectData || !state.currentProjectId) return;
         if (state.isReadOnly) { showToast("This project is read-only — nothing to save.", "info"); return; }
+        // The box being filled in is part of the project too. Text boxes have
+        // their own way to save mid-typing; others (dates, numbers) save when
+        // they are left, so leave and come back.
+        commitTypingNow();
+        const box = document.activeElement;
+        if (box && box.matches('input[onchange]') && !isTypedSaveField(box)) { box.blur(); if (box.isConnected) box.focus({ preventScroll: true }); }
         clearTimeout(_saveDebounceTimer); _saveDebounceTimer = null;
-        window.saveData().then(() => showToast("Project Saved", "success"));
+        const saving = window.saveData();
+        if (state.isDemoMode) { showToast('Demo: nothing you change here is saved.', 'info'); return; }
+        // Offline the database never answers, so say where things stand now.
+        if (navigator.onLine === false) { if (!unstoredLists.size) showToast('You are offline. Your changes are kept on this device and sent when you reconnect.', 'info'); return; }
+        saving.then(outcome => {
+            if (outcome === 'saved') showToast("Project Saved", "success");
+            else if (outcome === 'held') showToast('The database could not be reached. Your changes are kept on this device and will be sent when it can.', 'info');
+        });
         return;
     }
     // Leave Ctrl+Z / Ctrl+Y to the browser while typing, so they undo text
@@ -4681,25 +4780,50 @@ function refreshRoleNavAfterRegistration(user) {
     checkSupervisorStatus();
 }
 
-async function saveUserProfileToFirestore(uid, email, displayName) {
-    if (!db) return;
+// Returns true once the profile, with the chosen roles, is in the database.
+async function saveUserProfileToFirestore(uid, email, displayName, roles) {
+    if (!db) return false;
+    const profile = {
+        email: email || '',
+        displayName: displayName || '',
+        // arrayUnion: signing up again (e.g. with Google) adds roles, never removes existing ones.
+        roles: arrayUnion(...roles)
+    };
     try {
-        await setDoc(doc(db, 'qipUsers', uid), {
-            email: email || '',
-            displayName: displayName || '',
-            // arrayUnion: signing up again (e.g. with Google) adds roles, never removes existing ones.
-            roles: arrayUnion(..._regSelectedRoles),
-            createdAt: new Date().toISOString()
-        }, { merge: true });
+        // Signing up again keeps the date the profile was first made.
+        const before = await getDoc(doc(db, 'qipUsers', uid));
+        if (!before.exists() || !before.data().createdAt) profile.createdAt = new Date().toISOString();
+        await setDoc(doc(db, 'qipUsers', uid), profile, { merge: true });
     } catch (e) {
         console.warn('[Register] Failed to save user profile to Firestore:', e);
+        return false;
     }
     // Audit trail: log every role claimed at sign-up (esp. supervisor/qip_lead —
     // these are self-service, unverified claims today, so Jake asked for a log
     // he can audit). Best-effort — never blocks account creation.
-    _regSelectedRoles.forEach(role => {
+    roles.forEach(role => {
         logRoleAuditEvent(db, { uid, email, displayName, role, action: 'added', source: 'registration' });
     });
+    return true;
+}
+
+// The sign-in exists by now; the roles are saved separately, so a failure
+// there is reported for what it is and can be tried again.
+async function finishRegistration(user, email, displayName, roles, welcome) {
+    const ok = await saveUserProfileToFirestore(user.uid, email, displayName, roles);
+    const reg = document.getElementById('register-screen');
+    if (reg) reg.classList.add('hidden');
+    if (!ok) {
+        window.showConfirmDialog(
+            'Your account has been created, but the roles you chose could not be saved. Check your connection and try again, or add them later in Settings.',
+            () => finishRegistration(user, email, displayName, roles, 'Your roles have been saved.'),
+            'Try again', 'Roles not saved');
+        return;
+    }
+    // Sign-in has already checked roles, possibly before they were saved — check again.
+    refreshRoleNavAfterRegistration(user);
+    askForRoleDetails(user, roles);
+    showToast(welcome, 'success');
 }
 
 window.submitRegister = async function() {
@@ -4742,14 +4866,8 @@ window.submitRegister = async function() {
         // has to be proved before they open (firestore.rules checks email_verified).
         sendEmailVerification(cred.user).catch(e => console.warn('[Register] verification email:', e));
         if (name) await updateProfile(cred.user, { displayName: name.slice(0, 200) }).catch(e => console.warn('[Register] name:', e));
-        await saveUserProfileToFirestore(cred.user.uid, email, name);
-        // Sign-in has already checked roles, possibly before they were saved — check again.
-        refreshRoleNavAfterRegistration(cred.user);
-        askForRoleDetails(cred.user, roles);
         // onAuthStateChanged will fire and load the app
-        const reg = document.getElementById('register-screen');
-        if (reg) reg.classList.add('hidden');
-        showToast('Account created successfully! Welcome.', 'success');
+        await finishRegistration(cred.user, email, name, roles, 'Account created successfully! Welcome.');
     } catch (error) {
         const details = getAuthErrorDetails(error);
         if (errEl) { errEl.textContent = details.message; errEl.classList.remove('hidden'); }
@@ -4775,12 +4893,7 @@ window.registerWithGoogle = async function() {
         provider.setCustomParameters({ prompt: 'select_account' });
         const roles = [..._regSelectedRoles];
         const cred = await signInWithPopup(auth, provider);
-        await saveUserProfileToFirestore(cred.user.uid, cred.user.email, cred.user.displayName || '');
-        refreshRoleNavAfterRegistration(cred.user);
-        askForRoleDetails(cred.user, roles);
-        const reg = document.getElementById('register-screen');
-        if (reg) reg.classList.add('hidden');
-        showToast('Account created with Google! Welcome.', 'success');
+        await finishRegistration(cred.user, cred.user.email, cred.user.displayName || '', roles, 'Account created with Google! Welcome.');
     } catch (error) {
         if (error.code === 'auth/popup-closed-by-user' || error.code === 'auth/cancelled-popup-request') {
             setButtonLoading(googleBtn, false, null, 'Sign up with Google');

@@ -881,6 +881,7 @@ function baselineSummary(b) {
     const n = `${b.count} point${b.count !== 1 ? 's' : ''}`;
     const end = b.lastDate ? ` (to ${formatUkDate(b.lastDate)})` : '';
     const weak = b.weak ? `; fewer than ${QI.BASELINE_MIN}, so the baseline is weak` : '';
+    if (b.source === 'phase' && b.afterChange) return `${b.count} "${b.phase}" point${b.count !== 1 ? 's' : ''}, all after the first PDSA cycle started (no data from before it)`;
     if (b.source === 'phase') return `${b.count} "${b.phase}" point${b.count !== 1 ? 's' : ''}${end}${b.leftOut ? `; ${b.leftOut} later "${b.phase}" point${b.leftOut !== 1 ? 's' : ''} after the first PDSA cycle left out` : ''}${weak}`;
     if (b.source === 'pre-pdsa') return `${n} before the first PDSA cycle${end}${weak}`;
     if (b.afterChange) return `the first ${n}, all after the first PDSA cycle started (no data from before it)`;
@@ -1038,9 +1039,10 @@ function renderSPCChart(ctx, canvasId) {
     const labels = dates.map(dt => formatUkDate(dt, true));
     const allNonNegative = values.every(v => v >= 0);
     // Freeze the limits on the baseline once it is big enough, so points after
-    // the first change are judged against the process as it was.
+    // the first change are judged against the process as it was. Points that
+    // are all from after the change cannot stand in for it.
     const spcBaseline = chooseBaseline(pts, state.projectData?.pdsa);
-    const frozen = spcBaseline.count >= QI.BASELINE_MIN && spcBaseline.count < pts.length;
+    const frozen = !spcBaseline.afterChange && spcBaseline.count >= QI.BASELINE_MIN && spcBaseline.count < pts.length;
     const spc = spcCalc(values, { floor: allNonNegative ? 0 : null, ceiling: info.isPercent && values.every(v => v <= 100) ? 100 : null, limitFrom: frozen ? spcBaseline.values : null });
     const { mean, ucl, lcl, flags, movingRanges, mrLimit } = spc;
 

@@ -135,6 +135,10 @@ service cloud.firestore {
                 && (after.get('signedOffByApproved', false) == false || isApprovedSupervisor()))
             || (after.get('signedOff', false) == false
                 && after.get('signedOffBy', '') == ''
+                // Withdrawn by the person doing it (or no one named), never
+                // left in the name of the supervisor who gave the sign-off.
+                && after.get('signedOffByUid', '') in ['', request.auth.uid]
+                && after.get('signedOffByEmail', '') in ['', request.auth.token.email]
                 && after.get('signedOffGmc', '') == ''
                 && after.get('signedOffByApproved', false) == false
                 && after.get('signedOffContent', '') == ''));
@@ -228,21 +232,30 @@ service cloud.firestore {
         && optionalString(data, 'createdAt', 40)
         && (!('roles' in data) || (data.roles is list && data.roles.size() <= 10));
     }
+    // The admin and QIP Lead views show this address, so it can only be the
+    // account's own (compared without capitals). One left from before the
+    // person changed their address may stay until their next sign-in.
+    function profileEmailIsOwn() {
+      let email = request.resource.data.get('email', '');
+      return email == ''
+        || email.lower() == request.auth.token.get('email', '').lower()
+        || (resource != null && email == resource.data.get('email', ''));
+    }
     // The only fields the app keeps on a profile.
     function profileFields() {
       return ['email', 'displayName', 'lastLogin', 'createdAt', 'roles', 'howtoDismissed'];
     }
     match /qipUsers/{uid} {
-      // An approved QIP Lead can look up one profile at a time (to show a
-      // trainee's name beside a project they can already see), but cannot
-      // list everyone.
-      allow get: if isOwner(uid) || isMasterAdmin() || isApprovedQIPLead();
+      // An approved QIP Lead with a department can look up one profile at a
+      // time (to show a trainee's name beside a project they can already
+      // see), but cannot list everyone.
+      allow get: if isOwner(uid) || isMasterAdmin() || (isApprovedQIPLead() && leadDepartment() != '');
       allow list: if isMasterAdmin();
-      allow create: if isOwner(uid) && isValidProfile(request.resource.data)
+      allow create: if isOwner(uid) && isValidProfile(request.resource.data) && profileEmailIsOwn()
         && request.resource.data.keys().hasOnly(profileFields());
       // Only the known fields can be added or changed (an older profile may
       // still hold others; those are left as they are).
-      allow update: if isOwner(uid) && isValidProfile(request.resource.data)
+      allow update: if isOwner(uid) && isValidProfile(request.resource.data) && profileEmailIsOwn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(profileFields());
       allow delete: if isOwner(uid);
     }
@@ -414,12 +427,29 @@ service cloud.firestore {
       return myEmail() != ''
         && exists(/databases/$(database)/documents/qipLeadInvites/$(myEmail())/invites/$(string(d.ownerUid) + '_' + string(d.projectId)));
     }
+    // The project is in the caller's department and not hidden from its lead
+    // (the same test as leadSeesInDepartment, for a project named in a log entry).
+    function inLeadDepartment(d) {
+      let path = /databases/$(database)/documents/users/$(d.ownerUid)/projects/$(d.projectId);
+      return isApprovedQIPLead() && leadDepartment() != ''
+        && exists(path)
+        && get(path).data.get('department', '') == leadDepartment()
+        && get(path).data.get('visibility', {}).get('hideFromDeptQIPLead', true) == false;
+    }
+    // Each role named in an entry must be the one the person really holds for
+    // that project. 'share_link' is also open to people with access of their
+    // own: they can open a share address while the link is switched off, and
+    // that view has to be logged too.
     function accessLogBacked(d) {
       return d.ownerUid is string && d.projectId is string
         && (d.action in ['signed_off', 'signoff_revoked']
               ? (d.viaRole == 'supervisor' && supInvitedFor(d))
-              : (isMasterAdmin() || supInvitedFor(d) || leadInvitedFor(d)
-                 || isApprovedQIPLead() || projectSharedByLink(d.ownerUid, d.projectId)));
+              : ((d.viaRole == 'master_admin' && isMasterAdmin())
+                 || (d.viaRole == 'supervisor' && supInvitedFor(d))
+                 || (d.viaRole == 'qip_lead' && (leadInvitedFor(d) || inLeadDepartment(d)))
+                 || (d.viaRole == 'share_link'
+                     && (projectSharedByLink(d.ownerUid, d.projectId) || isMasterAdmin()
+                         || supInvitedFor(d) || leadInvitedFor(d) || inLeadDepartment(d)))));
     }
     match /projectAccessLog/{id} {
       allow create: if request.resource.data.keys().hasOnly(['viewerUid', 'viewerEmail', 'viaRole', 'ownerUid', 'projectId', 'projectTitle', 'action', 'createdAtIso', 'createdAt'])
@@ -437,6 +467,8 @@ service cloud.firestore {
                     || accessLogBacked(request.resource.data)))
             || (!signedIn()
                 && request.resource.data.viewerUid == '(unauthenticated)'
+                // No address: nobody has proved whose it would be.
+                && request.resource.data.get('viewerEmail', '') in ['', '(unauthenticated)']
                 && request.resource.data.viaRole == 'share_link'
                 && request.resource.data.action == 'viewed'
                 && projectSharedByLink(request.resource.data.ownerUid, request.resource.data.projectId)))

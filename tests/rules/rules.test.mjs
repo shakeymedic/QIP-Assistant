@@ -560,3 +560,70 @@ test('audit entries cannot be made up: own email, fixed roles and actions, a rea
   await assertFails(addDoc(collection(stranger(), 'projectAccessLog'), access({ viaRole: 'share_link', action: 'signed_off' })));
   await assertFails(addDoc(collection(stranger(), 'projectAccessLog'), access({ viaRole: 'anything' })));
 });
+
+// ---- 26 Dec 2026 second-opinion review ------------------------------------------------------------
+test('a QIP Lead with no department set cannot look up other people\'s profiles', async () => {
+  await seed('qipUsers/trainee', { email: 'trainee@nhs.net', displayName: 'Dr T' });
+  await seed('deptQIPLeads/lead', { email: 'lead@nhs.net', approvedAt: '2026-10-29' });
+  await assertFails(getDoc(doc(lead(), 'qipUsers/trainee')));
+  await seed('deptQIPLeads/lead', { email: 'lead@nhs.net', approvedAt: '2026-10-29', department: 'qeh', departmentName: 'QEH ED' });
+  await assertSucceeds(getDoc(doc(lead(), 'qipUsers/trainee')));
+});
+
+const logRow = (o) => ({ viewerUid: 'lead', viewerEmail: 'lead@nhs.net', viaRole: 'qip_lead', ownerUid: 'trainee', projectId: 'p1', projectTitle: 'Sepsis QIP', action: 'viewed', createdAtIso: '2026-12-26T10:00:00Z', createdAt: serverTimestamp(), ...o });
+const logAs = (db, o) => addDoc(collection(db, 'projectAccessLog'), logRow(o));
+
+test('a visitor who is not signed in cannot put someone\'s email address in the access log', async () => {
+  await seed(PROJECT, { ...project, sharing: { linkOff: false } });
+  const visit = (viewerEmail) => logAs(nobody(), { viewerUid: '(unauthenticated)', viaRole: 'share_link', viewerEmail });
+  await assertFails(visit('professor@nhs.net'));
+  await assertSucceeds(visit('(unauthenticated)')); // what the app sends
+  await assertSucceeds(visit(''));
+});
+
+test('an access log entry names the way the person really got in', async () => {
+  const asSup = { viewerUid: 'sup', viewerEmail: 'sup@nhs.net' };
+  await seed('supervisorInvites/sup@nhs.net/invites/trainee_p1', invite('sup@nhs.net'));
+  await seed(PROJECT, inDept('qeh'));
+  await assertSucceeds(logAs(sup(), { ...asSup, viaRole: 'supervisor' }));
+  await assertSucceeds(logAs(sup(), { ...asSup, viaRole: 'supervisor', action: 'reviewed' }));
+  for (const viaRole of ['master_admin', 'qip_lead']) await assertFails(logAs(sup(), { ...asSup, viaRole }));
+  // They opened a share address while the link was off: still logged. Nobody else can.
+  await assertSucceeds(logAs(sup(), { ...asSup, viaRole: 'share_link' }));
+  await assertFails(logAs(stranger(), { viewerUid: 'stranger', viewerEmail: 'stranger@nhs.net', viaRole: 'share_link' }));
+  // The administrator, including for a project that is hidden from leads.
+  const asAdmin = { viewerUid: 'admin', viewerEmail: ADMIN, viaRole: 'master_admin' };
+  await assertSucceeds(logAs(admin(), asAdmin));
+  // A lead: their own department's visible projects, or one they were invited to.
+  await seed('deptQIPLeads/lead', { email: 'lead@nhs.net', approvedAt: '2026-10-29', department: 'qeh', departmentName: 'QEH ED' });
+  await assertSucceeds(logAs(lead(), {}));
+  await assertFails(logAs(lead(), { viaRole: 'master_admin' }));
+  await assertFails(logAs(lead(), { projectId: 'made-up' }));
+  await seed(PROJECT, inDept('other'));
+  await assertFails(logAs(lead(), {}));
+  await seed(PROJECT, inDept('qeh', true));
+  await assertFails(logAs(lead(), {}));
+  await assertSucceeds(logAs(admin(), asAdmin));
+  await seed('qipLeadInvites/lead@nhs.net/invites/trainee_p1', invite('lead@nhs.net'));
+  await assertSucceeds(logAs(lead(), {}));
+});
+
+test('withdrawing a sign-off cannot be put in the name of the supervisor who gave it', async () => {
+  await seed(PROJECT, { ...project, assessment: { signedOff: true, signedOffBy: 'Dr S', signedOffByUid: 'sup', signedOffByEmail: 'sup@nhs.net', signedOffDate: '25/12/2026' } });
+  await seed('supervisorInvites/lead@nhs.net/invites/trainee_p1', invite('lead@nhs.net'));
+  const withdraw = (who) => setDoc(doc(lead(), PROJECT), { assessment: { signedOff: false, signedOffBy: '', signedOffDate: '26/12/2026', ...who } }, { merge: true });
+  await assertFails(withdraw({}));
+  await assertFails(withdraw({ signedOffByUid: 'lead' }));
+  await assertSucceeds(withdraw({ signedOffByUid: 'lead', signedOffByEmail: 'lead@nhs.net' }));
+});
+
+test('a profile can only carry the account\'s own email address', async () => {
+  const save = (data) => setDoc(doc(trainee(), 'qipUsers/trainee'), data, { merge: true });
+  await assertFails(save({ email: 'professor@nhs.net' }));
+  await assertSucceeds(save({ email: 'Trainee@NHS.net', displayName: 'Dr T', roles: ['trainee'] })); // typed with capitals
+  await assertFails(save({ email: 'professor@nhs.net' }));
+  // An address changed since the last sign-in does not block other saves.
+  await seed('qipUsers/trainee', { email: 'old.address@nhs.net' });
+  await assertSucceeds(save({ howtoDismissed: true }));
+  await assertSucceeds(save({ email: 'trainee@nhs.net' }));
+});

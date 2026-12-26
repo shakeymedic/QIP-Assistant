@@ -115,6 +115,8 @@ export function refreshEntryForm() {
     if (dateEl && !dateEl.value) dateEl.value = todayLocalIso();
     const phaseEl = document.getElementById('chart-grade');
     if (phaseEl && !phaseEl.value) phaseEl.value = lastUsedPhase();
+    // A paste checked for one measure is checked again for the one now open.
+    if (pastePreview && pastePreview.target !== pasteTarget()) previewPastedData();
     const list = document.getElementById('phase-options');
     if (list) list.innerHTML = knownPhases().map(g => `<option value="${escapeHtml(g)}"></option>`).join('');
     const unitEl = document.getElementById('chart-value-unit');
@@ -172,8 +174,8 @@ export function addDataPoint(confirmed) {
 }
 
 // The phase box keeps the last phase, so a point after the first PDSA cycle
-// can still say "Baseline". It is left out of the baseline median either way;
-// this says so, and offers the next phase name (25 Dec 2026 review, C2).
+// can still say "Baseline". It is left out of the baseline median, unless there
+// is nothing from before the change to use instead; this says so, and offers the next phase name (25 Dec 2026 review, C2).
 function phaseAfterChangeNotice(point) {
     const pdsa = state.projectData?.pdsa || [];
     const first = pdsa.map(p => p && (p.startDate || p.start)).filter(Boolean).sort()[0];
@@ -182,7 +184,10 @@ function phaseAfterChangeNotice(point) {
     if (!earliest || earliest.grade !== point.grade) return;
     const phaseEl = document.getElementById('chart-grade');
     if (phaseEl) phaseEl.value = '';
-    setTimeout(() => showToast(`This point is after your first PDSA cycle started (${formatUkDate(first)}), so it is not counted in the "${point.grade}" baseline. Give later points a new phase, such as "PDSA 1".`, 'info'), 50);
+    const why = earliest.date < first
+        ? `so it is not counted in the "${point.grade}" baseline`
+        : `and there is no data from before it, so your "${point.grade}" points do not show how things were before the change`;
+    setTimeout(() => showToast(`This point is after your first PDSA cycle started (${formatUkDate(first)}), ${why}. Give later points a new phase, such as "PDSA 1".`, 'info'), 50);
 }
 
 export function onEntryKey(e) {
@@ -241,6 +246,12 @@ export function importCSV(input) {
 }
 
 const COLUMN_NAMES = ['Date', 'Value', 'Phase', 'Note'];
+// What the preview was worked out for: the project, the measure and how its
+// values are read.
+function pasteTarget() {
+    const m = window.getActiveMeasure ? window.getActiveMeasure() : null;
+    return JSON.stringify([state.currentProjectId, m && m.id, activeUnit(), activeIsPercent()]);
+}
 
 export function previewPastedData() {
     const box = document.getElementById('paste-data');
@@ -262,7 +273,7 @@ export function previewPastedData() {
     });
     const fresh = newRowsOnly(usable, points());
     const dupes = usable.length - fresh.length;
-    pastePreview = { rows: fresh };
+    pastePreview = { rows: fresh, target: pasteTarget() };
 
     const unit = activeUnit();
     const cols = res.columns || {};
@@ -302,7 +313,10 @@ export function previewPastedData() {
 
 export function submitPastedData() {
     if (!state.projectData || blockedIfReadOnly()) return;
-    if (!pastePreview) previewPastedData();
+    // Worked out afresh, and only added if it is what the person was shown.
+    const shown = pastePreview && JSON.stringify(pastePreview);
+    previewPastedData();
+    if (shown && JSON.stringify(pastePreview) !== shown) { showToast('The preview has been updated for this measure. Check it, then add the points.', 'info'); return; }
     const rows = pastePreview ? pastePreview.rows : [];
     if (!rows.length) { showToast('Nothing to add — check the preview', 'error'); return; }
     const pts = points();
