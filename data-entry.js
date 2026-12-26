@@ -127,6 +127,18 @@ export function refreshEntryForm() {
     }
 }
 
+// Empties every data entry box when a project is left, so nothing half-typed
+// for one project can be added to the next (26 Dec 2026, E01). The next page
+// drawn fills in the date and phase again.
+export function clearEntryForms() {
+    ['chart-date', 'chart-value', 'chart-grade', 'chart-note', 'quick-add-date', 'quick-add-value'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+        flagInvalid(el, false);
+    });
+    clearPastedData();
+}
+
 // ── Single point ─────────────────────────────────────────────────────────────
 
 // Something about a new point that is probably a slip: an exact repeat, a date

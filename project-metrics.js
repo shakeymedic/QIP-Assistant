@@ -216,16 +216,18 @@ export function normaliseDateInput(raw) {
 // 70 (it used to be read as 7, a false dip on the chart).
 export function parseNumericInput(raw, opts = {}) {
     if (raw === null || raw === undefined) return NaN;
+    // Too big to store ("1e309" reads as Infinity) counts as unreadable.
+    const finite = n => Number.isFinite(n) ? n : NaN;
     const s = String(raw).trim().replace(/^"|"$/g, '').replace(/,(?=\d{3}(\D|$))/g, '');
     if (opts.percent) {
         const f = s.match(/^(\d*\.?\d+)\s*\/\s*(\d*\.?\d+)$/);
-        if (f) { const d = parseFloat(f[2]); return d > 0 ? Math.round(1000 * parseFloat(f[1]) / d) / 10 : NaN; }
+        if (f) { const d = parseFloat(f[2]); return d > 0 ? finite(Math.round(1000 * parseFloat(f[1]) / d) / 10) : NaN; }
     }
     // A number optionally followed by a unit ("85%", "12.5s", "7/10"). Anything
     // else after it (e.g. the decimal comma in "1,05") makes it unreadable
     // rather than silently taking the first part.
     const m = s.match(/^([-+]?\d*\.?\d+(?:e[-+]?\d+)?)\s*(%|[a-z]+\.?|\/\s*\d+)?\s*$/i);
-    return m ? parseFloat(m[1]) : NaN;
+    return m ? finite(parseFloat(m[1])) : NaN;
 }
 
 // Splits one CSV/TSV line, honouring quoted fields ("a, b" stays one cell).
@@ -278,17 +280,24 @@ export function parseTabularData(text, opts = {}) {
     const table = lines.map(l => splitDelimitedLine(l, delim));
 
     const head = table[0].map(h => h.toLowerCase());
-    const looksLikeHeader = normaliseDateInput(table[0][0]) === null && isNaN(parseNumericInput(table[0][1]));
-    const find = (re) => head.findIndex(h => re.test(h));
+    // An impossible date (31/02/2026) is a row to report, not a heading.
+    const looksLikeHeader = normaliseDateInput(table[0][0]) === null && isNaN(parseNumericInput(table[0][1])) && !/^\d{1,4}[/.-]\d{1,2}[/.-]\d/.test(table[0][0]);
+    const find = (re, skip) => head.findIndex((h, i) => re.test(h) && !(skip && skip(h, i)));
     let cols = { date: 0, value: 1, grade: 2, note: 3 };
     let nameIdx = -1; // a column naming the measure, as in the app's own export
     if (looksLikeHeader) {
-        const dateIdx = find(/date|time|day|week|month|arrival/);
+        // A column headed exactly "Date" wins. A length of time, such as
+        // "Time (minutes)", is only the date if there is nothing better.
+        const dateRe = /date|time|day|week|month|arrival/;
+        const lengthRe = /duration|\b(min|minute|sec|second|hr|hour)s?\b/;
+        let dateIdx = find(/^date$/);
+        if (dateIdx < 0) dateIdx = find(dateRe, h => lengthRe.test(h) && !/date/.test(h));
+        if (dateIdx < 0) dateIdx = find(dateRe);
         // A column headed exactly "Value" wins, and a "Measure" column beside
         // it is then the measure's name (it used to be read as the value).
         let valueIdx = find(/^values?$/);
         if (valueIdx >= 0) nameIdx = find(/^measure( name)?$/);
-        else valueIdx = find(/value|result|score|count|%|percent|minutes|seconds|duration|rate|number|measure/);
+        else valueIdx = find(/value|result|score|count|%|percent|minutes|seconds|duration|rate|number|measure/, (h, i) => i === dateIdx);
         const gradeIdx = find(/phase|cycle|grade|stage|context|period|pdsa/);
         const noteIdx = find(/note|comment|context|detail|id|label|description/);
         cols = {
@@ -297,7 +306,10 @@ export function parseTabularData(text, opts = {}) {
             grade: gradeIdx,
             note: noteIdx >= 0 && noteIdx !== gradeIdx ? noteIdx : -1
         };
-        if (cols.grade < 0 && !head.some(h => /note|comment/.test(h)) && table[0].length >= 3) cols.grade = 2;
+        // An unnamed or unknown third column is read as the phase, but not one
+        // that says it is a number of patients, or one already in use.
+        const sizeRe = /\bsize\b|\b(number|no\.?) of\b|\bcount\b|\btotal\b|\bdenominator\b|\bpatients\b|^n$/;
+        if (cols.grade < 0 && !head.some(h => /note|comment/.test(h)) && table[0].length >= 3 && !sizeRe.test(head[2]) && cols.date !== 2 && cols.value !== 2) cols.grade = 2;
     }
     const names = nameIdx < 0 ? [] : [...new Set(table.slice(1).map(cells => cells[nameIdx]).filter(Boolean))];
     if (names.length > 1) {
@@ -308,7 +320,8 @@ export function parseTabularData(text, opts = {}) {
         const lineNo = i + (looksLikeHeader ? 2 : 1);
         const date = normaliseDateInput(cells[cols.date]);
         const value = parseNumericInput(cells[cols.value], opts);
-        if (!date && isNaN(value)) return;
+        if (cells.every(c => !c)) return; // a blank row
+        if (!date && isNaN(value)) { errors.push(`Line ${lineNo}: couldn't read the date "${cells[cols.date] || ''}" or the value "${cells[cols.value] || ''}"`); return; }
         if (!date) { errors.push(`Line ${lineNo}: couldn't read the date "${cells[cols.date] || ''}"`); return; }
         if (isNaN(value)) { errors.push(`Line ${lineNo}: couldn't read the value "${cells[cols.value] || ''}"`); return; }
         rows.push({

@@ -56,7 +56,7 @@ export function renderSurveys() {
                 </h1>
                 <p class="text-slate-500 text-sm mt-1">Questionnaires, staff surveys, qualitative data and the patient and public involvement log.</p>
             </div>
-            <button onclick="window.addSurvey()" class="bg-rcem-purple text-white px-4 py-2 rounded-lg font-bold hover:bg-indigo-700 flex items-center gap-2">
+            <button onclick="window.addSurvey()" class="readonly-hide bg-rcem-purple text-white px-4 py-2 rounded-lg font-bold hover:bg-indigo-700 flex items-center gap-2">
                 <i data-lucide="plus" class="w-4 h-4"></i> New Survey
             </button>
         </header>
@@ -70,7 +70,7 @@ export function renderSurveys() {
                 <i data-lucide="file-spreadsheet" class="w-16 h-16 text-slate-300 mx-auto mb-4"></i>
                 <h3 class="text-lg font-bold text-slate-700 mb-2">No surveys added yet</h3>
                 <p class="text-slate-500 mb-4">You can easily import survey results directly from a Google Sheets CSV.</p>
-                <button onclick="window.addSurvey()" class="bg-rcem-purple text-white px-4 py-2 rounded-lg font-bold hover:bg-indigo-700 inline-flex items-center gap-2">
+                <button onclick="window.addSurvey()" class="readonly-hide bg-rcem-purple text-white px-4 py-2 rounded-lg font-bold hover:bg-indigo-700 inline-flex items-center gap-2">
                     <i data-lucide="plus" class="w-4 h-4"></i> Create First Survey
                 </button>
             </div>
@@ -129,6 +129,7 @@ export function renderSurveys() {
 }
 
 export function addSurvey() {
+    if (!state.projectData || state.isReadOnly) return;
     if (!state.projectData.surveys) state.projectData.surveys = [];
     state.projectData.surveys.unshift({
         id: 'surv_' + Date.now().toString(36),
@@ -200,7 +201,12 @@ export function importSurveyCSV(input, id) {
             questions.forEach((q, idx) => {
                 responseObj[q] = row[idx] || '';
             });
-            responses.push(responseObj);
+            if (Object.values(responseObj).some(Boolean)) responses.push(responseObj);
+        }
+        // Only blank rows: keep the answers already there (26 Dec 2026, E02).
+        if (!responses.length) {
+            showToast('CSV must contain a header row and at least one data row', 'error');
+            return;
         }
 
         const s = state.projectData.surveys.find(x => x.id === id);
@@ -224,7 +230,7 @@ function parseCSV(str) {
     let row = [];
     for (let i = 0; i < str.length; i++) {
         c = str[i];
-        if (c === '"' && str[i+1] === '"') { col += '"'; i++; } 
+        if (c === '"' && quote && str[i+1] === '"') { col += '"'; i++; } 
         else if (c === '"') { quote = !quote; } 
         else if (c === ',' && !quote) { row.push(col.trim()); col = ''; } 
         else if (c === '\n' && !quote) { row.push(col.trim()); arr.push(row); row = []; col = ''; } 
