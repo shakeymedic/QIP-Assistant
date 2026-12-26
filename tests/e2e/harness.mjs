@@ -27,6 +27,10 @@ window.__db = db;
 `;
 const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
 
+// The security headers the live site sends (netlify.toml), so a header that
+// breaks the app breaks these tests first.
+const HEADERS = Object.fromEntries([...fs.readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8').matchAll(/^ {4}([A-Z][A-Za-z-]+) = "(.*)"$/gm)].map(m => [m[1], m[2]]));
+
 let server, browser;
 export let BASE = '';
 // One per test file, so files can run side by side without sharing accounts.
@@ -77,7 +81,7 @@ export async function start() {
         const rel = decodeURIComponent(new URL(req.url, BASE).pathname).replace(/^\/+/, '') || 'index.html';
         const file = path.join(ROOT, rel);
         if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
-        res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+        res.writeHead(200, { ...HEADERS, 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
         fs.createReadStream(file).pipe(res);
     });
     await new Promise(r => server.listen(0, '127.0.0.1', r)); // any free port

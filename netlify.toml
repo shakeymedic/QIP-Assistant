@@ -10,7 +10,7 @@
 [build.environment]
   SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "AIzaSyBdu73Xb8xf4tJU4RLhJ82ANhLMI9eu0gI"
 
-# Two low-risk security headers for every file: browsers must not guess a
+# Low-risk security headers for every file: browsers must not guess a
 # file's type, and links to other sites only ever pass on the site's address,
 # never the page address (a share link's address identifies the project).
 [[headers]]
@@ -20,7 +20,14 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     # Only QIP Assist itself and emevidence.org (whose tool viewer shows the
     # app in a frame) may embed it. Any other site trying to frame it is blocked.
-    Content-Security-Policy = "frame-ancestors 'self' https://emevidence.org https://www.emevidence.org"
+    # It also has no plug-ins, no <base> address and no form that posts to
+    # another site, so none can be slipped in. (Which scripts may run is not
+    # limited yet: that needs a check of Google sign-in on the live site.)
+    Content-Security-Policy = "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self' https://emevidence.org https://www.emevidence.org"
+    # Browsers that have been here once always come back over HTTPS.
+    Strict-Transport-Security = "max-age=31536000"
+    # The app never uses these, so nothing running in it may ask for them.
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
 
 # Development files that the app never loads are not served to the public.
 # They hold no secrets (the database rules are enforced by Firebase, not by

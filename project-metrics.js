@@ -130,12 +130,15 @@ export function chooseBaseline(points, pdsa) {
         // A baseline is what came before the first change. The phase box
         // carries the last phase forward, so points after the first PDSA cycle
         // can still say "Baseline"; they are left out (25 Dec 2026 review, C2).
-        let leftOut = 0;
+        let leftOut = 0, afterChange = false;
         if (firstStart) {
             const pre = list.filter(({ p }) => String(p.date) < firstStart);
+            // None at all: the label cannot make these a "before" (26 Dec 2026
+            // review, F06). They are still used, and said to be from after it.
+            afterChange = !pre.length;
             if (pre.length && pre.length < list.length) { leftOut = list.length - pre.length; list = pre; }
         }
-        return pack(list, { source: 'phase', phase: first, leftOut, weak: list.length < QI.BASELINE_MIN });
+        return pack(list, { source: 'phase', phase: first, leftOut, afterChange, weak: afterChange || list.length < QI.BASELINE_MIN });
     }
 
     if (firstStart) {
@@ -240,23 +243,52 @@ export function splitDelimitedLine(line, delim) {
     return out.map(c => c.trim());
 }
 
+// Splits text into its rows. A line break inside a quoted cell (a note typed
+// over two lines) belongs to the cell. Quotes only count at the start of a
+// cell, so an inch mark is just a character, and if one is never closed the
+// text is split at every line break instead of losing the rows after it.
+function splitRecords(text, delim) {
+    const out = [];
+    let cur = '', quoted = false, cellStart = true;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (quoted) {
+            cur += ch;
+            if (ch === '"') { if (text[i + 1] === '"') cur += text[++i]; else quoted = false; }
+        } else if (ch === '\n') { out.push(cur); cur = ''; cellStart = true; }
+        else {
+            cur += ch;
+            if (ch === '"' && cellStart) quoted = true;
+            if (ch === delim) cellStart = true; else if (ch !== ' ') cellStart = false;
+        }
+    }
+    out.push(cur);
+    return quoted ? text.split('\n') : out;
+}
+
 // Turns pasted spreadsheet text or a CSV file into data points. Detects the
 // delimiter (tab/comma/semicolon), an optional header row, and which columns
 // hold the date, value, phase and note. Returns { rows, errors, columns }.
 export function parseTabularData(text, opts = {}) {
-    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').filter(l => l.trim() !== '');
-    if (!lines.length) return { rows: [], errors: [], columns: null };
-    const first = lines[0];
+    const clean = String(text || '').replace(/\r\n?/g, '\n').replace(/^\s*\n/, '');
+    if (!clean.trim()) return { rows: [], errors: [], columns: null };
+    const first = clean.split('\n')[0];
     const delim = first.includes('\t') ? '\t' : (first.split(';').length > first.split(',').length ? ';' : ',');
+    const lines = splitRecords(clean, delim).filter(l => l.trim() !== '');
     const table = lines.map(l => splitDelimitedLine(l, delim));
 
     const head = table[0].map(h => h.toLowerCase());
     const looksLikeHeader = normaliseDateInput(table[0][0]) === null && isNaN(parseNumericInput(table[0][1]));
     const find = (re) => head.findIndex(h => re.test(h));
     let cols = { date: 0, value: 1, grade: 2, note: 3 };
+    let nameIdx = -1; // a column naming the measure, as in the app's own export
     if (looksLikeHeader) {
         const dateIdx = find(/date|time|day|week|month|arrival/);
-        const valueIdx = find(/value|result|score|count|%|percent|minutes|seconds|duration|rate|number|measure/);
+        // A column headed exactly "Value" wins, and a "Measure" column beside
+        // it is then the measure's name (it used to be read as the value).
+        let valueIdx = find(/^values?$/);
+        if (valueIdx >= 0) nameIdx = find(/^measure( name)?$/);
+        else valueIdx = find(/value|result|score|count|%|percent|minutes|seconds|duration|rate|number|measure/);
         const gradeIdx = find(/phase|cycle|grade|stage|context|period|pdsa/);
         const noteIdx = find(/note|comment|context|detail|id|label|description/);
         cols = {
@@ -266,6 +298,10 @@ export function parseTabularData(text, opts = {}) {
             note: noteIdx >= 0 && noteIdx !== gradeIdx ? noteIdx : -1
         };
         if (cols.grade < 0 && !head.some(h => /note|comment/.test(h)) && table[0].length >= 3) cols.grade = 2;
+    }
+    const names = nameIdx < 0 ? [] : [...new Set(table.slice(1).map(cells => cells[nameIdx]).filter(Boolean))];
+    if (names.length > 1) {
+        return { rows: [], errors: [`This file holds ${names.length} measures (${names.join(', ')}). Keep only the rows for one of them, open that measure here, then import again.`], columns: cols, hasHeader: true, delimiter: delim };
     }
     const rows = [], errors = [];
     table.slice(looksLikeHeader ? 1 : 0).forEach((cells, i) => {

@@ -87,7 +87,10 @@ async function runDeletion() {
     try {
         const { terminate, clearIndexedDbPersistence } = await import("https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js");
         await terminate(db); await clearIndexedDbPersistence(db);
-    } catch (e) { /* another tab may be open */ }
+    } catch (e) {
+        // Another tab may be open: tried again, with a warning, after the reload (app.js clearLeftoverCopy).
+        try { sessionStorage.setItem('qip_offline_copy_left', '1'); } catch (err) { /* storage blocked */ }
+    }
     state.currentUser = null; state.currentProjectId = null; state.projectData = null;
     showToast('Your account has been deleted.', 'success');
     setTimeout(() => window.location.reload(), 1500);
