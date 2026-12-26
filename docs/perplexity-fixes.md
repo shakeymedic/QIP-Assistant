@@ -1,12 +1,12 @@
 # Fixes for the Perplexity review findings
 
-Date: 26 December 2026. Starting point: `cd75c97` (app code as reviewed at `025585d`). Nothing has been committed, published or deployed.
+Date: 26 December 2026. Starting point: `cd75c97` (app code as reviewed at `025585d`). This session did not commit, publish or deploy anything. While the final tests ran, the Claude session that owns this branch committed the fixes locally as `257c211`; the test results in this report were added after that commit.
 
 Sources: `perplexity-review-astra.md` (13 functional findings, F01 to F13) and `perplexity-security-neon.md` (11 security findings, written here as Sec F1 to Sec F11).
 
 ## Two things to know first
 
-1. **The database rules must be published separately.** `firestore.rules` has changed (Sec F1, F2, F6, F8). Merging or deploying the site does not publish it. Paste the whole file into Firebase console, Firestore Database, Rules, then Publish. Until then those four fixes are not live. The order does not matter: the original app also ran against the new rules in the browser tests without being refused.
+1. **The database rules must be published separately.** `firestore.rules` has changed (Sec F1, F2, F6, F8). Merging or deploying the site does not publish it. Paste the whole file into Firebase console, Firestore Database, Rules, then Publish. Until then those four fixes are not live. It is safe to publish the rules first: all 37 existing browser tests passed with the original app on the new rules. The new app on the old rules was not tested.
 2. **No clinical content was changed.** One statistical display did change (F06): see "Please check" below.
 
 ## Summary
@@ -83,7 +83,12 @@ These were not in the reports.
 
 ## Test and build results
 
-TEST_RESULTS
+| Suite | Before | After |
+|---|---|---|
+| Unit tests | 39 of 39 passed | 52 of 52 passed |
+| Database rules (emulator) | 39 of 39 passed | 44 of 44 passed |
+| Browser tests (emulator) | 37 of 37 passed | 51 of 51 passed |
+| Smoke check | 0 failures, 3 warnings | 0 failures, the same 3 warnings |
 
 - **Fails before, passes after:** the final new tests were also run on the original code. All 14 browser tests and 10 unit tests failed there, as did all 5 rules tests against the original rules. The other 3 new unit tests guard behaviour that already worked.
 - **Build:** the site has no build step; Netlify publishes the files as they are. The Android app was not built, as nothing in `android/` changed.
