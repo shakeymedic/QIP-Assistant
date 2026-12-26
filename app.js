@@ -34,7 +34,7 @@ import "./account-deletion.js"; // "Delete my account" in Settings
 import { showPageBanner } from "./page-banners.js";
 import "./raci.js"; // RACI chart on Team & Leadership
 import "./step-helpers.js"; // one-tap starters: timeline draft, survey templates, team roles, stakeholders, actions
-import { impossibleValueMessage, unusualPointMessage, readMeasureValue } from "./data-entry.js";
+import { impossibleValueMessage, unusualPointMessage, readMeasureValue, clearEntryForms } from "./data-entry.js";
 import { SUPERVISOR_INVITES, LEAD_INVITES, readInvites, writeInvite, deleteInvite, stillListed, syncProjectInvites } from "./invites.js";
 
 import { renderSurveys, addSurvey, deleteSurvey, importSurveyCSV, updateSurveySummary, updateSurveyTitle, aiAnalyseSurvey } from "./surveys.js";
@@ -317,6 +317,7 @@ function leaveProjectContext() {
     if (window.unsubscribeProject) { window.unsubscribeProject(); window.unsubscribeProject = null; }
     state.currentProjectId = null;
     state.projectData = null;
+    clearEntryForms();
     state.isReadOnly = false;
     state.isLeadViewing = false;
     state.isSupervisorViewing = false;

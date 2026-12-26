@@ -1,0 +1,3153 @@
+[
+  {
+    "name": "1280-1-account",
+    "steps": [
+      [
+        "empty and malformed login rejected",
+        true
+      ],
+      [
+        "first login",
+        true
+      ],
+      [
+        "spaces rejected",
+        true
+      ],
+      [
+        "offline creation kept title",
+        "Project A & B: 50% \"test\""
+      ],
+      [
+        "wizard",
+        true
+      ],
+      [
+        "saved aim",
+        "Aim A: 80% by June"
+      ],
+      [
+        "saved wizard problem",
+        true
+      ],
+      [
+        "reload aim",
+        "Aim A: 80% by June"
+      ],
+      [
+        "offline add",
+        "Added 42 on 26 Dec 2026"
+      ],
+      [
+        "reconnected points",
+        [
+          42
+        ]
+      ],
+      [
+        "cancel repeat",
+        true
+      ],
+      [
+        "B draft",
+        [
+          "57",
+          "A phase",
+          "Project A only"
+        ]
+      ],
+      [
+        "submitted on B",
+        "Added 57 on 26 Dec 2026 — 1 point"
+      ],
+      [
+        "A note in B CSV",
+        true
+      ],
+      [
+        "B in emulator",
+        [
+          "Project B",
+          [
+            [
+              57,
+              "A phase",
+              "Project A only"
+            ]
+          ]
+        ]
+      ],
+      [
+        "A still separate",
+        [
+          42
+        ]
+      ],
+      [
+        "wizard problem retained",
+        true
+      ],
+      [
+        "backup matches B",
+        true
+      ],
+      [
+        "sign out",
+        true
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": [
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "spaces rejected",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "spaces rejected",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "wizard",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "wizard",
+        "HTTP 400",
+        "127.0.0.1:8080/documents:commit"
+      ],
+      [
+        "wizard",
+        "console",
+        "Failed to load resource: the server responded with a status of 400 (Bad Request)"
+      ],
+      [
+        "wizard",
+        "emulator commit",
+        "FAILED_PRECONDITION"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "offline add",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "offline add",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "offline add",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "offline add",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "cancel repeat",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "submitted on B",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "backup matches B",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "backup matches B",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ]
+    ]
+  },
+  {
+    "name": "1280-1-forms",
+    "steps": [
+      [
+        "missing name",
+        "Name is required"
+      ],
+      [
+        "team member",
+        true
+      ],
+      [
+        "reversed dates",
+        "The end date is before the start date"
+      ],
+      [
+        "task added",
+        true
+      ],
+      [
+        "empty idea",
+        "Please enter a change idea title"
+      ],
+      [
+        "new idea index",
+        4
+      ],
+      [
+        "new cycle",
+        "PDSA cycle added"
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "1280-1-numbers",
+    "steps": [
+      [
+        "initial unit",
+        "%"
+      ],
+      [
+        "value ",
+        "Please enter a number for the value"
+      ],
+      [
+        "value 1,05",
+        "Please enter a number for the value"
+      ],
+      [
+        "value 7/10",
+        "Added 70% on 26 Dec 2026 — 50 points"
+      ],
+      [
+        "value 1e309",
+        "This measure is a percentage, so the value must be between 0 and 100."
+      ],
+      [
+        "preview invalid",
+        "Nothing new to add yet\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\n2 rows couldn't be read and will be left out:\n\nLine 2: couldn't read the date \"31/02/2026\"\nLine 3: couldn't read the value \"good\""
+      ],
+      [
+        "preview mixed",
+        "Ready to add 2 points (1 Apr 2026 – 3 Apr 2026)\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n1 Apr 2026\t12%\t—\t\n3 Apr 2026\t13%\t—\t"
+      ],
+      [
+        "preview phase",
+        "Ready to add 1 point (2 Apr 2026 – 2 Apr 2026)\n\nReading Date = column 1, Value = column 2, Phase = column 3 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n2 Apr 2026\t45%\t250\t"
+      ],
+      [
+        "preview time",
+        "Nothing new to add yet\n\nReading Date = column 1, Value = column 1 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\n1 row couldn't be read and will be left out:\n\nLine 2: couldn't read the date \"45\""
+      ],
+      [
+        "preview same",
+        "Ready to add 2 points (2 Apr 2026 – 2 Apr 2026)\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n2 Apr 2026\t46%\t—\t\n2 Apr 2026\t46%\t—\t"
+      ],
+      [
+        "preview negative",
+        "Nothing new to add yet\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\n1 row couldn't be read and will be left out:\n\n2 Apr 2026: -4 is outside 0–100 for a percentage"
+      ],
+      [
+        "valid import",
+        "Added 1 point"
+      ],
+      [
+        "duplicate import disabled",
+        true
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "1280-1-odd",
+    "steps": [
+      [
+        "non-percentage unit",
+        "minutes"
+      ],
+      [
+        "overflow result",
+        "Added Infinity minutes on 10 Jun 2026 — 50 points"
+      ],
+      [
+        "non-finite CSV",
+        true
+      ],
+      [
+        "same point in JSON",
+        "null"
+      ],
+      [
+        "overflow preview",
+        "Ready to add 1 point (5 May 2026 – 5 May 2026)\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n5 May 2026\tInfinity minutes\t—\t"
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "1280-1-roles",
+    "steps": [
+      [
+        "supervisor projects",
+        3
+      ],
+      [
+        "supervisor aim editable",
+        false
+      ],
+      [
+        "supervisor survey action",
+        [
+          0,
+          0,
+          "You're viewing this project read-only — changes aren't saved.\nNew survey added"
+        ]
+      ],
+      [
+        "supervisor return",
+        "view-projects"
+      ],
+      [
+        "lead projects",
+        3
+      ],
+      [
+        "lead aim editable",
+        false
+      ],
+      [
+        "lead survey action",
+        [
+          1,
+          1,
+          "New survey added"
+        ]
+      ],
+      [
+        "lead return",
+        "view-projects"
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "1280-1-survey",
+    "steps": [
+      [
+        "valid survey in emulator",
+        [
+          {
+            "Question": "Yes",
+            "Comment": "Example, one"
+          },
+          {
+            "Question": "No",
+            "Comment": "Example"
+          }
+        ]
+      ],
+      [
+        "blank upload",
+        [
+          "Imported 3 responses",
+          [
+            {
+              "Question": "",
+              "Comment": ""
+            },
+            {
+              "Question": "",
+              "Comment": ""
+            },
+            {
+              "Question": "",
+              "Comment": ""
+            }
+          ]
+        ]
+      ],
+      [
+        "survey after reload",
+        [
+          {
+            "Question": "",
+            "Comment": ""
+          },
+          {
+            "Question": "",
+            "Comment": ""
+          },
+          {
+            "Question": "",
+            "Comment": ""
+          }
+        ]
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": [
+      [
+        "start",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "start",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "start",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "valid survey in emulator",
+        "emulator commit",
+        "OK"
+      ]
+    ]
+  },
+  {
+    "name": "1280-1-tour",
+    "steps": [
+      [
+        "worked example",
+        true
+      ],
+      [
+        "dashboard",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "full",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "checklist",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "charter",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "team",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "stakeholders",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "tools",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "diagram fishbone",
+        true
+      ],
+      [
+        "diagram process",
+        true
+      ],
+      [
+        "diagram fivewhys",
+        true
+      ],
+      [
+        "diagram driver",
+        true
+      ],
+      [
+        "surveys",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "data",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "pdsa",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "results",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "gantt",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "action-plan",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "green",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "supervisor",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "publish",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "publication report",
+        true
+      ],
+      [
+        "publication abstract",
+        true
+      ],
+      [
+        "intro",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "learn",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "aireview",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "Back to AI review",
+        true
+      ],
+      [
+        "Back from Settings",
+        "view-aireview"
+      ],
+      [
+        "history",
+        true
+      ],
+      [
+        "EM QIAT",
+        true
+      ],
+      [
+        "chart spc",
+        true
+      ],
+      [
+        "chart histogram",
+        true
+      ],
+      [
+        "chart pareto",
+        true
+      ],
+      [
+        "chart beforeafter",
+        true
+      ],
+      [
+        "chart run",
+        true
+      ],
+      [
+        "chart PNG",
+        [
+          2400,
+          1350
+        ]
+      ],
+      [
+        "CSV lines",
+        133
+      ],
+      [
+        "A3 print pages",
+        1
+      ],
+      [
+        "presentation",
+        [
+          "PK",
+          2818562
+        ]
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "1280-2-account",
+    "steps": [
+      [
+        "empty and malformed login rejected",
+        true
+      ],
+      [
+        "first login",
+        true
+      ],
+      [
+        "spaces rejected",
+        true
+      ],
+      [
+        "offline creation kept title",
+        "Project A & B: 50% \"test\""
+      ],
+      [
+        "wizard",
+        true
+      ],
+      [
+        "saved aim",
+        "Aim A: 80% by June"
+      ],
+      [
+        "saved wizard problem",
+        true
+      ],
+      [
+        "reload aim",
+        "Aim A: 80% by June"
+      ],
+      [
+        "offline add",
+        "Added 42 on 26 Dec 2026"
+      ],
+      [
+        "reconnected points",
+        [
+          42
+        ]
+      ],
+      [
+        "cancel repeat",
+        true
+      ],
+      [
+        "B draft",
+        [
+          "57",
+          "A phase",
+          "Project A only"
+        ]
+      ],
+      [
+        "submitted on B",
+        "Added 57 on 26 Dec 2026 — 1 point"
+      ],
+      [
+        "A note in B CSV",
+        true
+      ],
+      [
+        "B in emulator",
+        [
+          "Project B",
+          [
+            [
+              57,
+              "A phase",
+              "Project A only"
+            ]
+          ]
+        ]
+      ],
+      [
+        "A still separate",
+        [
+          42
+        ]
+      ],
+      [
+        "wizard problem retained",
+        true
+      ],
+      [
+        "backup matches B",
+        true
+      ],
+      [
+        "sign out",
+        true
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": [
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "spaces rejected",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "spaces rejected",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "wizard",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "offline add",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "offline add",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "offline add",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "offline add",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "offline add",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "offline add",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "cancel repeat",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "submitted on B",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "backup matches B",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "backup matches B",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ]
+    ]
+  },
+  {
+    "name": "1280-2-forms",
+    "steps": [
+      [
+        "missing name",
+        "Name is required"
+      ],
+      [
+        "team member",
+        true
+      ],
+      [
+        "reversed dates",
+        "The end date is before the start date"
+      ],
+      [
+        "task added",
+        true
+      ],
+      [
+        "empty idea",
+        "Please enter a change idea title"
+      ],
+      [
+        "new idea index",
+        4
+      ],
+      [
+        "new cycle",
+        "PDSA cycle added"
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "1280-2-numbers",
+    "steps": [
+      [
+        "initial unit",
+        "%"
+      ],
+      [
+        "value ",
+        "Please enter a number for the value"
+      ],
+      [
+        "value 1,05",
+        "Please enter a number for the value"
+      ],
+      [
+        "value 7/10",
+        "Added 70% on 26 Dec 2026 — 50 points"
+      ],
+      [
+        "value 1e309",
+        "This measure is a percentage, so the value must be between 0 and 100."
+      ],
+      [
+        "preview invalid",
+        "Nothing new to add yet\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\n2 rows couldn't be read and will be left out:\n\nLine 2: couldn't read the date \"31/02/2026\"\nLine 3: couldn't read the value \"good\""
+      ],
+      [
+        "preview mixed",
+        "Ready to add 2 points (1 Apr 2026 – 3 Apr 2026)\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n1 Apr 2026\t12%\t—\t\n3 Apr 2026\t13%\t—\t"
+      ],
+      [
+        "preview phase",
+        "Ready to add 1 point (2 Apr 2026 – 2 Apr 2026)\n\nReading Date = column 1, Value = column 2, Phase = column 3 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n2 Apr 2026\t45%\t250\t"
+      ],
+      [
+        "preview time",
+        "Nothing new to add yet\n\nReading Date = column 1, Value = column 1 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\n1 row couldn't be read and will be left out:\n\nLine 2: couldn't read the date \"45\""
+      ],
+      [
+        "preview same",
+        "Ready to add 2 points (2 Apr 2026 – 2 Apr 2026)\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n2 Apr 2026\t46%\t—\t\n2 Apr 2026\t46%\t—\t"
+      ],
+      [
+        "preview negative",
+        "Nothing new to add yet\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\n1 row couldn't be read and will be left out:\n\n2 Apr 2026: -4 is outside 0–100 for a percentage"
+      ],
+      [
+        "valid import",
+        "Added 1 point"
+      ],
+      [
+        "duplicate import disabled",
+        true
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "1280-2-odd",
+    "steps": [
+      [
+        "non-percentage unit",
+        "minutes"
+      ],
+      [
+        "overflow result",
+        "Added Infinity minutes on 10 Jun 2026 — 50 points"
+      ],
+      [
+        "non-finite CSV",
+        true
+      ],
+      [
+        "same point in JSON",
+        "null"
+      ],
+      [
+        "overflow preview",
+        "Ready to add 1 point (5 May 2026 – 5 May 2026)\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n5 May 2026\tInfinity minutes\t—\t"
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "1280-2-roles",
+    "steps": [
+      [
+        "supervisor projects",
+        3
+      ],
+      [
+        "supervisor aim editable",
+        false
+      ],
+      [
+        "supervisor survey action",
+        [
+          0,
+          0,
+          "You're viewing this project read-only — changes aren't saved.\nNew survey added"
+        ]
+      ],
+      [
+        "supervisor return",
+        "view-projects"
+      ],
+      [
+        "lead projects",
+        3
+      ],
+      [
+        "lead aim editable",
+        false
+      ],
+      [
+        "lead survey action",
+        [
+          1,
+          1,
+          "New survey added"
+        ]
+      ],
+      [
+        "lead return",
+        "view-projects"
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "1280-2-survey",
+    "steps": [
+      [
+        "valid survey in emulator",
+        [
+          {
+            "Question": "Yes",
+            "Comment": "Example, one"
+          },
+          {
+            "Question": "No",
+            "Comment": "Example"
+          }
+        ]
+      ],
+      [
+        "blank upload",
+        [
+          "Imported 3 responses",
+          [
+            {
+              "Question": "",
+              "Comment": ""
+            },
+            {
+              "Question": "",
+              "Comment": ""
+            },
+            {
+              "Question": "",
+              "Comment": ""
+            }
+          ]
+        ]
+      ],
+      [
+        "survey after reload",
+        [
+          {
+            "Question": "",
+            "Comment": ""
+          },
+          {
+            "Question": "",
+            "Comment": ""
+          },
+          {
+            "Question": "",
+            "Comment": ""
+          }
+        ]
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": [
+      [
+        "start",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "start",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "start",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "valid survey in emulator",
+        "emulator commit",
+        "OK"
+      ]
+    ]
+  },
+  {
+    "name": "1280-2-tour",
+    "steps": [
+      [
+        "worked example",
+        true
+      ],
+      [
+        "dashboard",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "full",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "checklist",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "charter",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "team",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "stakeholders",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "tools",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "diagram fishbone",
+        true
+      ],
+      [
+        "diagram process",
+        true
+      ],
+      [
+        "diagram fivewhys",
+        true
+      ],
+      [
+        "diagram driver",
+        true
+      ],
+      [
+        "surveys",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "data",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "pdsa",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "results",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "gantt",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "action-plan",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "green",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "supervisor",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "publish",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "publication report",
+        true
+      ],
+      [
+        "publication abstract",
+        true
+      ],
+      [
+        "intro",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "learn",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "aireview",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "Back to AI review",
+        true
+      ],
+      [
+        "Back from Settings",
+        "view-aireview"
+      ],
+      [
+        "history",
+        true
+      ],
+      [
+        "EM QIAT",
+        true
+      ],
+      [
+        "chart spc",
+        true
+      ],
+      [
+        "chart histogram",
+        true
+      ],
+      [
+        "chart pareto",
+        true
+      ],
+      [
+        "chart beforeafter",
+        true
+      ],
+      [
+        "chart run",
+        true
+      ],
+      [
+        "chart PNG",
+        [
+          2400,
+          1350
+        ]
+      ],
+      [
+        "CSV lines",
+        133
+      ],
+      [
+        "A3 print pages",
+        1
+      ],
+      [
+        "presentation",
+        [
+          "PK",
+          2818562
+        ]
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "390-1-account",
+    "steps": [
+      [
+        "empty and malformed login rejected",
+        true
+      ],
+      [
+        "first login",
+        true
+      ],
+      [
+        "spaces rejected",
+        true
+      ],
+      [
+        "offline creation kept title",
+        "Project A & B: 50% \"test\""
+      ],
+      [
+        "wizard",
+        true
+      ],
+      [
+        "saved aim",
+        "Aim A: 80% by June"
+      ],
+      [
+        "saved wizard problem",
+        true
+      ],
+      [
+        "reload aim",
+        "Aim A: 80% by June"
+      ],
+      [
+        "offline add",
+        "Added 42 on 26 Dec 2026"
+      ],
+      [
+        "reconnected points",
+        [
+          42
+        ]
+      ],
+      [
+        "cancel repeat",
+        true
+      ],
+      [
+        "B draft",
+        [
+          "57",
+          "A phase",
+          "Project A only"
+        ]
+      ],
+      [
+        "submitted on B",
+        "Added 57 on 26 Dec 2026 — 1 point"
+      ],
+      [
+        "A note in B CSV",
+        true
+      ],
+      [
+        "B in emulator",
+        [
+          "Project B",
+          [
+            [
+              57,
+              "A phase",
+              "Project A only"
+            ]
+          ]
+        ]
+      ],
+      [
+        "A still separate",
+        [
+          42
+        ]
+      ],
+      [
+        "wizard problem retained",
+        true
+      ],
+      [
+        "backup matches B",
+        true
+      ],
+      [
+        "sign out",
+        true
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": [
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "spaces rejected",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "spaces rejected",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "wizard",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "wizard",
+        "HTTP 400",
+        "127.0.0.1:8080/documents:commit"
+      ],
+      [
+        "wizard",
+        "console",
+        "Failed to load resource: the server responded with a status of 400 (Bad Request)"
+      ],
+      [
+        "wizard",
+        "emulator commit",
+        "FAILED_PRECONDITION"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "offline add",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "offline add",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "offline add",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "offline add",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "cancel repeat",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "submitted on B",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "backup matches B",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "backup matches B",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ]
+    ]
+  },
+  {
+    "name": "390-1-forms",
+    "steps": [
+      [
+        "missing name",
+        "Name is required"
+      ],
+      [
+        "team member",
+        true
+      ],
+      [
+        "reversed dates",
+        "The end date is before the start date"
+      ],
+      [
+        "task added",
+        true
+      ],
+      [
+        "empty idea",
+        "Please enter a change idea title"
+      ],
+      [
+        "new idea index",
+        4
+      ],
+      [
+        "new cycle",
+        "PDSA cycle added"
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "390-1-numbers",
+    "steps": [
+      [
+        "initial unit",
+        "%"
+      ],
+      [
+        "value ",
+        "Please enter a number for the value"
+      ],
+      [
+        "value 1,05",
+        "Please enter a number for the value"
+      ],
+      [
+        "value 7/10",
+        "Added 70% on 26 Dec 2026 — 50 points"
+      ],
+      [
+        "value 1e309",
+        "This measure is a percentage, so the value must be between 0 and 100."
+      ],
+      [
+        "preview invalid",
+        "Nothing new to add yet\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\n2 rows couldn't be read and will be left out:\n\nLine 2: couldn't read the date \"31/02/2026\"\nLine 3: couldn't read the value \"good\""
+      ],
+      [
+        "preview mixed",
+        "Ready to add 2 points (1 Apr 2026 – 3 Apr 2026)\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n1 Apr 2026\t12%\t—\t\n3 Apr 2026\t13%\t—\t"
+      ],
+      [
+        "preview phase",
+        "Ready to add 1 point (2 Apr 2026 – 2 Apr 2026)\n\nReading Date = column 1, Value = column 2, Phase = column 3 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n2 Apr 2026\t45%\t250\t"
+      ],
+      [
+        "preview time",
+        "Nothing new to add yet\n\nReading Date = column 1, Value = column 1 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\n1 row couldn't be read and will be left out:\n\nLine 2: couldn't read the date \"45\""
+      ],
+      [
+        "preview same",
+        "Ready to add 2 points (2 Apr 2026 – 2 Apr 2026)\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n2 Apr 2026\t46%\t—\t\n2 Apr 2026\t46%\t—\t"
+      ],
+      [
+        "preview negative",
+        "Nothing new to add yet\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\n1 row couldn't be read and will be left out:\n\n2 Apr 2026: -4 is outside 0–100 for a percentage"
+      ],
+      [
+        "valid import",
+        "Added 1 point"
+      ],
+      [
+        "duplicate import disabled",
+        true
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "390-1-odd",
+    "steps": [
+      [
+        "non-percentage unit",
+        "minutes"
+      ],
+      [
+        "overflow result",
+        "Added Infinity minutes on 10 Jun 2026 — 50 points"
+      ],
+      [
+        "non-finite CSV",
+        true
+      ],
+      [
+        "same point in JSON",
+        "null"
+      ],
+      [
+        "overflow preview",
+        "Ready to add 1 point (5 May 2026 – 5 May 2026)\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n5 May 2026\tInfinity minutes\t—\t"
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "390-1-roles",
+    "steps": [
+      [
+        "supervisor projects",
+        3
+      ],
+      [
+        "supervisor aim editable",
+        false
+      ],
+      [
+        "supervisor survey action",
+        [
+          0,
+          0,
+          "You're viewing this project read-only — changes aren't saved.\nNew survey added"
+        ]
+      ],
+      [
+        "supervisor return",
+        "view-projects"
+      ],
+      [
+        "lead projects",
+        3
+      ],
+      [
+        "lead aim editable",
+        false
+      ],
+      [
+        "lead survey action",
+        [
+          1,
+          1,
+          "New survey added"
+        ]
+      ],
+      [
+        "lead return",
+        "view-projects"
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "390-1-survey",
+    "steps": [
+      [
+        "valid survey in emulator",
+        [
+          {
+            "Question": "Yes",
+            "Comment": "Example, one"
+          },
+          {
+            "Question": "No",
+            "Comment": "Example"
+          }
+        ]
+      ],
+      [
+        "blank upload",
+        [
+          "Imported 3 responses",
+          [
+            {
+              "Question": "",
+              "Comment": ""
+            },
+            {
+              "Question": "",
+              "Comment": ""
+            },
+            {
+              "Question": "",
+              "Comment": ""
+            }
+          ]
+        ]
+      ],
+      [
+        "survey after reload",
+        [
+          {
+            "Question": "",
+            "Comment": ""
+          },
+          {
+            "Question": "",
+            "Comment": ""
+          },
+          {
+            "Question": "",
+            "Comment": ""
+          }
+        ]
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": [
+      [
+        "start",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "start",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "start",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "valid survey in emulator",
+        "emulator commit",
+        "OK"
+      ]
+    ]
+  },
+  {
+    "name": "390-1-tour",
+    "steps": [
+      [
+        "worked example",
+        true
+      ],
+      [
+        "dashboard",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "full",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "checklist",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "charter",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "team",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "stakeholders",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "tools",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "diagram fishbone",
+        true
+      ],
+      [
+        "diagram process",
+        true
+      ],
+      [
+        "diagram fivewhys",
+        true
+      ],
+      [
+        "diagram driver",
+        true
+      ],
+      [
+        "surveys",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "data",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "pdsa",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "results",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "gantt",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "action-plan",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "green",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "supervisor",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "publish",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "publication report",
+        true
+      ],
+      [
+        "publication abstract",
+        true
+      ],
+      [
+        "intro",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "learn",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "aireview",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "Back to AI review",
+        true
+      ],
+      [
+        "Back from Settings",
+        "view-aireview"
+      ],
+      [
+        "history",
+        true
+      ],
+      [
+        "EM QIAT",
+        true
+      ],
+      [
+        "chart spc",
+        true
+      ],
+      [
+        "chart histogram",
+        true
+      ],
+      [
+        "chart pareto",
+        true
+      ],
+      [
+        "chart beforeafter",
+        true
+      ],
+      [
+        "chart run",
+        true
+      ],
+      [
+        "chart PNG",
+        [
+          2400,
+          1350
+        ]
+      ],
+      [
+        "CSV lines",
+        133
+      ],
+      [
+        "A3 print pages",
+        1
+      ],
+      [
+        "presentation",
+        [
+          "PK",
+          2818562
+        ]
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "390-2-account",
+    "steps": [
+      [
+        "empty and malformed login rejected",
+        true
+      ],
+      [
+        "first login",
+        true
+      ],
+      [
+        "spaces rejected",
+        true
+      ],
+      [
+        "offline creation kept title",
+        "Project A & B: 50% \"test\""
+      ],
+      [
+        "wizard",
+        true
+      ],
+      [
+        "saved aim",
+        "Aim A: 80% by June"
+      ],
+      [
+        "saved wizard problem",
+        true
+      ],
+      [
+        "reload aim",
+        "Aim A: 80% by June"
+      ],
+      [
+        "offline add",
+        "Added 42 on 26 Dec 2026"
+      ],
+      [
+        "reconnected points",
+        [
+          42
+        ]
+      ],
+      [
+        "cancel repeat",
+        true
+      ],
+      [
+        "B draft",
+        [
+          "57",
+          "A phase",
+          "Project A only"
+        ]
+      ],
+      [
+        "submitted on B",
+        "Added 57 on 26 Dec 2026 — 1 point"
+      ],
+      [
+        "A note in B CSV",
+        true
+      ],
+      [
+        "B in emulator",
+        [
+          "Project B",
+          [
+            [
+              57,
+              "A phase",
+              "Project A only"
+            ]
+          ]
+        ]
+      ],
+      [
+        "A still separate",
+        [
+          42
+        ]
+      ],
+      [
+        "wizard problem retained",
+        true
+      ],
+      [
+        "backup matches B",
+        true
+      ],
+      [
+        "sign out",
+        true
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": [
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "spaces rejected",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "spaces rejected",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "spaces rejected",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "wizard",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      ],
+      [
+        "reload aim",
+        "blocked",
+        "www.google.com/cleardot.gif"
+      ],
+      [
+        "reload aim",
+        "failed",
+        "www.google.com/cleardot.gif net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "reload aim",
+        "console",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      [
+        "offline add",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "cancel repeat",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "submitted on B",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "backup matches B",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ],
+      [
+        "backup matches B",
+        "failed",
+        "127.0.0.1:8080/channel net::ERR_ABORTED"
+      ]
+    ]
+  },
+  {
+    "name": "390-2-forms",
+    "steps": [
+      [
+        "missing name",
+        "Name is required"
+      ],
+      [
+        "team member",
+        true
+      ],
+      [
+        "reversed dates",
+        "The end date is before the start date"
+      ],
+      [
+        "task added",
+        true
+      ],
+      [
+        "empty idea",
+        "Please enter a change idea title"
+      ],
+      [
+        "new idea index",
+        4
+      ],
+      [
+        "new cycle",
+        "PDSA cycle added"
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "390-2-numbers",
+    "steps": [
+      [
+        "initial unit",
+        "%"
+      ],
+      [
+        "value ",
+        "Please enter a number for the value"
+      ],
+      [
+        "value 1,05",
+        "Please enter a number for the value"
+      ],
+      [
+        "value 7/10",
+        "Added 70% on 26 Dec 2026 — 50 points"
+      ],
+      [
+        "value 1e309",
+        "This measure is a percentage, so the value must be between 0 and 100."
+      ],
+      [
+        "preview invalid",
+        "Nothing new to add yet\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\n2 rows couldn't be read and will be left out:\n\nLine 2: couldn't read the date \"31/02/2026\"\nLine 3: couldn't read the value \"good\""
+      ],
+      [
+        "preview mixed",
+        "Ready to add 2 points (1 Apr 2026 – 3 Apr 2026)\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n1 Apr 2026\t12%\t—\t\n3 Apr 2026\t13%\t—\t"
+      ],
+      [
+        "preview phase",
+        "Ready to add 1 point (2 Apr 2026 – 2 Apr 2026)\n\nReading Date = column 1, Value = column 2, Phase = column 3 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n2 Apr 2026\t45%\t250\t"
+      ],
+      [
+        "preview time",
+        "Nothing new to add yet\n\nReading Date = column 1, Value = column 1 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\n1 row couldn't be read and will be left out:\n\nLine 2: couldn't read the date \"45\""
+      ],
+      [
+        "preview same",
+        "Ready to add 2 points (2 Apr 2026 – 2 Apr 2026)\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n2 Apr 2026\t46%\t—\t\n2 Apr 2026\t46%\t—\t"
+      ],
+      [
+        "preview negative",
+        "Nothing new to add yet\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\n1 row couldn't be read and will be left out:\n\n2 Apr 2026: -4 is outside 0–100 for a percentage"
+      ],
+      [
+        "valid import",
+        "Added 1 point"
+      ],
+      [
+        "duplicate import disabled",
+        true
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "390-2-odd",
+    "steps": [
+      [
+        "non-percentage unit",
+        "minutes"
+      ],
+      [
+        "overflow result",
+        "Added Infinity minutes on 10 Jun 2026 — 50 points"
+      ],
+      [
+        "non-finite CSV",
+        true
+      ],
+      [
+        "same point in JSON",
+        "null"
+      ],
+      [
+        "overflow preview",
+        "Ready to add 1 point (5 May 2026 – 5 May 2026)\n\nReading Date = column 1, Value = column 2 (header row detected). Dates like 05/10/2025 are read as 5 October.\n\nDate\tValue\tPhase\tNote\n5 May 2026\tInfinity minutes\t—\t"
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "390-2-roles",
+    "steps": [
+      [
+        "supervisor projects",
+        3
+      ],
+      [
+        "supervisor aim editable",
+        false
+      ],
+      [
+        "supervisor survey action",
+        [
+          0,
+          0,
+          "You're viewing this project read-only — changes aren't saved.\nNew survey added"
+        ]
+      ],
+      [
+        "supervisor return",
+        "view-projects"
+      ],
+      [
+        "lead projects",
+        3
+      ],
+      [
+        "lead aim editable",
+        false
+      ],
+      [
+        "lead survey action",
+        [
+          1,
+          1,
+          "New survey added"
+        ]
+      ],
+      [
+        "lead return",
+        "view-projects"
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  },
+  {
+    "name": "390-2-survey",
+    "steps": [
+      [
+        "valid survey in emulator",
+        [
+          {
+            "Question": "Yes",
+            "Comment": "Example, one"
+          },
+          {
+            "Question": "No",
+            "Comment": "Example"
+          }
+        ]
+      ],
+      [
+        "blank upload",
+        [
+          "Imported 3 responses",
+          [
+            {
+              "Question": "",
+              "Comment": ""
+            },
+            {
+              "Question": "",
+              "Comment": ""
+            },
+            {
+              "Question": "",
+              "Comment": ""
+            }
+          ]
+        ]
+      ],
+      [
+        "survey after reload",
+        [
+          {
+            "Question": "",
+            "Comment": ""
+          },
+          {
+            "Question": "",
+            "Comment": ""
+          },
+          {
+            "Question": "",
+            "Comment": ""
+          }
+        ]
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": [
+      [
+        "start",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "start",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "start",
+        "emulator commit",
+        "OK"
+      ],
+      [
+        "valid survey in emulator",
+        "emulator commit",
+        "OK"
+      ]
+    ]
+  },
+  {
+    "name": "390-2-tour",
+    "steps": [
+      [
+        "worked example",
+        true
+      ],
+      [
+        "dashboard",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "full",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "checklist",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "charter",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "team",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "stakeholders",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "tools",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "diagram fishbone",
+        true
+      ],
+      [
+        "diagram process",
+        true
+      ],
+      [
+        "diagram fivewhys",
+        true
+      ],
+      [
+        "diagram driver",
+        true
+      ],
+      [
+        "surveys",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "data",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "pdsa",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "results",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "gantt",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "action-plan",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "green",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "supervisor",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "publish",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "publication report",
+        true
+      ],
+      [
+        "publication abstract",
+        true
+      ],
+      [
+        "intro",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "learn",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "aireview",
+        {
+          "populated": true,
+          "overflow": 0
+        }
+      ],
+      [
+        "Back to AI review",
+        true
+      ],
+      [
+        "Back from Settings",
+        "view-aireview"
+      ],
+      [
+        "history",
+        true
+      ],
+      [
+        "EM QIAT",
+        true
+      ],
+      [
+        "chart spc",
+        true
+      ],
+      [
+        "chart histogram",
+        true
+      ],
+      [
+        "chart pareto",
+        true
+      ],
+      [
+        "chart beforeafter",
+        true
+      ],
+      [
+        "chart run",
+        true
+      ],
+      [
+        "chart PNG",
+        [
+          2400,
+          1350
+        ]
+      ],
+      [
+        "CSV lines",
+        133
+      ],
+      [
+        "A3 print pages",
+        1
+      ],
+      [
+        "presentation",
+        [
+          "PK",
+          2818562
+        ]
+      ],
+      [
+        "complete",
+        true
+      ]
+    ],
+    "events": []
+  }
+]

@@ -4,7 +4,7 @@
   "description": "The app in a real browser against the Firebase emulators (CI job 'Browser tests'). Uses the emulator tools installed in tests/rules. Kept out of the site, which has no build step.",
   "type": "module",
   "scripts": {
-    "test": "cp ../../firestore.rules firestore.rules && ../rules/node_modules/.bin/firebase emulators:exec --only auth,firestore --project demo-qipassist --config firebase.json \"node --test --test-concurrency=1 e2e.test.mjs saving.test.mjs review-fixes.test.mjs\""
+    "test": "cp ../../firestore.rules firestore.rules && ../rules/node_modules/.bin/firebase emulators:exec --only auth,firestore --project demo-qipassist --config firebase.json \"node --test --test-concurrency=1 e2e.test.mjs saving.test.mjs review-fixes.test.mjs e2e-findings.test.mjs\""
   },
   "devDependencies": {
     "playwright": "1.63.0"

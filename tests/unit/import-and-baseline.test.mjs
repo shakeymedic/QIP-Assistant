@@ -2,7 +2,7 @@
 // and F12). Run by the "Unit tests" check:  node --test tests/unit/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chooseBaseline, parseTabularData } from '../../project-metrics.js';
+import { chooseBaseline, parseNumericInput, parseTabularData } from '../../project-metrics.js';
 
 const EXPORT_HEAD = 'Measure,Unit,Date,Value,Phase/Grade,Note';
 const values = r => r.rows.map(x => x.value);
@@ -41,6 +41,52 @@ test('import: a stray quote mark does not swallow the rows after it', () => {
     // An inch mark in the middle of a cell, and a quote that is never closed.
     assert.deepEqual(values(parseTabularData('Date\tValue\tPhase\tNote\n2026-01-02\t45\t\t5" tube\n2026-01-09\t50\t\t')), [45, 50]);
     assert.deepEqual(values(parseTabularData('Date,Value,Phase,Note\n2026-01-02,45,,"never closed\n2026-01-09,50,,')), [45, 50]);
+});
+
+// From here to the baseline test: docs/perplexity-e2e-findings.md, E03 to E07.
+test('import: a number too big to store is unreadable, not Infinity', () => {
+    for (const raw of ['1e309', '-1e309', '9'.repeat(400)]) assert.ok(Number.isNaN(parseNumericInput(raw)), raw.slice(0, 8));
+    assert.ok(Number.isNaN(parseNumericInput(`${'9'.repeat(400)}/10`, { percent: true })));
+    assert.equal(parseNumericInput('1e3'), 1000);
+    const r = parseTabularData('Date,Value\n05/05/2026,1e309\n06/05/2026,12');
+    assert.deepEqual(values(r), [12]);
+    assert.deepEqual(r.errors, ['Line 2: couldn\'t read the value "1e309"']);
+});
+
+test('import: a row with neither a date nor a value is reported, unless it is blank', () => {
+    const r = parseTabularData('Date,Value\n01/04/2026,12\n31/02/2026,N/A\n03/04/2026,13');
+    assert.deepEqual(values(r), [12, 13]);
+    assert.deepEqual(r.errors, ['Line 3: couldn\'t read the date "31/02/2026" or the value "N/A"']);
+    // The same when it is the first row and there is no heading row.
+    assert.deepEqual(parseTabularData('31/02/2026,N/A\n01/04/2026,12').errors, ['Line 1: couldn\'t read the date "31/02/2026" or the value "N/A"']);
+    // Blank spreadsheet rows are still passed over without comment.
+    const blank = parseTabularData('Date,Value,Phase\n01/04/2026,12,\n,,\n , ,\n03/04/2026,13,');
+    assert.deepEqual(values(blank), [12, 13]);
+    assert.deepEqual(blank.errors, []);
+});
+
+test('import: the date and the value are never read from the same column', () => {
+    for (const head of ['Time (minutes),Date', 'Time (minutes),Arrival date', 'Duration (minutes),Time of day']) {
+        const r = parseTabularData(`${head}\n45,02/04/2026`);
+        assert.deepEqual(r.rows, [{ date: '2026-04-02', value: 45, grade: '', note: '' }], head);
+    }
+    assert.deepEqual(parseTabularData('Date of count,Infections\n02/04/2026,3').rows, [{ date: '2026-04-02', value: 3, grade: '', note: '' }]);
+    // The usual order, and a first column that is the date under another name, read as before.
+    for (const head of ['Date,Time (minutes)', 'Week commencing,Score', 'Month,Value', 'Date of result,Value', 'Date and time (24 hour),Minutes']) {
+        const { date, value } = parseTabularData(`${head}\n02/04/2026,45`).columns;
+        assert.deepEqual([date, value], [0, 1], head);
+    }
+    const { date, value } = parseTabularData('Date of result,Time to treatment,Value\n02/04/2026,45,7').columns;
+    assert.deepEqual([date, value], [0, 2]);
+});
+
+test('import: a sample size is not taken for the phase', () => {
+    for (const head of ['Sample size', 'n', 'Number of patients', 'Total', 'Denominator']) {
+        const r = parseTabularData(`Date,Value,${head}\n02/04/2026,45,250`);
+        assert.deepEqual(r.rows, [{ date: '2026-04-02', value: 45, grade: '', note: '' }], head);
+    }
+    // Any other third column is still read as the phase, as before.
+    for (const head of ['Phase', 'Group', '']) assert.equal(parseTabularData(`Date,Value,${head}\n02/04/2026,45,Baseline`).rows[0].grade, 'Baseline', head);
 });
 
 test('baseline: "Baseline" labels do not hide that every point is after the first change', () => {
