@@ -3937,7 +3937,7 @@ async function loadProjectList() {
 
 window.createNewProject = async () => {
     if (state.isDemoMode) {
-        showToast('Demo mode can\'t create projects. Sign in to start your own, or open the worked example to explore.', 'info');
+        showToast('Practice mode can\'t create projects. Sign in to start your own, or open the worked example to explore.', 'info');
         return;
     }
     const modal      = document.getElementById('new-project-modal');
@@ -4524,7 +4524,7 @@ function initAuthHandlers() {
             if(demoToggle) demoToggle.checked = true;
             loadDemoRoleViews();
             loadProjectList();
-            showToast("Demo mode activated", "success");
+            showToast("Practice mode: a worked example, nothing is saved", "success");
         };
     }
 }
