@@ -1065,3 +1065,10 @@ button.bg-teal-600.text-white:hover { background-color: #115e59; }
 #app-sidebar .bg-rcem-purple:focus-visible { outline-color: #fde68a; }
 /* E7: the current page stays visible in forced-colours (high contrast) mode. */
 @media (forced-colors: active) { [aria-current="page"] { outline: 2px solid CanvasText; } }
+
+/* Sidebar easier to read on a laptop (UX plan wave 1): brighter labels,
+   taller rows, section headings 12 px in a lighter grey. */
+#app-sidebar .nav-btn { padding-top: 7px; padding-bottom: 7px; }
+#app-sidebar .nav-btn:not(.bg-rcem-purple):not(:hover) { color: #e2e8f0; }
+#app-sidebar .nav-group-header { font-size: 12px; color: #a8b4c6; }
+#app-sidebar .nav-group-header .tabular-nums { color: #a8b4c6; }
