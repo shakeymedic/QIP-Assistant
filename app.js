@@ -32,6 +32,7 @@ import { mergeChanges } from "./merge.js";
 import { changedSinceSignOff, signerWasApproved } from "./signoff-trust.js";
 import "./account-deletion.js"; // "Delete my account" in Settings
 import { showPageBanner } from "./page-banners.js";
+import { nextStep } from "./next-step.js";
 import "./raci.js"; // RACI chart on Team & Leadership
 import "./step-helpers.js"; // one-tap starters: timeline draft, survey templates, team roles, stakeholders, actions
 import { impossibleValueMessage, unusualPointMessage, readMeasureValue, clearEntryForms } from "./data-entry.js";
@@ -3846,6 +3847,18 @@ window.removeQIPLeadBtn = async function(idx) {
     }, 'Remove', 'Remove QIP Lead');
 };
 
+// One line on each project card saying what to do next, from the same
+// coach as the dashboard banner, so the project list is not just titles.
+function nextStepLine(d) {
+    let ns = null;
+    try { ns = nextStep(normaliseProjectData(JSON.parse(JSON.stringify(d || {})))); } catch (e) { return ''; }
+    if (!ns || !ns.title) return '';
+    return `<div class="project-next-step mt-3 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-sm text-slate-800">
+        <span class="block text-xs font-bold text-slate-600">Your next step <span class="font-normal">· step ${Number(ns.stage) || 1} of 16</span></span>
+        ${escapeHtml(ns.title)}
+    </div>`;
+}
+
 async function loadProjectList() {
     if (state.isReadOnly) return;
     if (state.isMasterAdmin) { loadMasterAdminDashboard(); return; }
@@ -3877,6 +3890,7 @@ async function loadProjectList() {
                 <span class="bg-slate-100 px-2 py-1 rounded border border-slate-200 flex items-center gap-1"><i data-lucide="refresh-cw" class="w-3 h-3"></i> ${demoPdsaCycles} PDSA Cycles</span>
                 <span class="bg-slate-100 px-2 py-1 rounded border border-slate-200 flex items-center gap-1"><i data-lucide="users" class="w-3 h-3"></i> ${demoTeamMembers} Team Members</span>
             </div>
+            ${nextStepLine(demo)}
         </div>`;
         if(typeof lucide !== 'undefined') lucide.createIcons();
         return;
@@ -3910,7 +3924,8 @@ async function loadProjectList() {
             return `
                 <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 cursor-pointer relative group hover:shadow-md transition-all" onclick="window.openProject(${jsArg(id)})">
                     <h2 class="font-bold text-lg text-slate-800 mb-1 pr-8 group-hover:text-rcem-purple transition-colors"><button type="button" class="block w-full text-left truncate" title="${titleText}">${titleText}</button></h2>
-                    <p class="text-xs text-slate-400 mb-4">${created ? `Created: ${escapeHtml(created)}` : '&nbsp;'}</p>
+                    <p class="text-xs text-slate-500 mb-1">${created ? `Created: ${escapeHtml(created)}` : '&nbsp;'}</p>
+                    ${nextStepLine(d)}
                     <button aria-label="Delete project: ${titleText}" title="Delete project" onclick="event.stopPropagation(); window.deleteProject(${jsArg(id)})" class="absolute top-4 right-4 text-slate-300 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all p-2"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                 </div>`;
         }).join('');
@@ -3922,7 +3937,7 @@ async function loadProjectList() {
 
 window.createNewProject = async () => {
     if (state.isDemoMode) {
-        showToast('Demo mode can\'t create projects. Sign in to start your own, or open the worked example to explore.', 'info');
+        showToast('Practice mode can\'t create projects. Sign in to start your own, or open the worked example to explore.', 'info');
         return;
     }
     const modal      = document.getElementById('new-project-modal');
@@ -4509,7 +4524,7 @@ function initAuthHandlers() {
             if(demoToggle) demoToggle.checked = true;
             loadDemoRoleViews();
             loadProjectList();
-            showToast("Demo mode activated", "success");
+            showToast("Practice mode: a worked example, nothing is saved", "success");
         };
     }
 }

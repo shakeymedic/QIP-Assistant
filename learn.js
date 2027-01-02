@@ -1241,8 +1241,8 @@ function tabExample() {
 window.openWorkedExample = function() {
     var isDemo = !!state.isDemoMode;
     if (isDemo && typeof window.openDemoProject === 'function') { window.openDemoProject(); return; }
-    if (typeof window.showToast === 'function') window.showToast('Turn on Demo mode in Settings (or use "Try the demo" on the sign-in screen) to open the worked example', 'info');
-    else alert('Turn on Demo mode in Settings to open the worked example.');
+    if (typeof window.showToast === 'function') window.showToast('Turn on Practice mode in Settings (or use "Practice with a worked example" on the sign-in screen) to open the worked example', 'info');
+    else alert('Turn on Practice mode in Settings to open the worked example.');
 };
 
 // ─── Tab: FAQ ─────────────────────────────────────────────────────────────────

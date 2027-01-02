@@ -97,7 +97,7 @@ async function runDeletion() {
 }
 
 window.deleteMyAccount = () => {
-    if (state.isDemoMode || !auth || !auth.currentUser) { showToast('There is no account to delete in demo mode.', 'info'); return; }
+    if (state.isDemoMode || !auth || !auth.currentUser) { showToast('There is no account to delete in practice mode.', 'info'); return; }
     showConfirmDialog(
         'This deletes your QIP Assist account: every one of your projects, your sign-in and your profile. It cannot be undone. Export anything you want to keep first. Supervisors and QIP Leads will no longer see your projects.',
         () => showInputModal('Delete my account', [
